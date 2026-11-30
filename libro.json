@@ -16,7 +16,19 @@
    "Informática",
    "Inteligencia Artificial"
   ],
-  "palabras": [],
+  "palabras": [
+   "Julia",
+   "búsqueda",
+   "optimización",
+   "lógica",
+   "razonamiento probabilístico",
+   "aprendizaje automático",
+   "redes neuronales",
+   "transformers",
+   "agentes inteligentes",
+   "sistemas multiagente",
+   "LLM"
+  ],
   "portada": "img/portada.jpg"
  },
  "cifras": {

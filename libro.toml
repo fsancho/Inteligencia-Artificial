@@ -56,3 +56,4 @@ lectores = "Muchos de sus lectores ven Julia por primera vez."
 [portal]
 area = ["Informática", "Inteligencia Artificial"]
 portada = "img/portada.jpg"
+palabras = ["Julia", "búsqueda", "optimización", "lógica", "razonamiento probabilístico", "aprendizaje automático", "redes neuronales", "transformers", "agentes inteligentes", "sistemas multiagente", "LLM"]
