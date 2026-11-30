@@ -1,0 +1,93 @@
+<meta charset="utf-8" lang="es"><script>(window.markdeepOptions ||=[]).push({main_nav: {align: 'none'}});</script><script src="../md/tema.js" markdeep="2"></script><plaintext>
+# Julia: librerías y prácticas
+
+
+Todo lo que en el libro tiene que ver con Julia está en la carpeta `Julia`:
+
+!!!note: ¿Es la primera vez que usas Julia?
+    Empieza por la práctica <a href="Practicas/Presentacion/Introduccion_a_Julia.jl" download="Introduccion_a_Julia.jl">`Introduccion_a_Julia.jl`</a> (en `Julia/Practicas/Presentacion`): el recorrido mínimo, en seis niveles, para leer y usar las librerías del libro, con ejemplos sacados de ellas (el laberinto con A*, un agente para el robot recolector, kNN con iris, un MDP…) y, si vienes de Python, las diferencias que más confunden. Para todo lo demás, el apéndice [Programar en Julia](../Temas/Programar_en_Julia/index.html).
+
+* **Apéndices del libro** para aprender el lenguaje y su entorno: [Programar en Julia](../Temas/Programar_en_Julia/index.html), [Gráficos con Plots](../Temas/Graficos_con_Plots/index.html) e [Instalar Julia, paquetes y entornos](../Temas/Instalar_Julia/index.html).
+* **`IALib`**: las librerías del libro, con los algoritmos de cada capítulo (en la tabla de abajo).
+* **`Practicas`**: las prácticas de cada capítulo, una carpeta por capítulo con el mismo nombre que el capítulo (en la tabla de abajo), y los datos que usan (`datasets`, y en `modelos`, redes ya entrenadas).
+* **[`Proyectos`](Proyectos/index.html)**: proyectos más largos que combinan técnicas de varios capítulos.
+* **`Servidor`**: el servidor del libro, que [ejecuta los bloques de código de las páginas](Servidor/index.html).
+
+!!!note: Lo más cómodo: el paquete de prácticas
+    Todas las librerías, ejemplos y datos de esta tabla, junto con el entorno de Julia que instala los paquetes que necesitan y el servidor que ejecuta los bloques de las páginas, vienen en un único [**paquete de prácticas**](../descargas/IAJulia-practicas.zip). Cómo instalarlo y empezar a trabajar, paso a paso: [**Empieza aquí**](empieza.html). Los enlaces de la tabla sirven para consultar o descargar un fichero suelto.
+
+Algunos bloques de código de los capítulos se pueden **ejecutar y modificar desde la propia página**, con tu instalación de Julia y estas librerías: mira cómo en [Ejecutar el código de las páginas](Servidor/index.html).
+
+!!!warn:Importante...
+    El objetivo de las librerías desarrolladas para el libro es facilitar la comprensión de los algoritmos y técnicas que se explican en los diversos capítulos, por lo que es posible (y probable) que contengan errores, no contemplen todas las casuísticas y, por supuesto, no ofrezcan los niveles de calidad y optimización necesarios para ser usados en un entorno real de resolución de problemas. Para un uso profesional de los algoritmos y técnicas, se recomienda el uso de librerías y paquetes de terceros, como los que se pueden encontrar en [JuliaHub](https://juliahub.com/ui/Packages) o en [GitHub](https://github.com/).
+
+    El carácter didáctico de los códigos implementados justifica la opción elegida de mantener un estilo de desarrollo que favorezca la comprensión al precio de perder eficacia y completitud.
+
+!!!side:#paquetes
+   Con el paquete de prácticas no hay que instalarlos uno a uno: vienen en su entorno (`Project.toml`) y se instalan todos la primera vez que se arranca el servidor (ver [Empieza aquí](empieza.html)).
+!!!note:Librerías vs. Paquetes
+    Algunas librerías necesitan paquetes adicionales de la distribución de Julia que deben ser instalados individualmente. La tabla siguiente muestra los paquetes necesarios para cada librería (muchas veces, la librería no los necesita, pero sí la práctica y ejemplos; un ejemplo típico es el paquete `Plots`, que no es imprescindible para ninguna librería, pero se usa en muchas prácticas para representar visualmente las soluciones).
+
+    En general:
+    
+    1. Las librerías desarrolladas para el libro se deben cargar en el entorno antes de ser usadas por medio de `include`. Todas están en la carpeta `Julia/IALib`. Dos de ellas, `NN.jl` y `PL.jl`, son además módulos, para que sus nombres no choquen con los de otras librerías: tras su `include` se escribe `using .NN` o `using .PropositionalLogic` (ver [Módulos](../Temas/Programar_en_Julia/index.html#paquetes/m%C3%B3dulos))
+    
+    2. Los ejemplos están en la carpeta `Julia/Practicas`, y dentro de ella cada capítulo tiene su propia carpeta (`Julia/Practicas/Espacios_de_Estados`, `Julia/Practicas/Fundamentos_de_ML`,...), así que un ejemplo carga su librería con `include("../../IALib/Search.jl")` (recuerda respetar la estructura de carpetas). 
+    
+    3. Los paquetes se instalan por medio del sistema de mantenimiento de paquetes de Julia, `Pkg` $^{#paquetes}$. La instalación de los paquetes es necesaria solo la primera vez que se usa en un entorno ^[Ten en cuenta que la primera vez que se cargue un paquete, Julia puede tardar un poco en compilarlo y cargarlo, pero en usos posteriores la carga será inmediata.] (ver [Paquetes y entornos](../Temas/Instalar_Julia/index.html#paquetes_y_entornos) para más información), en usos posteriores solo es necesaria su carga  por medio de `using`.
+
+        ```diagram
+        
+           .------------.
+           | Ejercicios |      using
+           |     y      +---------------.
+           |  Ejemplos  |               |
+           '------+-----'               |
+                  |                     |
+                  |include              |
+                  v                     v
+            .-----+-----.          .----+-----.
+            |           |          |          |
+            | Librerías +--------->| Paquetes |
+            |           |  using   |          |
+            '-----------'          '----------'
+        ```
+
+La tabla siguiente resume la relación entre capítulos, librerías y paquetes ^[En cada capítulo solo indicamos los paquetes nuevos que no se han usado en capítulos anteriores.]:
+
+Capítulo                              | Paquetes<br>Adicionales$^{#paquetes}$| Librería<br>del libro    | Ejemplos<br>Ejercicios
+:---------------------------------|:----------------------------|:-----------------------------:|:----------------------:
+**Para empezar con Julia**        |                             |                               |<a href="Practicas/Presentacion/Introduccion_a_Julia.jl" download="Introduccion_a_Julia.jl">`Introduccion_a_Julia.jl`</a>
+**Para todas las prácticas**      |`Plots`                      |<a href="IALib/Vis.jl" download="Vis.jl">`Vis.jl`</a><br>(visualización) |<a href="Practicas/Visualizacion/Ejemplos_Vis.jl" download="Ejemplos_Vis.jl">`Ejemplos_Vis.jl`</a>
+<span class="grupo-tabla">Parte I · Representación, Búsqueda y Optimización</span>|                  |                               |
+$2$. Lógica Proposicional |                            |<a href="IALib/PL.jl" download="PL.jl">`PL.jl`</a> [📖](Practicas/Logica_Proposicional) |<a href="Practicas/Logica_Proposicional/Logica.jl" download="Logica.jl">`Logica.jl`</a>
+$3$. Lógica de Primer Orden |                           |<a href="IALib/LPO.jl" download="LPO.jl">`LPO.jl`</a><br>(unificación, mini-Prolog, resolución) |<a href="Practicas/Logica_Primer_Orden/Primer_Orden.jl" download="Primer_Orden.jl">`Primer_Orden.jl`</a>
+$4$. Representación del Conocimiento | |<a href="IALib/Conocimiento.jl" download="Conocimiento.jl">`Conocimiento.jl`</a><br>(redes semánticas, lógica descriptiva ALC con tableaux, grafos de conocimiento) |<a href="Practicas/Representacion_Conocimiento/Ejemplos_Conocimiento.jl" download="Ejemplos_Conocimiento.jl">`Ejemplos_Conocimiento.jl`</a>
+$5$. Satisfacción de Restricciones|                             |<a href="IALib/CSP.jl" download="CSP.jl">`CSP.jl`</a>  |<a href="Practicas/Satisfaccion_de_Restricciones/SatRestricciones.jl" download="SatRestricciones.jl">`SatRestricciones.jl`</a>
+$6$. Espacios de Estados          |`Plots`, `DataStructures`    |<a href="IALib/Search.jl" download="Search.jl">`Search.jl`</a> |<a href="Practicas/Espacios_de_Estados/Busquedas.jl" download="Busquedas.jl">`Busquedas.jl`</a><br><a href="Practicas/Espacios_de_Estados/Busqueda_Avanzada.jl" download="Busqueda_Avanzada.jl">`Busqueda_Avanzada.jl`</a>
+$7$. Planificación              |                             |<a href="IALib/Planificacion.jl" download="Planificacion.jl">`Planificacion.jl`</a><br>(incluye `Search.jl`) |<a href="Practicas/Planificacion/Planificacion.jl" download="Planificacion.jl">`Planificacion.jl`</a><br>(y los dominios PDDL de `pddl/`)
+$8$. Adversarios e Incertidumbre  |`Random`, `Printf`, `Statistics` |<a href="IALib/JuegoGenerico.jl" download="JuegoGenerico.jl">`JuegoGenerico.jl`</a><br><a href="IALib/MCTS.jl" download="MCTS.jl">`MCTS.jl`</a> |<a href="Practicas/Incertidumbre/MinimaxFinal.jl" download="MinimaxFinal.jl">`MinimaxFinal.jl`</a><br><a href="Practicas/Incertidumbre/Incertidumbre.jl" download="Incertidumbre.jl">`Incertidumbre.jl`</a><br><a href="Practicas/Incertidumbre/aplicaciones_MCTS.jl" download="aplicaciones_MCTS.jl">`aplicaciones_MCTS.jl`</a>
+$9$. Razonamiento Probabilístico | `Random` |<a href="IALib/Prob.jl" download="Prob.jl">`Prob.jl`</a><br>(redes bayesianas, Naive Bayes, HMM) |<a href="Practicas/Razonamiento_Probabilistico/Ejemplos_Prob.jl" download="Ejemplos_Prob.jl">`Ejemplos_Prob.jl`</a>
+$10$. Procesos de Decisión de Markov | `LinearAlgebra`, `Random` |<a href="IALib/MDP.jl" download="MDP.jl">`MDP.jl`</a><br>(y Q-learning) |<a href="Practicas/Procesos_Decision_Markov/Ejemplos_MDP.jl" download="Ejemplos_MDP.jl">`Ejemplos_MDP.jl`</a>
+$11$. Búsqueda por Optimización    |`LinearAlgebra`, `ForwardDiff` |<a href="IALib/Opt.jl" download="Opt.jl">`Opt.jl`</a>         |<a href="Practicas/Optimizacion/Optimizacion.jl" download="Optimizacion.jl">`Optimizacion.jl`</a><br><a href="Practicas/Optimizacion/aplicaciones_practicas.jl" download="aplicaciones_practicas.jl">`aplicaciones_practicas.jl`</a>
+<span class="grupo-tabla">Parte II · Machine Learning</span>            |`Statistics`, `CSV`, <br>`DataFrames` |<a href="IALib/ML_Utils.jl" download="ML_Utils.jl">`ML_Utils.jl`</a><br>(base común: datos, normalización,<br>distancias y métricas; la cargan<br>`ML.jl`, `ML_Basicos.jl`, `ID3.jl` y `NN.jl`) |
+$12$. Fundamentos Teóricos         | |<a href="IALib/ML.jl" download="ML.jl">`ML.jl`</a>| <a href="Practicas/Fundamentos_de_ML/Tutorial_Fundamentos_ML.jl" download="Tutorial_Fundamentos_ML.jl">`Tutorial_Fundamentos_ML.jl`</a><br><a href="Practicas/Fundamentos_de_ML/Ejemplos_ML.jl" download="Ejemplos_ML.jl">`Ejemplos_ML.jl`</a>
+$13$. Metodología Experimental | `Random`, `Statistics` |<a href="IALib/Experimentos.jl" download="Experimentos.jl">`Experimentos.jl`</a>|<a href="Practicas/Metodologia_Experimental/Ejemplos_Experimentos.jl" download="Ejemplos_Experimentos.jl">`Ejemplos_Experimentos.jl`</a>
+$14$. Modelos Básicos              | |  <a href="IALib/ML_Basicos.jl" download="ML_Basicos.jl">`ML_Basicos.jl`</a><br><a href="IALib/ML.jl" download="ML.jl">`ML.jl`</a><br>(kNN, K-medias y SVM;<br>modelos lineales en `ML.jl`) |<a href="Practicas/Modelos_Basicos/Ejemplos_Basicos.jl" download="Ejemplos_Basicos.jl">`Ejemplos_Basicos.jl`</a><br><a href="Practicas/Modelos_Basicos/Ejemplos_SVM.jl" download="Ejemplos_SVM.jl">`Ejemplos_SVM.jl`</a><br><a href="Practicas/Modelos_Basicos/Ejemplo_Control_KNN.jl" download="Ejemplo_Control_KNN.jl">`Ejemplo_Control_KNN.jl`</a><br><a href="Practicas/Modelos_Basicos/Ejemplo_Localizacion_KNN.jl" download="Ejemplo_Localizacion_KNN.jl">`Ejemplo_Localizacion_KNN.jl`</a><br><a href="Practicas/Modelos_Basicos/Ejemplo_Robot_KNN.jl" download="Ejemplo_Robot_KNN.jl">`Ejemplo_Robot_KNN.jl`</a><br><a href="Practicas/Modelos_Basicos/Ejemplo_CBR_Reparto.jl" download="Ejemplo_CBR_Reparto.jl">`Ejemplo_CBR_Reparto.jl`</a>
+$15$. Clusterización              | |<a href="IALib/Clust.jl" download="Clust.jl">`Clust.jl`</a><br>(incluye `ML_Basicos.jl`) |<a href="Practicas/Clustering/Ejemplos_Clust.jl" download="Ejemplos_Clust.jl">`Ejemplos_Clust.jl`</a>
+$16$. Reducción de Dimensionalidad | `LinearAlgebra` |<a href="IALib/Reduccion.jl" download="Reduccion.jl">`Reduccion.jl`</a><br>(PCA, LDA, MDS, t-SNE) |<a href="Practicas/Reduccion_Dimensionalidad/Ejemplos_Reduccion.jl" download="Ejemplos_Reduccion.jl">`Ejemplos_Reduccion.jl`</a>
+$17$. Árboles de Decisión          |`StatsBase` |<a href="IALib/ID3.jl" download="ID3.jl">`ID3.jl`</a>|<a href="Practicas/Arboles_de_Decision/Decision.jl" download="Decision.jl">`Decision.jl`</a>
+$18$. Recomendación y Detección de Anomalías | `Random`, `Statistics`, `LinearAlgebra` |<a href="IALib/Recomendacion.jl" download="Recomendacion.jl">`Recomendacion.jl`</a><br><a href="IALib/Anomalias.jl" download="Anomalias.jl">`Anomalias.jl`</a>|<a href="Practicas/Recomendacion_Anomalias/Ejemplos_Recomendacion_Anomalias.jl" download="Ejemplos_Recomendacion_Anomalias.jl">`Ejemplos_Recomendacion_Anomalias.jl`</a>
+$19$. Diferenciación Automática | |<a href="IALib/Diferenciacion.jl" download="Diferenciacion.jl">`Diferenciacion.jl`</a>|<a href="Practicas/Diferenciacion_Automatica/Ejemplos_Diferenciacion.jl" download="Ejemplos_Diferenciacion.jl">`Ejemplos_Diferenciacion.jl`</a>
+$20$. Redes Neuronales Feed-Forward            | |<a href="IALib/NN.jl" download="NN.jl">`NN.jl`</a>|<a href="Practicas/Redes_Feed_Forward/Ejemplos_NN.jl" download="Ejemplos_NN.jl">`Ejemplos_NN.jl`</a>
+$21$. Redes Neuronales Convolucionales         | |<a href="IALib/NN_Conv.jl" download="NN_Conv.jl">`NN_Conv.jl`</a><br>(se carga con `NN.jl`)|<a href="Practicas/Redes_Convolucionales/Ejemplos_CNN.jl" download="Ejemplos_CNN.jl">`Ejemplos_CNN.jl`</a>
+$22$. Redes Neuronales Generativas             | |<a href="IALib/NN_Generativas.jl" download="NN_Generativas.jl">`NN_Generativas.jl`</a><br>(se carga con `NN.jl`)|<a href="Practicas/Redes_Generativas/Ejemplos_Generativas.jl" download="Ejemplos_Generativas.jl">`Ejemplos_Generativas.jl`</a>
+$23$. Transformers             | |<a href="IALib/NN_Transformer.jl" download="NN_Transformer.jl">`NN_Transformer.jl`</a><br>(atención, Transformer y modelo de lenguaje; se carga con `NN.jl`)|<a href="Practicas/Transformers/Ejemplos_Transformer.jl" download="Ejemplos_Transformer.jl">`Ejemplos_Transformer.jl`</a>
+$24$. Explicabilidad y Equidad | |<a href="IALib/Explicabilidad.jl" download="Explicabilidad.jl">`Explicabilidad.jl`</a><br>(importancia por permutación, dependencia parcial, LIME, Shapley, métricas de equidad) |<a href="Practicas/Explicabilidad_Equidad/Ejemplos_Explicabilidad.jl" download="Ejemplos_Explicabilidad.jl">`Ejemplos_Explicabilidad.jl`</a>
+<span class="grupo-tabla">Parte III · Agentes Inteligentes</span>        | |<a href="IALib/Agentes.jl" download="Agentes.jl">`Agentes.jl`</a><br>(el bucle del agente; carga `Search.jl` y `Vis.jl`) |
+$25$. Arquitecturas de Agentes     | |<a href="IALib/Agentes.jl" download="Agentes.jl">`Agentes.jl`</a><br>(reactivos, subsunción, objetivos, utilidad, BDI) |<a href="Practicas/Arquitecturas_de_Agentes/Ejemplos_Agentes.jl" download="Ejemplos_Agentes.jl">`Ejemplos_Agentes.jl`</a>
+$26$. Comunicación entre Agentes   | |<a href="IALib/Comunicacion.jl" download="Comunicacion.jl">`Comunicacion.jl`</a><br>(mensajes, protocolos, Contract Net, subastas) |<a href="Practicas/Comunicacion_entre_Agentes/Ejemplos_Comunicacion.jl" download="Ejemplos_Comunicacion.jl">`Ejemplos_Comunicacion.jl`</a>
+$27$. Sistemas Multiagente         | `LinearAlgebra` |<a href="IALib/SMA.jl" download="SMA.jl">`SMA.jl`</a><br>(teoría de juegos, Axelrod, Shapley) |<a href="Practicas/Sistemas_Multiagente/Ejemplos_SMA.jl" download="Ejemplos_SMA.jl">`Ejemplos_SMA.jl`</a>
+$28$. Sistemas Complejos y Emergencia | |<a href="IALib/Complejos.jl" download="Complejos.jl">`Complejos.jl`</a><br>(autómatas celulares, bandadas, ACO, redes, Hopfield)<br><a href="IALib/NCA.jl" download="NCA.jl">`NCA.jl`</a><br>(autómatas celulares neuronales) |<a href="Practicas/Sistemas_Complejos/Ejemplos_Complejos.jl" download="Ejemplos_Complejos.jl">`Ejemplos_Complejos.jl`</a>
+$29$. Agentes basados en LLM |JSON (y `Downloads`, `TOML`, `SHA`, de la biblioteca estándar) |<a href="IALib/LLM.jl" download="LLM.jl">`LLM.jl`</a><br>(modelos de API, de juguete, de guion y grabados; herramientas, ReAct, salida estructurada, memoria, RAG, evaluación) |<a href="Practicas/Agentes_basados_en_LLM/Ejemplos_LLM.jl" download="Ejemplos_LLM.jl">`Ejemplos_LLM.jl`</a>
+$30$. Sistemas de Agentes LLM | |<a href="IALib/SistemasLLM.jl" download="SistemasLLM.jl">`SistemasLLM.jl`</a><br>(router, orquestador, traspasos, revisor, Contract Net con LLM, CodeAct aislado, seguridad, juez) |<a href="Practicas/Sistemas_de_Agentes_LLM/Ejemplos_SistemasLLM.jl" download="Ejemplos_SistemasLLM.jl">`Ejemplos_SistemasLLM.jl`</a>

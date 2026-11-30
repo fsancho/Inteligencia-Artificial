@@ -1,0 +1,192 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Explicabilidad y Equidad
+
+En los capítulos anteriores hemos medido los modelos por **cuánto aciertan**. Pero un modelo que decide si se concede un préstamo, si se contrata a alguien o qué tratamiento recibe un paciente tiene que responder a otras dos preguntas antes de usarse:
+
+* **¿Por qué decide lo que decide?** Para confiar en él, para detectar que ha aprendido un atajo absurdo (un clasificador de imágenes que reconoce los lobos por la nieve del fondo), para corregirlo y, cada vez más, porque la ley exige que las decisiones automáticas se puedan explicar. Es la **explicabilidad**.
+* **¿Trata igual a todos los grupos?** Un modelo aprende de datos del pasado, y si en esos datos hay discriminación, la aprende y la reproduce, aunque nunca vea el sexo o el origen de las personas. Es la **equidad**.
+
+Las herramientas de este capítulo están en [`Explicabilidad.jl`](../../Julia/IALib/Explicabilidad.jl) y son **agnósticas del modelo**: reciben una función de predicción, `f(X)`, que toma una matriz con un ejemplo por fila y devuelve un vector, así que sirven igual para la regresión logística, kNN, un bosque o una red neuronal. Esa es su gracia y su límite: miran el modelo **desde fuera**.
+
+## Modelos interpretables y cajas negras
+
+Algunos modelos se explican solos. Un **árbol de decisión** pequeño es una lista de reglas que se puede leer. Una **regresión logística** con las características normalizadas es una suma de contribuciones: cada peso dice cuánto sube o baja la puntuación cuando su característica sube una desviación típica. Otros, como un bosque de cientos de árboles, kNN o una red neuronal, son **cajas negras**: sabemos calcular su respuesta, pero no hay una forma sencilla de decir por qué es esa.
+
+!!!ejemplo:#prestamos Solicitudes de préstamo
+   Usaremos datos **inventados** de solicitudes de préstamo (`prestamos_sinteticos`), para conocer de antemano cómo se generaron. Cada solicitud tiene los **ingresos**, la **deuda**, la **antigüedad** en el empleo y la **zona** de residencia (0 o 1), y pertenece a uno de dos grupos, A y B (un atributo **protegido**, como el sexo o el origen, que el modelo **no** recibe). Que el préstamo se devuelva depende **solo** de los ingresos, la deuda y la antigüedad; pero el grupo B tiene, de media, ingresos algo menores, y vive casi siempre en la zona 1 (el $85\,\%$, frente al $15\,\%$ del grupo A).
+
+!!!code: Pruébalo: una regresión logística que se puede leer
+   Entrenamos la regresión logística de `ML.jl` con $3000$ solicitudes normalizadas y la probamos con otras $2000$. Sus pesos ya son una explicación global: el préstamo se devuelve más con más ingresos y antigüedad y menos con más deuda, y la zona no pinta nada (los datos se generaron así).
+
+   ~~~~ Julia live
+   include("ML.jl")                # regresión logística, normalización (y Vis.jl)
+   include("Explicabilidad.jl")
+
+   X, y, grupo, nombres = prestamos_sinteticos(3000; semilla = 1)       # entrenamiento
+   Xt, yt, grupo_t, _ = prestamos_sinteticos(2000; semilla = 2)         # prueba
+   nrm = ajustar_normalizador(X)
+   W, _ = regresion_logistica_gd(normalizar(X, nrm), y; lr = 0.5, max_iter = 2000)
+   f(Z) = probabilidad(normalizar(Z, nrm), W)            # probabilidad de devolverlo
+   concede(Z) = Int.(f(Z) .>= 0.5)                       # la decisión
+   println("Acierto en prueba: ", round(mean(concede(Xt) .== yt), digits = 3))
+   println("Término independiente: ", round(W[1], digits = 3))
+   for (n, w) in zip(nombres, W[2:end])
+       println("  peso de ", rpad(n, 11), round(w, digits = 3))
+   end
+   ~~~~
+
+## Explicaciones globales
+
+Una explicación **global** dice qué características usa el modelo **en conjunto** y cómo influyen en sus predicciones.
+
+### Importancia por permutación
+
+La idea, que se usó primero con los bosques aleatorios [@breiman2001], es sencilla y vale para cualquier modelo: si una característica es importante para el modelo, **barajarla** (desordenar su columna, con lo que se rompe su relación con la respuesta sin cambiar sus valores) debe empeorar mucho sus predicciones; si no la usa, no debe pasar nada. Es la misma idea que la [prueba de permutación](../Metodologia_Experimental/index.html#comparar_dos_algoritmos/emparejar) del capítulo de Metodología Experimental: romper una relación barajando y ver cuánto cambia el resultado.
+
+!!!def:#permutacion Importancia por permutación
+   La **importancia por permutación** de la característica $j$ es la caída de la métrica del modelo (el acierto, por ejemplo) en un conjunto de **prueba** cuando se baraja la columna $j$, en media sobre varias permutaciones al azar.
+
+!!!code: Pruébalo: ¿qué medidas usa kNN para distinguir vinos?
+   kNN no tiene pesos que mirar: es una caja negra. `importancia_permutacion` la mira desde fuera, con los $13$ análisis químicos de los vinos del conjunto `wine` (tres variedades). `dibujar_importancias` de `Vis.jl` dibuja las caídas con su desviación típica:
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")        # kNN
+   Xv, yv, medidas = cargar_datos("wine"; objetivo = :Class)
+   Xv_tr, yv_tr, Xv_te, yv_te = train_test_split(Xv, yv, 0.7; semilla = 1)
+   nrm_v = ajustar_normalizador(Xv_tr)
+   vinos(Z) = knn(5, normalizar(Xv_tr, nrm_v), yv_tr, normalizar(Z, nrm_v))
+   println("Acierto de kNN en prueba: ", round(mean(vinos(Xv_te) .== yv_te), digits = 3))
+   imp_v = importancia_permutacion(vinos, Xv_te, yv_te; repeticiones = 10)
+   dibujar_importancias(medidas, imp_v.media; desviaciones = imp_v.desviacion,
+                        titulo = "Importancia por permutación (kNN, vinos)", xlabel = "caída del acierto")
+   ~~~~
+
+   El alcohol, el color y la prolina son las medidas que más usa. Pero cuidado con la lectura: los **flavonoides**, que separan muy bien las variedades, salen con importancia casi nula. No es que no sirvan: están muy correlacionados con los fenoles totales y con OD280/OD315, y al barajar uno de ellos el modelo sigue teniendo la misma información en los otros. La importancia por permutación mide lo que **el modelo** necesita de cada característica **teniendo las demás**, no lo útil que es por sí sola.
+
+### Dependencia parcial
+
+La importancia dice **cuánto** usa el modelo una característica, pero no **cómo**. La **dependencia parcial** lo muestra: se fija la característica en un valor $v$ en **todos** los ejemplos, se promedian las predicciones, y se repite para muchos valores de $v$. Cada ejemplo da su propia curva (las curvas **ICE**, *individual conditional expectation*), y la dependencia parcial es su media.
+
+!!!code: Pruébalo: los ingresos en el modelo de préstamos
+   `dependencia_parcial` devuelve los valores, la curva media y las curvas de cada solicitud; `dibujar_dependencia` de `Vis.jl` dibuja la media y unas cuantas curvas individuales:
+
+   ~~~~ Julia live
+   pd = dependencia_parcial(f, Xt, 1; puntos = 25)
+   dibujar_dependencia(pd; curvas = 20, titulo = "Probabilidad de devolver el préstamo según los ingresos",
+                       xlabel = "ingresos (miles)", ylabel = "probabilidad")
+   ~~~~
+
+   La probabilidad sube con los ingresos, con la forma de la sigmoide del modelo; las curvas individuales están desplazadas (cada solicitud tiene su deuda y su antigüedad) pero tienen la misma forma, porque el modelo es aditivo. En un modelo con interacciones, las curvas ICE se cruzarían: la media escondería que los ingresos influyen distinto según el resto.
+
+## Explicaciones locales
+
+Una explicación **local** responde a otra pregunta: ¿por qué el modelo ha dado **esta** predicción a **esta** solicitud? Es la que necesita la persona a la que se le deniega un préstamo.
+
+### Un modelo lineal alrededor del ejemplo
+
+Por complicado que sea un modelo, **cerca** de un punto se parece a uno lineal. **LIME** [@ribeiro2016] se aprovecha de ello: genera puntos alrededor del ejemplo, calcula en ellos la predicción del modelo y ajusta una regresión lineal ponderada (con más peso cuanto más cerca del ejemplo). Los coeficientes de esa regresión son la explicación: cuánto cambia la predicción, en esa zona, con cada característica. `explicacion_local` sigue esa idea, con perturbaciones gaussianas y los coeficientes medidos en desviaciones típicas; devuelve también $R^2$, que dice si el modelo lineal imita bien al original en esa zona (si no, la explicación no es fiable).
+
+### Valores de Shapley
+
+La segunda forma de explicar una predicción viene de la teoría de juegos cooperativos. Pensemos en las características como **jugadores** que colaboran para llevar la predicción desde su valor medio, $E[f]$, hasta $f(x)$: ¿cuánto se debe a cada uno? El reparto de **Shapley** [@shapley1953] es el único que cumple unas condiciones de justicia razonables (entre ellas, que las aportaciones sumen exactamente $f(x) - E[f]$), y es la media de la aportación de cada jugador cuando se van incorporando en un orden al azar. Aplicado a las predicciones de un modelo, es la base del popular método **SHAP** [@lundberg2017].
+
+!!!def:#shapley Valores de Shapley de una predicción
+   La aportación de la característica $j$ a la predicción $f(x)$ es
+   $$\phi_j = \frac{1}{d!} \sum_{\text{órdenes } \pi} \Big[ v\big(P_\pi^j \cup \{j\}\big) - v\big(P_\pi^j\big) \Big],$$
+   donde $P_\pi^j$ son las características anteriores a $j$ en el orden $\pi$ y $v(S)$ es la predicción media cuando las características de $S$ toman los valores de $x$ y las demás, los de los ejemplos de los datos. Se cumple $E[f] + \sum_j \phi_j = f(x)$.
+
+Hay $d!$ órdenes, así que no se calcula exactamente: `shapley_prediccion` lo estima por **muestreo** [@strumbelj2014], eligiendo en cada muestra un orden al azar y un ejemplo de fondo, y revelando las características de $x$ una a una. Volveremos a encontrar el valor de Shapley en el capítulo de Sistemas Multiagente, donde reparte las ganancias de una coalición.
+
+!!!code: Pruébalo: ¿por qué esta solicitud?
+   La primera solicitud de prueba (del grupo B, en la zona 1) recibe una probabilidad de devolución de $0{,}76$, por encima de la media. Las dos explicaciones locales:
+
+   ~~~~ Julia live
+   x = Xt[1, :]
+   println("Solicitud: ", Dict(zip(nombres, round.(x, digits = 1))), "   f(x) = ", round(f(reshape(x, 1, :))[1], digits = 3))
+   lime = explicacion_local(f, Xt, x)
+   println("Explicación lineal local (R² = ", round(lime.r2, digits = 2), "): ", round.(lime.coeficientes, digits = 3))
+   sh = shapley_prediccion(f, Xt, x; muestras = 500)
+   println("Shapley: base = ", round(sh.base, digits = 3), ", aportaciones = ", round.(sh.φ, digits = 3),
+           ", base + suma = ", round(sh.base + sum(sh.φ), digits = 3))
+   dibujar_importancias(nombres, sh.φ; titulo = "Aportaciones de Shapley a f(x)", xlabel = "aportación a la probabilidad")
+   ~~~~
+
+   Las dos dicen cosas **distintas**, y es normal: la explicación lineal dice cómo **cambiaría** la predicción si cambiara cada característica (la sensibilidad, mayor para los ingresos); Shapley, cuánto ha **aportado** cada característica a la diferencia con la media, que depende de lo lejos que esté de su valor medio. Esta solicitud tiene unos ingresos y una deuda cercanos a la media, y una antigüedad alta: es la antigüedad la que la sube. La zona no aporta nada, porque el modelo no la usa.
+
+## Equidad
+
+Un modelo es una herramienta para tomar decisiones, y las decisiones pueden ser **injustas**. Las fuentes más comunes de injusticia no son la mala intención, sino los **datos**: grupos con pocos ejemplos, en los que el modelo se equivoca más; medidas de peor calidad para unos grupos que para otros; y, sobre todo, **etiquetas sesgadas**, que reflejan decisiones humanas del pasado. Y **quitar el atributo protegido no basta**: otras características (la zona de residencia, el nombre, las aficiones) pueden ser **variables proxy** que lo delatan.
+
+### Criterios de equidad
+
+Para medir si un clasificador binario trata igual a dos grupos hay varios criterios, que comparan entre los grupos una tasa distinta [@barocas2023]:
+
+| Criterio | Iguala entre grupos | Pregunta |
+|:---|:---|:---|
+| **Paridad demográfica** | $P(\hat{y} = 1)$ | ¿Se concede a la misma proporción de cada grupo? |
+| **Igualdad de oportunidades** | $P(\hat{y} = 1 \mid y = 1)$, la TPR | ¿Se concede igual a quienes lo devolverían? |
+| **Igualdad de probabilidades** | la TPR y la FPR | ...y también igual a quienes no lo devolverían |
+| **Paridad predictiva** | $P(y = 1 \mid \hat{y} = 1)$, la precisión | ¿Una concesión significa lo mismo en cada grupo? |
+
+Todos parecen razonables, pero **no se pueden cumplir a la vez**. Si los grupos tienen **tasas base** distintas ($P(y = 1)$ diferente en cada uno), ningún clasificador que no sea perfecto puede tener a la vez la misma precisión y las mismas TPR y FPR en los dos [@chouldechova2017; @kleinberg2017]. Elegir un criterio no es una cuestión técnica, sino ética y legal: depende de qué errores se consideran más graves y de quién los sufre.
+
+!!!code: Pruébalo: el modelo de préstamos, grupo a grupo
+   `metricas_equidad` calcula las tasas de cada grupo y `mostrar_equidad` las escribe en una tabla. El modelo no ha visto el grupo, y los datos no tienen ningún sesgo en las etiquetas:
+
+   ~~~~ Julia live
+   mostrar_equidad(metricas_equidad(yt, concede(Xt), grupo_t))
+   ~~~~
+
+   El grupo B tiene una tasa base menor (sus ingresos son menores, y en estos datos eso influye de verdad en la devolución), y el modelo le concede a menos solicitantes: no hay paridad demográfica. También tiene menor TPR (de los que lo devolverían, se le concede a menos), pero menor FPR. ¿Es injusto? Depende del criterio, y los criterios chocan: es el ejemplo más sencillo del resultado de imposibilidad.
+
+### Sesgo en las etiquetas y variables proxy
+
+Supongamos ahora que las etiquetas de entrenamiento vienen de **decisiones pasadas sesgadas**: un $30\,\%$ de los préstamos del grupo B que se habrían devuelto aparecen como no devueltos (por ejemplo, porque nunca se concedieron). El modelo sigue sin ver el grupo. Pero tiene la **zona**.
+
+!!!code: Pruébalo: el modelo aprende el sesgo a través de la zona
+   Entrenamos con las etiquetas sesgadas y evaluamos con las **verdaderas** (las de los mismos datos de prueba de antes). Después probamos a quitar también la zona:
+
+   ~~~~ Julia live
+   Xs, ys, grupo_s, _ = prestamos_sinteticos(3000; sesgo_historico = 0.3, semilla = 1)
+   nrm_s = ajustar_normalizador(Xs)
+   Ws, _ = regresion_logistica_gd(normalizar(Xs, nrm_s), ys; lr = 0.5, max_iter = 2000)
+   f_sesgo(Z) = probabilidad(normalizar(Z, nrm_s), Ws)
+   println("Pesos con etiquetas sesgadas: ", Dict(zip(nombres, round.(Ws[2:end], digits = 3))))
+   mostrar_equidad(metricas_equidad(yt, Int.(f_sesgo(Xt) .>= 0.5), grupo_t))
+
+   # Sin la zona
+   nrm_z = ajustar_normalizador(Xs[:, 1:3])
+   Wz, _ = regresion_logistica_gd(normalizar(Xs[:, 1:3], nrm_z), ys; lr = 0.5, max_iter = 2000)
+   f_sin_zona(Z) = probabilidad(normalizar(Z[:, 1:3], nrm_z), Wz)
+   println("\nSin la zona:")
+   mostrar_equidad(metricas_equidad(yt, Int.(f_sin_zona(Xt) .>= 0.5), grupo_t))
+   ~~~~
+
+   Con las etiquetas sesgadas, la zona pasa a tener un peso **negativo**: el modelo ha aprendido que vivir en la zona 1 (es decir, casi siempre, ser del grupo B) es una mala señal. Sin cambiar la tasa base real, la TPR del grupo B cae de $0{,}82$ a $0{,}64$. Quitar la zona lo mejora, pero no del todo ($0{,}71$): los ingresos también están relacionados con el grupo, y el modelo usa su relación con las etiquetas sesgadas. El sesgo está en los datos, no en una columna.
+
+### Corregir: umbrales por grupo
+
+Hay tres momentos para corregir un modelo injusto: **antes** (reequilibrar o corregir los datos), **durante** (añadir la equidad como restricción o penalización al entrenar) y **después** (cambiar cómo se usan sus puntuaciones). La corrección **posterior** más sencilla [@hardt2016] es usar un **umbral distinto para cada grupo**, elegido para que los dos tengan la misma TPR: la igualdad de oportunidades. Necesita conocer el grupo al decidir, algo que la ley no siempre permite.
+
+!!!code: Pruébalo: igualdad de oportunidades con umbrales
+   `umbrales_igualdad_oportunidad` elige, con los datos de entrenamiento (y sus etiquetas, sesgadas: son las que tenemos), el umbral de cada grupo para que la TPR sea $0{,}85$:
+
+   ~~~~ Julia live
+   umbrales = umbrales_igualdad_oportunidad(f_sesgo(Xs), ys, grupo_s; tpr = 0.85)
+   println("Umbrales: ", Dict(g => round(u, digits = 3) for (g, u) in umbrales))
+   puntuacion = f_sesgo(Xt)
+   decision = Int.([puntuacion[i] >= umbrales[grupo_t[i]] for i in eachindex(puntuacion)])
+   mostrar_equidad(metricas_equidad(yt, decision, grupo_t))
+   ~~~~
+
+   Las TPR (con las etiquetas verdaderas) quedan casi iguales. El precio: más falsos positivos en el grupo B y menos precisión, y menos concesiones en el grupo A. No hay corrección gratis: es otra vez el resultado de imposibilidad.
+
+## Para ir más allá
+
+* El libro abierto de {@molnar2022} recorre con detalle los métodos de interpretabilidad (también los propios de las redes neuronales, como los **mapas de saliencia**, que señalan qué píxeles de una imagen han pesado más) y sus limitaciones.
+* El de {@barocas2023}, también abierto, es la referencia sobre equidad: criterios, sus incompatibilidades, causalidad y equidad (los **contrafactuales**: ¿se habría decidido lo mismo si la persona fuera de otro grupo?, que enlaza con el [razonamiento causal](../Razonamiento_Probabilistico/index.html#razonamiento_causal)) y su encaje legal.
+* La explicación de un modelo no es la explicación del mundo: que el modelo use una característica no significa que sea una **causa** del resultado, y una explicación fiel a un modelo malo no lo hace bueno.
+
+## Referencias
+
+<div class="referencias" data-lecturas="molnar2022,barocas2023"></div>

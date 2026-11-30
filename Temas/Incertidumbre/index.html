@@ -1,0 +1,1191 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Adversarios e Incertidumbre
+
+
+    
+## Juegos Con Adversario
+
+Una de las fuentes más fructíferas de problemas que se pueden abordar como problemas de búsqueda viene de la mano de los juegos unipersonales (o solitarios). Sin embargo, es difícil aplicar directamente estos procedimientos a juegos en los que intervienen dos jugadores que compiten, lo que se conocen como **Juegos con Adversario**.
+
+!!!side:#
+   Desde el punto de vista de la búsqueda, intentamos decidir las jugadas que debe hacer uno de los dos jugadores, el otro actúa de forma independiente y hay incertidumbre frente a las decisiones que toma y las jugadas que realiza.
+Hemos de tener en cuenta que el uso de la búsqueda es completamente distinta en ambos casos: mientras que en los solitarios los estados solo pueden alterarse por las acciones del jugador, en los juegos con adversario hay un contrincante que realiza cambios en el estado que no podemos controlar a priori $^#$. 
+
+John von Neumann dio la siguiente definición de lo que era un juego:
+
+> _Un juego es una situación conflictiva en la que uno debe tomar una decisión 
+> sabiendo que los demás también toman decisiones, y que el resultado del 
+> conflicto se determina, de algún modo, a partir de todas las decisiones realizadas._
+
+!!!side:#nota2
+   Se considera *información perfecta* porque los dos jugadores tienen información completa del estado del juego en todo momento. Aunque cada jugador no tiene conocimiento de la jugada que hará el otro, sí tienen la misma información acerca del estado en el momento en que cada uno de ellos debe decidir.
+!!!side:#
+   Es decir, el jugador presupone que el otro jugador será racional.
+Y en 1928 demostró [@vonneumann1928] que siempre existe una forma racional (una estrategia óptima) de actuar en juegos de dos participantes si los intereses que los gobiernan son completamente opuestos. A este resultado se le conoce como **Teorema Minimax**. De ese teorema toma su nombre el algoritmo **Minimax**, que sirve para minimizar la pérdida máxima en juegos con adversario y con información perfecta $^{#nota2}$. El objetivo del jugador puede resumirse en: _elegir el mejor movimiento para ti mismo suponiendo que tu contrincante escogerá el peor movimiento para ti_ $^#$.
+
+!!!side:#
+   Aquellos en los que los intereses que los gobiernan son completamente opuestos, o lo que es lo mismo, que lo que gana un jugador lo pierde el otro.
+Este resultado establece que en los **juegos bipersonales de suma cero** $^#$ cada jugador dispone de una estrategia que minimiza su pérdida máxima: al examinar cada posible estrategia, el jugador considera todas las respuestas posibles del adversario y la pérdida máxima que puede acarrear, y elige la que hace mínima esa pérdida máxima. Lo que un jugador puede asegurarse así (**maximin**: maximizar su ganancia mínima) coincide con lo que el adversario puede limitarle (**minimax**: minimizar la ganancia máxima del rival), es decir, $\max\min = \min\max$, siempre que se permitan estrategias mixtas (aleatorizadas). Ese valor común es el **valor del juego**, y el par de estrategias que lo alcanzan forma un **punto de silla**: ninguno de los dos jugadores mejora cambiando su estrategia por su cuenta, por lo que ambas son **óptimas**. En los juegos por turnos con información perfecta que veremos aquí basta, además, con estrategias deterministas.
+
+Aunque la búsqueda con adversarios se usa normalmente en juegos en los que interviene más de un jugador, también la podemos encontrar en contextos distintos a los juegos en los que se han de tomar decisiones (acciones futuras) en entornos con cierta incertidumbre debido a cambios producidos por el azar o por condiciones no controladas por el agente. 
+
+Así pues, podemos resumir: existen muchos tipos de juegos, pero vamos a considerar fundamentalmente aquellos que:
+   
+   *   Son **deterministas**.
+   *   Participan 2 jugadores.
+   *   Están basados en **turnos**.
+   *   Son de **suma nula**: lo que un jugador gana, lo pierde el otro.
+   *   Tienen **información perfecta**: cada jugador tiene conocimiento completo del estado del mundo en todo momento.
+
+!!!def:# Juego Formal
+   La forma más directa de formalizar un juego de estas características es como variante de un espacio de estados, $(S,P,A,T,g,U)$, donde:
+
+   *   $S$ es el conjunto de estados/nodos.
+   *   $P=\{1,\dots,n\}$ denota el conjunto de jugadores (normalmente, $n=2$).
+   *   $A$ denota las acciones/movimientos de cada jugador (pueden depender del jugador y del estado).
+   *   La función de transición: $T: S\times A \to S$, indica cómo cambian los estados bajo las acciones.
+   *   $g: S\to \{true,false\}$ es una función que indica si un estado del juego es terminal (y ya no se puede continuar).
+   *   $U: S\times P\to \mathbb{R}$ es una función de utilidad de estados terminales, que indica lo bueno que es un estado terminal para cada jugador.
+
+Nuestro objetivo es disponer de algoritmos que ayuden a tomar la decisión de qué jugada hacer en cada momento. Formalmente: 
+
+!!!side:#
+   Contrasta con la devolución de un plan, que indicaría el procedimiento completo de juego de principio a fin. La razón es que no podemos planificar por completo una jugada, sino solo responder a las diferentes jugadas que el oponente puede realizar.
+!!!def:# Estrategia de Juego / Política
+   Una **estrategia** (o **política**) es una función $\pi: S\to A$ que para cada estado devuelve una acción: la *jugada* a realizar.
+
+### El algoritmo Minimax
+
+La idea de **Minimax** [@shannon1950] consiste en comenzar en la posición actual del juego y usar el generador de movimientos legales para explorar los posibles estados sucesivos del árbol de jugadas completo. A continuación, se aplica una función de evaluación estática a los últimos estados obtenidos, que indica lo bueno o malo que es cada estado. Habitualmente, se suele trabajar con una función de evaluación que devuelve valores positivos para indicar buenas situaciones para el jugador que hace uso del algoritmo, y valores negativos para indicar buenas situaciones para el adversario. Así planteado, el objetivo es maximizar el valor de esta función estática sobre las posibles jugadas que se pueden hacer desde la posición actual del juego. 
+
+La idea es elevar los valores un nivel hacia atrás para continuar la evaluación en todos los niveles anteriores. Pero cada estado tiene un conjunto de posibles estados futuros (dependiendo de la jugada que haga el adversario), ¿cuál es por tanto el valor que debemos asignar a un estado precedente?
+
+!!!side:#
+   Cada nivel (pares o impares) corresponde a estados producidos por la acción previa de un jugador, y donde el contrincante debe decidir el siguiente paso.
+El mecanismo para hacer un uso de la información de estas evaluaciones finales para todo el árbol de jugadas es de donde viene el nombre del algoritmo: dada la función evaluadora estática, el jugador que hace uso del algoritmo intenta maximizar su valor, mientras que el adversario intenta minimizarlo. En un árbol de juego donde los valores de la función evaluadora se calculan en relación al jugador maximizante, que maximiza y minimiza alternadamente de un nivel a otro hasta llegar al nivel actual de juego $^#$.
+
+![Figura [minimax_anim]: Minimax paso a paso: cada nodo MIN toma el mínimo de sus hijos y la raíz, MAX, el máximo. Mientras un nodo no ha terminado, su valor es solo una cota (≥ en MAX, ≤ en MIN).](./img/minimax_animacion.gif width=60%)
+
+!!!side:#
+   O las hojas que hayamos conseguido si no hemos podido construirlo entero.
+!!!note
+   Formalmente, los pasos del algoritmo Minimax son:
+   
+   1.  **Generación del árbol de juego**: A partir del nodo que representa el estado actual, se generan todos los nodos hasta llegar a un estado terminal en cada rama de jugadas.
+   2.  Se calculan los valores de la **función de evaluación** para cada nodo terminal $^#$ del árbol construido.
+   3.  Se evalúan los nodos superiores a partir del valor de los inferiores. Según si estos nodos pertenecen a un nivel MAX o un nivel MIN, se elegirán los valores máximos o mínimos, respectivamente, que representan los movimientos del jugador y del oponente.
+   4.  Se repite el paso 3 hasta llegar al nodo superior (estado actual).
+   5.  Se selecciona la jugada-nodo directamente accesible desde el nodo actual que maximiza el valor de la evaluación.
+
+!!!side:#
+   El problema de muchos juegos (como el ajedrez o el Go) es que no es posible trabajar con el árbol completo de jugadas posibles (ya que requiere un árbol con una cantidad que supera los \(10^{40}\) nodos), y tampoco se conoce una heurística que asegure una estrategia ganadora.
+Debe destacarse que si no es posible realizar el árbol completo de jugadas, pero sí disponemos de una función que permite evaluar lo bueno que es un estado intermedio (por medio de una **heurística**), aún podemos hacer uso del algoritmo minimax para decidir cuál es el mejor movimiento posible a partir del estado actual. Por supuesto, dependerá de la calidad de la función heurística el que la estrategia que proporciona la ejecución del algoritmo sea ganadora o no $^#$. 
+
+Tal y como está definido, una de las formas más sencillas de implementar Minimax es por medio de un procedimiento recursivo de construcción del árbol. Cuando no es posible realizar la construcción completa, hay que decidir cuándo se realiza el corte, que puede venir dado por diversas condiciones:
+
+*   Gana algún jugador (estado terminal).
+*   Se han explorado \(N\) niveles (con \(N\) un parámetro prefijado).
+*   Se ha agotado el tiempo $T$ de exploración (con $T$ un parámetro prefijado).
+*   Se ha llegado a una situación estática donde no hay grandes cambios de un nivel a otro.
+
+!!!code:# Julia
+   <details>
+   Con las estructuras de datos adecuadas, es fácil implementar este algoritmo en cualquier lenguaje de programación y aplicarlo sobre búsquedas en juegos con adversario. 
+   
+   Para poder usarla posteriormente con algo más de flexibilidad, vamos a definir una estructura que permite dar los elementos necesarios para poder declarar juegos genéricos para dos jugadores. Concretamente, un `JuegoGenérico` necesita implementar las reglas del juego (o, más genéricamente, cuáles son los _hijos_ de un estado del juego, que se obtienen por las reglas aplicables), y una forma de evaluar la bondad de futuros posibles para el jugador actual. Por ejemplo, en Julia:
+   ~~~~ Julia linenumbers
+   struct JuegoGenerico
+      # Reglas con acciones explícitas (las usará MCTS, más adelante)
+      acc_disponibles::Function   # s   -> acciones aplicables a `s`
+      aplica_acc::Function        # s,a -> estado resultante de aplicar `a` a `s`
+      es_terminal::Function       # s   -> ¿ha terminado la partida en `s`?
+      resultado::Function         # s,p -> ganancia de `p` en el estado final `s`
+      # Lo que necesita minimax
+      hijos::Function             # s   -> estados sucesores de `s`
+      evalua::Function            # s   -> puntuación de `s` (alta = buena para MAX)
+   end
+   ~~~~
+
+   Minimax solo usa los dos últimos campos, así que la librería de prácticas (`JuegoGenerico.jl`) permite crear el juego dando únicamente esas dos funciones, `JuegoGenerico(hijos, evalua)`; de ellas se deducen las acciones (los propios hijos), la transición y el final de la partida (un estado es terminal si no tiene hijos); `resultado`, que solo usa MCTS, queda sin definir.
+
+   Los bloques de código de esta sección y de las siguientes se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html), en el orden de la página. El primero carga la estructura de la librería:
+
+   ~~~~ Julia live
+   include("JuegoGenerico.jl")
+   ~~~~
+
+   Haciendo uso de esta estructura, implementamos la función `minimax` que, recursivamente, va calculando la evaluación heredada de los futuros posibles de `nodo` haciendo uso del máximo o el mínimo, dependiendo del nivel y del jugador (`jugadorMax`), y de la función `evalua` del `JuegoGenerico` cuando los nodos alcanzados sean terminales o hayamos alcanzado la profundidad (`prof`) máxima deseada.
+
+   ~~~~ Julia live
+   function minimax(nodo, prof, jugadorMax, juego::JuegoGenerico)
+      hijos = juego.hijos(nodo)
+      if prof == 0 || isempty(hijos)
+         return juego.evalua(nodo)
+      end
+
+      if jugadorMax
+         maxEval = -Inf
+         for n in hijos
+               eval_hijo = minimax(n, prof - 1, false, juego)
+               maxEval = max(maxEval, eval_hijo)
+         end
+         return maxEval
+      else
+         minEval = Inf
+         for n in hijos
+               eval_hijo = minimax(n, prof - 1, true, juego)
+               minEval = min(minEval, eval_hijo)
+         end
+         return minEval
+      end
+   end
+   ~~~~
+   Debes tener en cuenta que las funciones `hijos` y `evalua` dependen del problema concreto a resolver, por eso esta función debe recibir como dato de entrada una instancia de `JuegoGenerico`.
+
+   Observa que `minimax` únicamente devuelve la evaluación correspondiente, pero no el movimiento que la provoca. De esto se encarga la siguiente función auxiliar:
+   ~~~~ Julia live
+   function mejor_movimiento(estado, profundidad, es_max, juego::JuegoGenerico)
+      mejor_mov = nothing
+      mejor_val = es_max ? -Inf : Inf
+      
+      for hijo in juego.hijos(estado)
+         val = minimax(hijo, profundidad - 1, !es_max, juego)
+         if (es_max && val > mejor_val) || (!es_max && val < mejor_val)
+            mejor_val = val
+            mejor_mov = hijo
+         end
+      end
+      
+      return mejor_mov, mejor_val
+   end
+   ~~~~
+</details>
+
+Como hemos indicado, la mayoría de juegos interesantes generan árboles de juego excesivamente grandes, de forma que no podemos expandir completamente el árbol hasta llegar a los nodos terminales. Por ello, es común usar un algoritmo de profundidad limitada que solo expande algunos niveles del árbol, sin llegar a los nodos terminales. Pero en este caso, ¿cómo se calcula entonces la utilidad de un movimiento determinado?
+
+![Figura [ttt_minimax]: Cerca del final de la partida sí se puede construir el árbol completo: aquí, minimax hasta los estados terminales de un 3 en raya (+1 si gana X, −1 si gana O, 0 si empatan). En naranja, la partida cuando los dos juegan bien: X debe tapar la fila de O y se llega al empate.](./img/tres_en_raya_minimax.png width=60%)
+
+
+Para poder trabajar con una expansión limitada y usar algoritmos como Minimax se hace uso de **funciones de evaluación** que calculan la utilidad de estados no terminales. 
+
+![Figura [ttt_eval]: Búsqueda a profundidad 2 desde una apertura del 3 en raya (sin repetir posiciones simétricas). Las hojas se evalúan con e(s) = (líneas que X todavía puede completar) − (líneas que puede completar O); los valores suben con minimax y X elige una jugada de valor 1.](./img/tres_en_raya_evaluacion.png width=72%)
+
+
+!!!code:# Julia
+   <details>
+   Vamos a usar las funciones anteriores para implementar un jugador muy elemental del 3 en raya (TicTacToe). Para ello, comenzamos definiendo una estructura que permita mantener el estado del juego, que contiene el tablero de juego (una matriz 3x3), y el jugador que tiene el turno (los jugadores los representaremos numéricamente como `X=1` y `O=-1`):
+
+   ~~~~ Julia live
+   struct EstadoTicTacToe
+      tablero::Matrix{Int}  # 0=vacío, 1=X, -1=O
+      turno::Int            # 1=X, -1=O
+   end
+   ~~~~
+
+   Los hijos de un estado se calculan sustituyendo los 0's del tablero por el identificador del jugador que tiene el `turno`:
+
+   ~~~~ Julia live
+   function hijos_tictactoe(estado::EstadoTicTacToe)
+      movimientos = EstadoTicTacToe[]
+      
+      # Si el juego terminó, no hay hijos
+      if juego_terminado(estado)
+         return movimientos
+      end
+      
+      # Generar todos los movimientos posibles
+      for i in 1:3, j in 1:3
+         if estado.tablero[i,j] == 0  # Casilla vacía
+            nuevo_tablero = copy(estado.tablero)
+            nuevo_tablero[i,j] = estado.turno
+            push!(movimientos, EstadoTicTacToe(nuevo_tablero, -estado.turno))
+         end
+      end
+      return movimientos
+   end
+   ~~~~
+
+   La evaluación de un estado se ha implementado solo para estados terminales, cuya evaluación depende de si gana uno u otro jugador comprobando que existe una línea completa (fila, columna o diagonal) de un mismo jugador:
+
+   ~~~~ Julia live
+   function evalua_tictactoe(estado::EstadoTicTacToe)
+      t = estado.tablero
+      # Las 8 líneas: 3 filas, 3 columnas y las 2 diagonales
+      lineas = [[t[i, 1], t[i, 2], t[i, 3]] for i in 1:3]
+      append!(lineas, [[t[1, j], t[2, j], t[3, j]] for j in 1:3])
+      push!(lineas, [t[1, 1], t[2, 2], t[3, 3]], [t[1, 3], t[2, 2], t[3, 1]])
+      for linea in lineas
+         if sum(linea) == 3
+            return 10    # X gana
+         elseif sum(linea) == -3
+            return -10   # O gana
+         end
+      end
+      return 0           # Empate o juego en curso
+   end
+   ~~~~
+
+   Es fácil determinar cuándo un estado es terminal: o bien la evaluación anterior es no nula (lo que significa que hay alguna línea completa), o bien está completamente relleno (el tablero no tiene $0$'s).
+
+   ~~~~ Julia live
+   function juego_terminado(estado::EstadoTicTacToe)
+      return abs(evalua_tictactoe(estado)) > 0 || all(estado.tablero .!= 0)
+   end
+   ~~~~
+   
+   A partir de estas funciones particulares definidas, declaramos el juego del 3 en raya:
+
+   ~~~~ Julia live
+   # Crear instancia del juego
+   tictactoe = JuegoGenerico(hijos_tictactoe, evalua_tictactoe);
+   ~~~~
+
+   Vamos a poner a prueba el funcionamiento de minimax sobre el estado del ejemplo gráfico anterior, la [[#ttt_minimax]] (nuestra `evalua_tictactoe` puntúa $\pm 10$ en lugar de $\pm 1$; el empate vale $0$ igualmente). Para dibujar los tableros usamos `dibujar_tres_en_raya`, de la librería de visualización `Vis.jl`:
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+
+   estado_inicial = EstadoTicTacToe([1 -1 1; -1 -1 0; 0 1 0], 1)  # el de la figura; le toca a X
+   s2, v2 = mejor_movimiento(estado_inicial, 9, true, tictactoe)
+   println("Valor minimax del mejor movimiento: ", v2)
+   juntar(dibujar_tres_en_raya(estado_inicial.tablero; titulo = "Estado actual (mueve X)"),
+          dibujar_tres_en_raya(s2.tablero; titulo = "Mejor estado futuro"))
+   ~~~~
+   </details>
+
+### Poda alfa-beta
+
+Obviamente, el problema de la búsqueda Minimax es que el número de estados a explorar puede llegar a ser exponencial respecto al número de movimientos. Si $b$ es el factor de ramificación (cuántos hijos tiene cada nodo), y $m$ es el nivel de profundidad que vamos a alcanzar, entonces la complejidad en tiempo es del orden $O(b^m)$ y la complejidad en espacio del orden $O(bm)$, como en la búsqueda en profundidad.
+
+La **Poda alfa-beta** es una técnica que reduce el número de nodos evaluados en el árbol de juego construido por el algoritmo Minimax. Para ello, la poda trata de eliminar partes grandes del árbol que se va construyendo de forma que se devuelva el mismo movimiento que devolvería este, podando ramas que se sabe que no van a influir en la decisión final.
+
+La idea de esta técnica es que cada nodo se analiza con un intervalo $(\alpha,\beta)$ de valores que todavía pueden influir en la decisión. El significado intuitivo de estos parámetros en cada momento es:
+
+*   $\alpha$ es el mejor valor que MAX tiene ya asegurado en el camino desde la raíz hasta el nodo, y $\beta$, el mejor (el menor) que tiene asegurado MIN.
+*   Cada nodo los recibe de su padre y los actualiza con lo que devuelven sus hijos: un nodo MAX sube $\alpha$ y un nodo MIN baja $\beta$.
+*   La poda se produce si en algún momento $\alpha \geq \beta$, ya que en ese momento no hace falta analizar los restantes sucesores del nodo. En nodos MAX (cuando su valor alcanza la $\beta$ que MIN ya tiene asegurada más arriba) se denomina poda $\beta$, y en nodos MIN (cuando su valor baja hasta $\alpha$), poda $\alpha$.
+
+El cambio que se introduce en el minimax habitual es que en esta nueva versión con poda se va actualizando el valor de los parámetros según se recorre el árbol. El método realizará la poda de las ramas restantes de un nodo MAX en cuanto su valor llega a $\beta$, y de un nodo MIN en cuanto baja hasta $\alpha$.
+
+!!!code:# Julia
+   <details>
+   Su implementación en Julia no difiere mucho del algoritmo tal y como ha sido explicado anteiormente:
+   ~~~~ Julia live
+   # Usa el mismo JuegoGenerico que minimax (campos `hijos` y `evalua`)
+   function minimax_alphabeta(nodo, prof, α, β, jugadorMax, g::JuegoGenerico)
+      hijos = g.hijos(nodo)
+      if prof == 0 || isempty(hijos)
+         return g.evalua(nodo)
+      end
+
+      if jugadorMax
+         maxEval = -Inf
+         for n in hijos
+               eval_hijo = minimax_alphabeta(n, prof - 1, α, β, false, g)
+               maxEval = max(maxEval, eval_hijo)
+               α = max(α, eval_hijo)
+               if β <= α
+                  break
+               end
+         end
+         return maxEval
+      else
+         minEval = Inf
+         for n in hijos
+               eval_hijo = minimax_alphabeta(n, prof - 1, α, β, true, g)
+               minEval = min(minEval, eval_hijo)
+               β = min(β, eval_hijo)
+               if β <= α
+                  break
+               end
+         end
+         return minEval
+      end
+   end
+   ~~~~
+   que usa una estructura de Juegos Genéricos similar a la del caso sin poda, y donde se define una función similar al caso sin poda para extraer el mejor movimiento:
+
+   ~~~~ Julia live
+   function mejor_movimiento_alphabeta(estado, profundidad, es_max, juego::JuegoGenerico)
+      mejor_mov = nothing
+      mejor_val = es_max ? -Inf : Inf
+      α = -Inf
+      β = Inf
+
+      for hijo in juego.hijos(estado)
+         val = minimax_alphabeta(hijo, profundidad - 1, α, β, !es_max, juego)
+         if (es_max && val > mejor_val) || (!es_max && val < mejor_val)
+            mejor_val = val
+            mejor_mov = hijo
+         end
+         # La raíz también actualiza su ventana con lo que ya tiene asegurado
+         if es_max
+            α = max(α, val)
+         else
+            β = min(β, val)
+         end
+      end
+
+      return mejor_mov, mejor_val
+   end
+   ~~~~
+
+   El ejemplo previo, sobre TicTacToe, funciona exactamente igual si usamos la versión con poda de minimax, aunque este ejemplo es demasiado pequeño como para ver alguna mejora apreciable:
+   ~~~~ Julia live
+   s2_ab, v2_ab = mejor_movimiento_alphabeta(estado_inicial, 9, true, tictactoe)
+   println("Valor: ", v2_ab, ". ¿Mismo movimiento que minimax? ", s2_ab.tablero == s2.tablero)
+   dibujar_tres_en_raya(s2_ab.tablero; titulo = "Mejor estado futuro (alfa-beta)")
+   ~~~~
+   </details>
+
+
+!!!ejemplo:# Juego NIM
+   Supongamos que estamos implementando el juego de Nim, donde dos jugadores pueden tomar alternativamente entre 1 y 3 piedras de un montón de piedras común. El jugador que tome la última piedra gana.
+
+!!!code:# Julia
+   <details>
+   Una solución a este juego haciendo uso del algoritmo anterior podría ser:
+   
+   ~~~~ Julia live
+   # El estado guarda las piedras que quedan y a quién le toca mover
+   # (sin el turno, al llegar a 0 no sabríamos quién ha ganado)
+   struct EstadoNim
+      piedras::Int
+      turno::Int          # 1 = MAX, -1 = MIN
+   end
+
+   # Función para obtener los hijos de un nodo
+   function hijos_nim(s::EstadoNim)
+      return [EstadoNim(s.piedras - i, -s.turno) for i in 1:3 if s.piedras - i >= 0]
+   end
+
+   # Función para evaluar un estado del juego: si no quedan piedras, ha ganado
+   # el último en mover, es decir, el rival de quien tiene el turno
+   # (+1 si gana MAX, -1 si gana MIN); en otro caso, valor neutro 0
+   function evalua_nim(s::EstadoNim)
+      return s.piedras == 0 ? -s.turno : 0
+   end
+
+   nim = JuegoGenerico(hijos_nim, evalua_nim)
+
+   # Uso del algoritmo Minimax con poda alfa-beta
+   function mov_optimo_nim(s, prof)
+      mejor_valor = -Inf
+      mejor_mov = nothing
+      α = -Inf
+      β = Inf
+
+      for n in hijos_nim(s)
+         valor = minimax_alphabeta(n, prof - 1, α, β, false, nim)
+         if valor > mejor_valor
+               mejor_valor = valor
+               mejor_mov = n
+         end
+         α = max(α, valor)    # lo que MAX ya tiene asegurado en la raíz
+      end
+
+      return mejor_mov
+   end
+
+   ~~~~
+   donde la función `evalua_nim` puntúa siempre desde el punto de vista del jugador maximizante (positivo si gana MAX, negativo si gana MIN), y `mov_optimo_nim` busca la mejor jugada cuando le toca mover a MAX. Observa que el estado debe incluir a quién le toca mover: con solo el número de piedras, el estado final (0 piedras) no permitiría saber quién ha ganado.
+
+   Por ejemplo, con 10 piedras, la mejor jugada de MAX es quitar 2 y dejar 8, un múltiplo de 4 (desde un múltiplo de 4, el rival pierde haga lo que haga, si jugamos bien):
+
+   ~~~~ Julia live
+   mov_optimo_nim(EstadoNim(10, 1), 20)
+   ~~~~
+   </details>
+
+!!!side:#
+   Esto significa que, en el caso perfecto, alfa-beta examina unas $2b^{m/2}$ hojas en lugar de $b^m$: con un coste del mismo orden puede buscar al doble de profundidad que minimax.
+Es interesante estudiar cómo mejora el rendimiento del algoritmo en el mejor de los casos para saber si realmente se ha mejorado de alguna forma el algoritmo original. Según {@knuth1975}, si los nodos están perfectamente ordenados, el número de nodos terminales considerados en una búsqueda de profundidad \(m\) con poda alfa-beta es el doble de los nodos terminales considerados en una búsqueda de profundidad \(m/2\) sin poda alfa-beta $^#$. 
+
+![Figura [alfa_beta_anim]: La poda alfa-beta paso a paso, con el valor provisional $v$ y la ventana $(\alpha, \beta)$ de cada nodo. En E, $\alpha = 6 \geq \beta = 5$: MIN (en B) nunca dejará que se llegue a E, así que su segunda hoja no se mira; en C, $\beta = 2 \leq \alpha = 5$ y se poda la rama G entera.](./img/alfa_beta_animacion.gif width=60%)
+
+!!!code: Pruébalo: nodos visitados por minimax y por alfa-beta
+   ¿Cuánto ahorra la poda en la práctica? Partimos de una posición del 3 en raya con 7 casillas libres y contamos los nodos que visita cada algoritmo según la profundidad de búsqueda. No hace falta tocar los algoritmos: `registrar_llamadas` (de `Vis.jl`) "espía" la función `hijos_tictactoe`, y cada llamada corresponde a un nodo visitado. Observa la escala logarítmica: el coste crece exponencialmente con la profundidad, pero la poda lo reduce mucho (y ambos devuelven la misma jugada). Prueba con otras posiciones iniciales (más o menos casillas libres) o cambia el orden en que `hijos_tictactoe` genera los movimientos: la eficacia de la poda depende de que los buenos movimientos se exploren primero.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos y registrar_llamadas (carga también Plots)
+
+   function nodos_visitados(algoritmo, estado, prof)
+       hijos_espiados, visitados = registrar_llamadas(hijos_tictactoe)
+       algoritmo(estado, prof, true, JuegoGenerico(hijos_espiados, evalua_tictactoe))
+       return length(visitados)
+   end
+
+   estado_medio = EstadoTicTacToe([1 0 0; 0 -1 0; 0 0 0], 1)    # 7 casillas libres, mueve X
+   profundidades = 1:7
+   nodos_mm = [nodos_visitados(mejor_movimiento, estado_medio, d) for d in profundidades]
+   nodos_ab = [nodos_visitados(mejor_movimiento_alphabeta, estado_medio, d) for d in profundidades]
+   println("Profundidad 7 → minimax: $(nodos_mm[end]) nodos; alfa-beta: $(nodos_ab[end]) nodos")
+
+   dibujar_curvas(["Minimax" => nodos_mm, "Alfa-beta" => nodos_ab];
+                  x = profundidades, escala_log = true, marcadores = true,
+                  xlabel = "Profundidad de búsqueda", ylabel = "Nodos visitados (escala log)",
+                  titulo = "Minimax frente a alfa-beta (3 en raya, 7 casillas libres)")
+   ~~~~
+
+Hay otras opciones para realizar podas como, por ejemplo, dejar de explorar un subárbol que ofrece pocas posibilidades de mejora sobre otros caminos que ya han sido explorados, es decir, que su evaluación sea solo ligeramente más favorable que otra rama ya explorada.
+
+!!!note
+   El caso más interesante se tiene cuando puede usarse algún tipo de evaluación/heurística intermedia, y no esperar a que el proceso recursivo alcance una hoja del grafo de jugadas (porque, para eso, suele hacer falta haber generado una cantidad exponencial de nodos). No siempre es posible encontrar una evaluación parcial que sea perfecta, pero teniendo información del dominio (por ejemplo, lo que hace un jugador humano experimentado) es posible asignar una evaluación sobre los estados que indica aproximadamente la bondad comparada entre ellos.
+
+   Cuanto mejor sea la heurística, más dirigida será la búsqueda del mejor movimiento, y más fuerte será el jugador que haga uso de minimax con esta heurística.
+
+El siguiente ejemplo muestra una posible evaluación para estados no terminales del 3 en Raya (o TicTacToe):
+
+!!!ejemplo:# Evaluaciones no terminales
+   La heurística propuesta evalúa el número de líneas potenciales que pueden ser completadas por 'X' y 'O'. A cada jugador se le asignará un puntaje basado en cuántas de sus fichas hay en las líneas que todavía están abiertas (es decir, no contienen fichas del oponente):
+
+   * $+3$ puntos por cada línea en la que 'X' tiene $2$ fichas y la tercera posición está vacía.
+   * $+1$ punto por cada línea en la que 'X' tiene $1$ ficha y las otras posiciones están vacías.
+   * $-3$ puntos por cada línea en la que 'O' tiene $2$ fichas y la tercera posición está vacía.
+   * $-1$ punto por cada línea en la que 'O' tiene $1$ ficha y las otras posiciones están vacías.
+
+   ![](./img/tres_en_raya_heuristica.png width=70%)
+
+   Con una sola X en el centro, $h = 4$ (cuatro líneas con una X). Si O responde en una esquina, $h = 3 - 2 = 1$: a X le quedan tres de esas líneas y O tiene dos. En la tercera posición, X tiene una línea con dos fichas ($+3$) y dos con una ($+2$), y O, dos líneas con una ficha ($-2$): $h = 3$.
+
+### Incertidumbre como Adversario
+
+En muchos problemas el resultado de las acciones no es determinista y conllevan un cierto grado de incertidumbre (en los juegos con adversario esta incertidumbre se manifiesta como un jugador que toma decisiones desconocidas para el otro). Esta realidad no es abordable de forma directa con lo que hemos visto hasta ahora, pero hay algunas formas de hacerlo, desde aproximaciones probabilísticas, hasta el modelado por medio de Procesos de Markov. Una de las más comunes, y que reutiliza lo que hemos presentado hasta aquí, es considerar que nos enfrentamos a un adversario que juega al azar (o con cierto grado de azar).
+
+Mientras que en el Minimax clásico se presupone que el adversario va a hacer la mejor jugada posible para él (la peor para nosotros), en este caso consideramos que el resultado será el promedio de los resultados posibles, es decir, la esperanza de la utilidad, y por eso el método se llama **ExpectiMax**.
+
+Si mezclamos adversarios reales y cierto grado de azar, podemos dar una variante que mezcla las dos anteriores y que se denomina **ExpectiMinimax**: en el árbol se alternan nodos MAX, MIN y nodos de azar, que toman la media ponderada de sus hijos. Es lo que ocurre, por ejemplo, en el backgammon, donde cada jugador tira los dados antes de mover: entre una jugada y la siguiente hay un nodo de azar con una rama por cada tirada posible, ponderada por su probabilidad.
+
+![Figura [expectimax_poda]: ExpectiMinimax con utilidades acotadas en $[-10, 10]$ (en gris, lo que no hace falta mirar). Tras el primer nodo de azar, MAX tiene asegurado $4{,}7$. En el segundo, en cuanto el último MIN ve un $2$, la media ya no puede pasar de $0{,}5\cdot 1 + 0{,}5\cdot 2 = 1{,}5$, y el $10$ no se mira. En el tercero, tras ver un $-3$, la media no puede pasar de $0{,}6\cdot(-3) + 0{,}4\cdot 10 = 2{,}2 < 4{,}7$, y se poda la rama que falta.](./img/expectimax_poda.png width=70%)
+
+En los nodos de azar, la utilidad se calcula como la media (ponderada) de las posibles salidas de sus hijos. Como no tomamos el máximo, sino la media, no podemos usar directamente las podas alfa-beta vistas anteriormente: solo se puede podar si las utilidades están acotadas (como en la figura), porque entonces la media de un nodo se puede acotar antes de haber visto todos sus hijos.
+
+De todas formas, veremos en la siguiente sección otra forma de abordar este tipo de problemas por medio de un procedimiento inspirado en búsquedas aleatorias en el árbol de jugadas: **Monte Carlo Tree Search**.
+
+## Monte Carlo Tree Search
+
+Como hemos comentado, el problema que presenta un algoritmo como Minimax es que el tamaño del árbol de jugadas/estados puede ser tan grande que tanto la construcción como la búsqueda dentro del árbol se vuelve impracticable, algo que ocurre con relativa facilidad si el juego tiene un mínimo de complejidad (por ejemplo, un alto promedio de movimientos disponibles por turno), haciendo que el tamaño del árbol crezca exponencialmente por niveles. 
+
+Hemos visto que para minimax se han proporcionado métodos para mitigar este problema, como: **acotar la profundidad de búsqueda hacia adelante** y usar una función de evaluación de estados no terminales para estimar cómo de buena es esa vía; o **podar ramas** para evitar visitar jugadas que, a priori, puedan resultar menos beneficiosas. 
+
+Sin embargo, la mayoría de estas técnicas requieren de un conocimiento previo del juego que puede resultar difícil de obtener, y podemos encontrar casos que cubren todas las opciones, desde juegos en los que esta aproximación es óptima (como en el caso del 3 en raya), juegos para los que es posible generar jugadores artificiales que superan a los mejores humanos (como en el caso del ajedrez), o incluso algunos en los que estas técnicas se muestran claramente insuficientes (como en el caso del Go, sobre todo en sus versiones con tableros completos de tamaño $19\times 19$).
+
+Como respuesta a este tipo de problemas hace unos años surgió la técnica de **Monte Carlo Tree Search** (**Búsqueda en Árboles con MonteCarlo**) que ofrece algunas ventajas inherentes:
+
+* se puede aplicar a **juegos con un factor de ramificación** tan **grande** que resultan inabordables con técnicas tradicionales;
+* se puede **configurar para que se detenga después de una cantidad de tiempo prefijada**, haciendo que con tiempos mayores se obtengan jugadores más fuertes;
+* **no requiere** necesariamente de un **conocimiento específico del juego**, por lo que puede ser utilizado como motor de juego general;
+* y es **adaptable a juegos** que incorporan **aleatoriedad** en las reglas.
+
+Y también algunas desventajas insalvables:
+
+* es un **método probabilístico**, por lo que no siempre tiene porqué encontrar la solución óptima;
+* si realizar simulaciones de jugadas es costoso, el proceso completo puede ser inabordable.
+
+El origen de este método se encuentra en la Tesis Doctoral de Bruce Abramson, de 1987, de título *"[The Expected-Outcome Model of Two-Player Games](http://academiccommons.columbia.edu/download/fedora_content/download/ac:142327/CONTENT/CUCS-315-87.pdf)"* [@abramson1987], donde, en vez de usar una función de evaluación estática, combinaba una búsqueda minimax con un modelo probabilístico para generar al azar jugadas completas. Esta técnica fue depurada en trabajos posteriores, hasta que en 1992 se aplica por primera vez al juego del Go en una forma muy similar a como se entiende hoy en día. En 2006, inspirado por estos trabajos, [Remi Coulom](https://www.remi-coulom.fr/) describe por primera vez en *"[Efficient Selectivity and Backup Operators in Monte-Carlo Tree Search](https://www.remi-coulom.fr/CG2006/)"* [@coulom2006] la aplicación general del método de Monte Carlo aplicado a la búsqueda en árboles de juego, y acuña el término **Monte Carlo Tree Search**. 
+
+Desde entonces ha sido aplicado a multitud de juegos (como [AlphaGo](https://es.wikipedia.org/wiki/AlphaGo) y [AlphaZero](https://es.wikipedia.org/wiki/AlphaZero) [@silver2016; @silver2018]), ampliado para trabajar sobre juegos con incertidumbre, y usado también para resolver problemas de búsqueda fuera del ámbito de los juegos, en problemas de planificación y de toma de decisiones (por ejemplo, para guiar la búsqueda entre posibles pasos de razonamiento de los modelos LLM, para mejorar la planificación de rutas de robots en entornos complejos, ciberseguridad, etc.).
+
+En esta sección mostraremos cómo funciona esta técnica, y nos centraremos específicamente en una variante llamada **UCT** (**Upper Confidence Bound applied to Trees** o, en español, **Cota de Confianza Superior aplicada a Árboles**).
+
+!!!side:#
+     En general, esta técnica de muestreo aleatorio que sirve para aproximar la distribución que hay detrás de un proceso, y que se aplica en muchos ámbitos distintos, recibe el nombre de _Método de MonteCarlo_.
+![](./img/mcts_crecimiento.gif width=420px align="left")La idea de ir haciendo jugadas al azar desde la posición actual para muestrear cómo se comportan las distintas acciones que podemos tomar no es nueva $^#$. El problema es que no se sabía cómo muestrear el árbol de jugadas para que los resultados obtenidos representasen con la mayor fiabilidad la calidad de las acciones posibles. 
+
+Desde un punto de vista estadístico, podemos ver **cada una de las acciones posibles como una variable aleatoria cuyo muestreo nos informa acerca de lo buena o mala que es dicha acción**. Pero, ¿qué ocurre si el árbol de futuros se ramifica tanto (como suele ser habitual) que no podemos estar seguros de que el muestreo puramente al azar realmente sea capaz de captar la estructura intrínseca del árbol? Lo ideal sería disponer de algún mecanismo que, tras el menor número posible de pruebas, indique qué jugadas son más prometedoras y en las que merece la pena invertir más tiempo de explotación. Como se puede observar, el problema sigue siendo el mismo que hemos encontrado en los algoritmos de búsqueda más básicos: ¿cómo saber cuándo _explorar_ el árbol y cuándo _explotar_ una rama prometedora?
+
+La respuesta a esta pregunta vino de la mano de **UCT**, y para entender cómo funciona vamos a analizar un problema que tiene una raíz equivalente y que se había estudiado con anterioridad en relación con la toma de decisiones: **el problema de las tragaperras múltiples**.
+
+### Problema de las Tragaperras Múltiples
+
+![](./img/tragaperras_fila.jpg align="right" width=400px)Imaginemos que nos enfrentamos a una fila de máquinas tragaperras (al estilo de las que hay en los casinos), cada una con características diferentes  tanto en probabilidad de generar premios como en el valor de éstos. Supongamos, además, que no hay nadie cerca jugando a las mismas máquinas, por lo que no podemos obtener información adicional sobre cuál es la mejor máquina para jugar (es decir, no podemos definir una heurística óptima a priori). La única opción es recopilar esta información personalmente, intentando equilibrar la cantidad de monedas jugadas en todas las máquinas y concentrando el mayor número de jugadas en la mejor máquina observada hasta el momento. Para ganar en este juego, lo ideal sería disponer de una estrategia que permitiera maximizar la ganancia total cuando jugamos con ellas.
+
+En su versión más simple, un problema de $K$ **tragaperras** [@robbins1952] se puede definir haciendo uso de conceptos básicos de estadística por medio de una sucesión de **variables aleatorias** que indican lo que se va ganando en cada máquina:
+$$\{X_{i,n}:\ 1\leq i\leq K,\ n\geq 1\}$$
+donde $i$ es el índice de cada tragaperras y $n$ es el índice de la $n$-ésima vez que se juega con la máquina $i$. 
+
+Las jugadas sucesivas de la máquina $i$ dan lugar a una sucesión $X_{i,1}$, $X_{i,2}$, ..., **independientes e idénticamente distribuidas** siguiendo una distribución desconocida de **media** $\mu_i$ que caracteriza esa máquina. 
+
+También es lógico pensar que haya **independencia entre las máquinas**, es decir, que para cada $1\leq i < j\leq K$, y $s,t \geq 1$, se tiene que $X_{i,s}$ y $X_{j,t}$ son independientes (aunque, normalmente, no serán idénticamente distribuidas, ya que cada máquina puede seguir una distribución distinta, dando diferentes premios con distinta frecuencia).
+
+En estas condiciones, una **estrategia** (**política**) es un algoritmo, $\pi$, que elige la siguiente máquina en la que jugar basándose en la secuencia de jugadas anteriores y en los premios recibidos. 
+
+Si $T_i(n)$ es el número de veces que el algoritmo $\pi$ ha seleccionado la máquina $i$ durante las primeras $n$ jugadas, entonces la **pérdida esperada** [@lai1985] de la estrategia $\pi$ (es decir, lo que no hemos ganado por no haber elegido siempre la mejor máquina posible) se puede calcular como:
+
+$$\mu^* n - \sum_{i=1}^K \mu_i\ E[T_i(n)]$$
+
+donde $\mu^*=max_{1\leq i\leq K}\mu_i$ representa la mejor jugada posible (desconocida).
+
+Apoyándonos en algunos resultados de estadística, podemos hacer uso de una estrategia, llamada **UCB1** (**Upper Confidence Bound**, de {@auer2002}, que Kocsis y Szepesvári llevarían a los árboles en 2006 [@kocsis2006]), que construye para cada máquina intervalos estadísticos de confianza de la forma:
+
+$$\left[ \overline{X_i}(n) - \sqrt{\frac{2\ln n}{T_i(n)} }\ ,\ \overline{X_i}(n) + \sqrt{\frac{2\ln n}{T_i(n)} } \right]$$
+
+donde $\overline{X_i}(n)$ es la media de los $T_i(n)$ premios obtenidos en la máquina $i$ durante las $n$ primeras jugadas:
+$$\overline{X_i}(n) = \frac{1}{T_i(n)}\sum_{s=1}^{T_i(n)} X_{i,s}$$
+
+!!!side:#
+   El valor medio calculado para cada máquina, $\overline{X_i}(n)$, es una estimación de la media real $\mu_i$ de la máquina $i$, y nunca podemos estar seguros de que sea el valor real, o que sea mejor que el valor medio calculado de otras máquinas en un momento dado. 
+Como la [Ley de los Grandes Números](https://es.wikipedia.org/wiki/Ley_de_los_grandes_n%C3%BAmeros) asegura que $$\lim_{T_i(n)\to \infty} \overline{X_i}(n) = \mu_i$$
+una estrategia válida sería escoger siempre la máquina que tenga el mayor límite superior de este intervalo $^#$. 
+
+!!!side:#
+   La idea es que, al seleccionar la máquina con el límite superior más alto de este intervalo, estamos balanceando la exploración de nuevas máquinas con la explotación de las máquinas que ya han demostrado ser buenas.
+![](img/ucb1_carrera.gif align=right width=50%)Al usar esa máquina, el valor medio observado en ella se desplazará a su valor real y su intervalo de confianza se reducirá (ya que en esta máquina $T_i(n)$ aumenta más rápido que $\ln n$), a la vez que todos los intervalos de las otras máquinas se van ampliando (ya que, para esas otras máquinas, el valor de $T_i(n)$ permanece constante mientras no las usemos, pero $\ln n$ crece). Eventualmente, alguna de las otras máquinas podrá tener un límite superior mayor al de la máquina seleccionada actual, y entonces lo mejor será cambiar a esa otra máquina $^#$.
+
+!!!side:#
+   Existen otras estrategias que ofrecen un rendimiento similar, pero UCB1 es posiblemente la estrategia más simple con este buen comportamiento, así que será suficiente para la primera aproximación que estamos ofreciendo aquí.
+Esta estrategia verifica que la diferencia entre lo que hubiéramos ganado jugando únicamente en la mejor máquina y las ganancias esperadas bajo la estrategia usada crece sólo como $O(\ln n)$ (es decir, perdemos poco respecto a la mejor jugada posible), que es la misma tasa de crecimiento que la mejor estrategia teórica para este problema (denominado **Problema de Tragaperras Múltiples**), y tiene el beneficio adicional de ser muy fácil de calcular, ya que basta llevar un contador para cada máquina $^#$.
+
+!!!code: Pruébalo: UCB1 en tres tragaperras
+   Simulamos tres máquinas que dan un premio de $1$ con probabilidades (desconocidas para el jugador) $\mu_1=0{,}3$, $\mu_2=0{,}5$ y $\mu_3=0{,}6$, y jugamos $2000$ veces con la estrategia UCB1: tras una primera jugada en cada máquina, se elige siempre la de mayor cota superior $\overline{X_i}(n) + \sqrt{2\ln n / T_i(n)}$. La gráfica muestra $T_i(n)$, cuántas veces se ha jugado cada máquina: al principio se exploran todas, y poco a poco casi todas las jugadas se concentran en la mejor, aunque las otras se siguen probando de vez en cuando (cada vez menos). Cambia las probabilidades (¿qué pasa si dos máquinas son casi iguales?), el número de jugadas o el $2$ de la cota (más o menos exploración).
+
+   ~~~~ Julia live
+   include("Vis.jl")
+   using Random
+   Random.seed!(1)
+
+   function ucb1_tragaperras(probs, n_jugadas)
+       K = length(probs)
+       T = zeros(Int, K)                 # T_i(n): veces que se ha jugado la máquina i
+       S = zeros(K)                      # suma de los premios obtenidos en la máquina i
+       historia = [Int[] for _ in 1:K]   # evolución de cada T_i(n)
+       for n in 1:n_jugadas
+           if n <= K
+               i = n                     # primero, una jugada en cada máquina
+           else
+               cotas = [S[j] / T[j] + sqrt(2 * log(n) / T[j]) for j in 1:K]
+               i = argmax(cotas)         # la máquina con mayor cota superior
+           end
+           premio = rand() < probs[i] ? 1.0 : 0.0
+           T[i] += 1
+           S[i] += premio
+           for j in 1:K
+               push!(historia[j], T[j])
+           end
+       end
+       return T, S, historia
+   end
+
+   probs = [0.3, 0.5, 0.6]
+   n_jugadas = 2000
+   T, S, historia = ucb1_tragaperras(probs, n_jugadas)
+   for i in eachindex(probs)
+       println("Máquina $i (μ = $(probs[i])): jugada $(T[i]) veces, media observada $(round(S[i] / T[i], digits = 3))")
+   end
+   perdida = maximum(probs) * n_jugadas - sum(probs .* T)
+   println("Pérdida esperada respecto a jugar siempre la mejor: ", round(perdida, digits = 1))
+
+   dibujar_curvas(["Máquina $i (μ = $(probs[i]))" => historia[i] for i in eachindex(probs)];
+                  xlabel = "Jugadas (n)", ylabel = "Veces jugada, T_i(n)",
+                  titulo = "UCB1: las jugadas se concentran en la mejor máquina")
+   ~~~~
+
+### Aplicación a Búsquedas
+
+![](./img/montecarlo_pi.gif align="right" width=30%)Y aquí es donde entra en juego el **método de Monte Carlo aplicado a búsquedas** usando la estrategia anterior, donde el papel que juegan las diferentes tragaperras se cambian por las diversas acciones válidas en la búsqueda (en juegos, las jugadas válidas), y los premios de las máquinas se cambian por la bondad del camino encontrado (en juegos, por la recompensa de la sucesión de movimientos realizados).
+
+En un proceso estándar de MonteCarlo aplicado a un juego:
+
+1. Se generan un gran número de simulaciones aleatorias desde el estado actual para el que se desea encontrar el mejor movimiento siguiente;
+2. se almacenan las estadísticas para cada movimiento posible a partir de este estado inicial y,
+3. se devuelve el movimiento con los mejores resultados generales.
+
+Así descrito, la desventaja de este método general es que, para cualquier turno, puede haber muchos movimientos posibles pero sólo uno o dos que son buenos, por lo que, si se elige un movimiento aleatorio en cada turno, es extremadamente improbable que la simulación proporcione el mejor camino hacia la solución perfecta.
+
+Ante este problema se han propuesto variantes, como la llamada **UCT** que presentaremos a continuación, que permite minimizar los riesgos, y que se basa en la idea de que, si tenemos estadísticas de bondad disponibles para todos los estados sucesores del estado actual, entonces podemos extraer una estadística de bondad para el mismo (de forma similar a como se hace en el problema de las tragaperras múltiples de la sección anterior).
+
+En vez de hacer muchas simulaciones puramente aleatorias, esta variante hace muchas iteraciones de un proceso que consta de varias fases y que tiene como objetivo mejorar nuestra información del sistema (**exploración**) a la vez que potencia aquellas opciones más prometedoras (**explotación**):
+
+![Figura [mcts_fases]: Las cuatro fases de una iteración de MCTS en el Nim con 5 piedras (cada jugador quita 1, 2 o 3 y gana quien se lleva la última). En cada nodo, las piedras que quedan y las victorias/visitas del jugador que eligió ese movimiento; en las aristas, las piedras que se quitan. `MCTS.jl` crea a la vez todos los hijos del nodo que expande (en verde) y simula desde uno de ellos.](./img/mcts_fases.png width=72%)
+
+!!!side:#
+   Es decir, un nodo en el que hay posibles movimientos o acciones que no han sido consideradas.
+1. La primera fase, **Selección**, se realiza mientras tengamos las estadísticas necesarias para tratar cada nodo/estado alcanzado como un problema de tragaperras múltiples. Comenzando por el nodo raíz, que representa el estado actual del juego/problema, seleccionamos recursivamente el nodo que necesita ser actualizado con más urgencia de acuerdo a una función de utilidad (en nuestro caso, por medio de UCB1), hasta que se alcanza un nodo que, o bien representa un estado terminal, o bien no está completamente extendido $^#$ y presenta una incertidumbre que debe ser solventada.
+
+2. La segunda fase, **Expansión**, ocurre cuando ya no se puede aplicar la fase anterior. Para ello, se elige aleatoriamente una posición sucesora no visitada del nodo que no estaba completamente extendido y se añade un nuevo nodo al árbol de estadísticas con el fin de completar dicha información (intentando reducir la incertidumbre del nodo padre, para el que no se ha evaluado una acción posible).
+!!!side:#
+   Para juegos con un factor de ramificación pequeño, como el 3 en raya, una simple heurística de ponderación puede dar buenos resultados.
+3. Tras la expansión, nos encontramos en la fase de **Simulación**, que sigue los mismos parámetros de una simulación típica de MonteCarlo. Es decir, partiendo del estado recién añadido se simula una partida completa, ya sea al azar, con una simple heurística de ponderación, o utilizando heurísticas y evaluaciones computacionalmente costosas para una estrategia más elaborada $^#$. Junto a la partida completa se obtiene un valor (premio, recompensa, etc) que determina la utilidad de esa rama para el jugador. De esta simulación solo nos interesa el resultado final, no el camino exacto que recorre.
+
+4. Finalmente, la cuarta fase es la de **Actualización** o **Retropropagación**. Con el estado final de juego alcanzado en la fase anterior se actualizan las estadísticas de todas las posiciones del árbol de jugadas/estadísticas que estamos evaluando (incluyendo la cuenta de ganancias si el jugador ganó la simulación). Solo se consideran los antecesores del nuevo nodo que se añadió en la fase de expansión, no los que aparecieron tras él en la simulación.
+
+![Figura [mcts_iter]: Las siete iteraciones anteriores a la de la [[#mcts_fases]], fase a fase, hechas con las funciones de `MCTS.jl` (`seleccionaUCB1`, `expande`, `retropropaga`).](./img/mcts_iteraciones.gif width=85%)
+
+Obsérvese que en este proceso hay tres estrategias involucradas:
+
+* En la fase de Selección: Estrategia de **selección de nodos del árbol** (política del árbol), que debe equilibrar exploración y explotación; la más usada es la que maximiza UCB1, explicada anteriormente.
+* En la fase de Expansión: Estrategia de **creación de nuevos nodos**. Es normal elegir una creación aleatoria uniforme entre las acciones disponibles, pero si se dispone de alguna información adicional del problema se puede usar para decidir qué acción tomar (y, en consecuencia, qué nodo se crea).
+* En la fase de Simulación: Estrategia de **generación de una partida completa** a partir del nuevo nodo creado. Aquí es relativamente común introducir, si se considera necesario, algún conocimiento específico del dominio del problema (juego).
+
+Al terminar, la jugada que se devuelve puede ser el hijo de la raíz con mayor recompensa media, el más visitado (el que usa `MCTS.jl`) o el que cumple las dos cosas (y, si no hay ninguno, se sigue buscando).
+
+Este algoritmo se puede configurar para detenerse tras un período de tiempo deseado, una cantidad máxima de nodos generados, o cualquier otra condición que se considere oportuna. 
+
+A medida que se van ejecutando más y más simulaciones, el árbol de estadísticas crece en memoria y el movimiento que finalmente se elija converge hacia el movimiento óptimo real (aunque esta convergencia puede requerir muchísimo tiempo, dependiendo del juego), como ocurre en el problema de las tragaperras múltiples.
+
+Cuando se aplica el algoritmo UCB1 como estrategia de selección del nodo siguiente el objetivo es maximizar la fórmula equivalente siguiente (y que al aplicarla a la búsqueda en árboles pasa a llamarse **UCT**, **Upper Confidence Bound applied to Trees**):
+
+$$UCT(s)=\frac{Q(s)}{N(s)}+2 C_p\sqrt{\frac{\ln N(\text{padre}(s))}{N(s)} }$$
+
+donde $N(\text{padre}(s))$ es el número de veces que se ha visitado el padre de $s$, $N(s)$ es el número de veces que el nodo hijo, $s$, ha sido visitado, $Q(s)$ es la recompensa total, vista por el jugador que elige $s$, de todas las jugadas que pasan a través del nodo $s$, y $C_p > 0$ es una constante adecuada.
+
+!!!note
+   El término $\overline{X_i}(n)$ de UCB1 se reemplaza aquí por $\frac{Q(s)}{N(s)}$, que representa la recompensa media de todas las jugadas. 
+   
+   Cuando $N(s)=0$, es decir, el sucesor nunca se ha visitado (todavía), el valor de UCT toma el valor $∞$ y, por tanto, el sucesor sería elegido por la estrategia. Esta es la razón por la que esta fórmula solo se utiliza en caso de que todos sus hijos hayan sido visitados al menos una vez. 
+   
+   Al igual que en la fórmula de UCB1, hay un equilibrio entre el primer término (explotación) y el segundo (exploración):
+   * La contribución del término de exploración decrece a medida que se visita cada estado (que se visita), ya que aparece en el denominador. 
+   * Por otra parte, el término de exploración crece cuando se visita otro sucesor de su nodo padre (un hermano suyo). De esta forma, el término de exploración asegura que incluso sucesores con recompensas bajas sean seleccionados si se da el tiempo suficiente.
+
+!!!teorema:# Constante de exploración
+   La constante del término de exploración $C_p$ se puede escoger para ajustar el nivel de exploración deseado. Kocsis y Szepesvári mostraron que, con recompensas en $[0, 1]$, el valor $C_p = 1/\sqrt{2}$ cumple la desigualdad de Hoeffding en la que se apoyan sus garantías; en otros casos, y en la práctica, el valor adecuado de $C_p$ se ajusta experimentalmente.
+
+!!!teorema:# UCT es óptimo
+   Además, Kocsis y Szepesvári también demostraron [@kocsis2006] que, en problemas de horizonte finito con recompensas en $[0, 1]$, la probabilidad de seleccionar una acción subóptima (es decir, no la mejor) para la raíz del árbol tiende a $0$ a velocidad polinomial si el número de iteraciones tiende a infinito, lo que significa que, con suficiente tiempo y memoria, UCT tiende al árbol Minimax y, por tanto, es óptimo (aunque, como dijimos, ese tiempo puede ser enorme: el teorema no acota cuántas iteraciones hacen falta).
+
+### El Algoritmo
+
+El algoritmo descrito informalmente puede expresarse en pseudocódigo como sigue: donde `n` es el nodo del árbol MCTS que se está construyendo; `s(n)` es el estado del problema asociado al nodo `n`; `A(s)` es el conjunto de acciones que se pueden aplicar en el estado `s`; y, si `a ∈ A(s)`, entonces `a(s)` es el estado resultante de aplicar la acción `a` sobre `s`.
+
+!!!alg:# Algoritmo UCT
+   ~~~~~~none
+   Función: MCTS-UCT(s₀)
+      Crear nodo raíz n₀ con estado s₀
+      Mientras haya recursos computacionales
+         n ← Seleccion(n₀)
+         G ← Simula(s(n))
+         Retropropaga(n,G)
+      Devuelve a tal que a(s(n₀)) = MejorHijo(n₀)
+
+   Función: Seleccion(n)
+      Mientras s(n) no sea terminal
+         Si n no está completamente expandido, entonces
+            Devuelve Expande(n)
+         si n está completamente expandido, entonces:
+            n ← MejorSucesorUCT(n,c)
+      Devuelve n
+
+   Función: Expande(n)
+      a ← elige acción no probada de A(s(n))
+      Añadir un nuevo sucesor m de n
+      s(m) ← a(s(n))
+      a(m) ← a
+      Devuelve m
+
+   Función: MejorSucesorUCT(n,c)
+      Devuelve el hijo m de n con mayor UCT(m)
+
+   Función: Simula(s)
+      Mientras s no sea terminal
+         a ← un elemento de A(s)
+         s ← a(s)
+      Devuelve la ganancia del estado s para el jugador que mueve en s₀
+
+   Procedimiento: Retropropaga(n,G)
+      Mientras n no sea nulo
+         N(n) ← N(n) + 1
+         Q(n) ← Q(n) + G(n)
+         n ← Padre de n
+
+   G(n) = ganancia vista por el jugador que eligió n (el que mueve en su padre);
+   con dos jugadores y recompensas en [0, 1], G en los niveles de uno y 1 − G
+   en los del otro
+   ~~~~~~~~
+
+Una versión simplificada de este algoritmo, que se puede aplicar en muchos juegos con adversario, se consigue haciendo que la recompensa esté limitada a 3 posibles valores: $1$, cuando el jugador gana; $0$, cuando el jugador pierde; y $0{,}5$, cuando se produce un empate entre ambos jugadores.
+
+![](./img/808px-mcts_english_-_updated_2017-11-19.svg.png)
+
+!!!side:#
+     La damos por motivos de completitud y se pueda ver lo fácil que es implementar una versión sencilla del algoritmo anterior.
+!!!code:# Julia
+   <details>
+   Una implementación en Julia relativamente general podría ser la siguiente $^#$. Observa que hace uso de una estructura general de Juegos que define las funciones mínimas necesarias para que MCTS pueda evaluar y adaptarse al juego concreto que necesita ser modelado:
+
+   Usamos la misma estructura `JuegoGenerico` que en minimax, pero ahora con los otros cuatro campos, porque MCTS necesita las acciones de forma explícita (para recordar qué acción lleva a cada nodo) y el resultado de la partida para cada jugador:
+
+   ~~~~ Julia linenumbers
+   struct JuegoGenerico
+      acc_disponibles::Function   # s   -> colección de acciones aplicables a `s`
+      aplica_acc::Function        # s,a -> estado resultante de aplicar `a` a `s`
+      es_terminal::Function       # s   -> true/false decide si `s` es terminal
+      resultado::Function         # s,p -> Ganancia de `p` en el estado `s`
+      hijos::Function             # (minimax)
+      evalua::Function            # (minimax)
+   end
+   ~~~~
+
+   En la librería de prácticas basta crear el juego con las cuatro primeras funciones, `JuegoGenerico(acc_disponibles, aplica_acc, es_terminal, resultado)`: los `hijos` se deducen aplicando cada acción. Si además se da una evaluación (`evalua = ...`), el mismo juego sirve para minimax y para MCTS.
+
+   Damos también la estructura que servirá para almacenar los nodos del árbol que se construye en MCTS, como una estructura mutable para poder modificar los valores de ciertos campos (`visitas`, por ejemplo) sin tener que clonarlos. Además del estado, cada nodo guarda la acción que lleva hasta él desde su padre ($a(m)$ en el pseudocódigo) y su profundidad en el árbol, que necesitaremos en la retropropagación:
+
+   ~~~~ Julia linenumbers
+   # Definición del Nodo de MCTS
+   mutable struct Nodo
+      estado                      # Estado del juego en este nodo
+      accion                      # Acción que lleva del padre a este nodo
+      padre::Union{Nodo, Nothing} # Nodo padre
+      hijos::Vector{Nodo}         # Hijos del nodo
+      visitas::Int64              # N(n): número de veces que se visitó este nodo
+      recompensa::Float64         # Q(n): recompensa acumulada (vista por quien eligió este nodo)
+      profundidad::Int            # Nivel en el árbol (la raíz tiene profundidad 0)
+
+      # Método de creación de nodos
+      function Nodo(estado, accion, padre)
+         prof = padre === nothing ? 0 : padre.profundidad + 1
+         new(estado, accion, padre, Nodo[], 0, 0.0, prof)
+      end
+   end
+   ~~~~
+
+   La función principal de MCTS devuelve el mejor estado siguiente para el `jugador_actual` (el que mueve en `s0`) aplicando `n_iter` iteraciones de MCTS en el juego `g`. El parámetro `adversario` indica si es un juego de dos jugadores por turnos (`true`) o un problema con un único agente (`false`), y `c` es la constante de exploración de UCB1:
+
+   ~~~~ Julia linenumbers
+   function mcts(s0, g::JuegoGenerico, n_iter::Int64, jugador_actual; adversario = true, c = 1.414)
+      # Nodo inicial (sin acción ni padre)
+      n0 = Nodo(s0, nothing, nothing)
+
+      # Bucle principal
+      for _ in 1:n_iter
+         # 1. Selección del nodo a explorar a partir de n0
+         n = seleccionaUCB1(n0, c)
+
+         # 2. Expansión del nodo seleccionado
+         expande(n, g)
+
+         # 3. Simulación
+         if !isempty(n.hijos)
+            n = rand(n.hijos)  # Elige un hijo aleatoriamente para simular
+         end
+         r = simula(n.estado, g, jugador_actual)
+
+         # 4. Retropropagación
+         retropropaga(n, r, adversario)
+      end
+
+      # Elegir la mejor acción (hijo con más visitas)
+      mejor_hijo = argmax(n -> n.visitas, n0.hijos)
+      return mejor_hijo.estado  # Retorna el mejor estado siguiente
+   end
+   ~~~~
+
+   Damos la función **UCB1** (Upper Confidence Bound) para la selección del nodo, con $c = 2 C_p = \sqrt{2} \approx 1{,}414$:
+
+   ~~~~ Julia linenumbers
+   function ucb1(n::Nodo, c::Float64 = 1.414)
+      if n.visitas == 0
+         return Inf
+      else
+         return (n.recompensa / n.visitas) + c * sqrt(log(n.padre.visitas) / n.visitas)
+      end
+   end
+   ~~~~
+
+   La función de **selección**, que escoge el mejor nodo en base a UCB1. Si hay un árbol ya de descendientes, profundiza en el árbol usando UCB1 para seleccionar qué hoja desarrollar:
+
+   ~~~~ Julia linenumbers
+   function seleccionaUCB1(n::Nodo, c = 1.414)
+      while !isempty(n.hijos)
+         n = argmax(n1 -> ucb1(n1, c), n.hijos)
+      end
+      return n
+   end
+   ~~~~
+
+   La función de **expansión** añade todos los nodos hijos de `n` usando las acciones disponibles del juego (los hijos nuevos tienen UCB1 infinito, así que la selección los irá eligiendo uno a uno; pero, a diferencia del pseudocódigo, cuando llega a uno de ellos no se simula desde él: se expande a su vez y se simula desde uno de sus hijos, como se ve en la [[#mcts_fases]]). Si el nodo a expandir es terminal, no hace nada:
+
+   ~~~~ Julia linenumbers
+   function expande(n::Nodo, g::JuegoGenerico)
+      if !g.es_terminal(n.estado)
+         for a in g.acc_disponibles(n.estado)        # Recorre las acciones
+            s = g.aplica_acc(n.estado, a)           #   las aplica
+            push!(n.hijos, Nodo(s, a, n))           #   y crea el nodo hijo
+         end
+      end
+   end
+   ~~~~
+
+   La función de **simulación** simula el resto del juego de manera aleatoria hasta llegar a un nodo terminal. Devuelve el resultado del estado terminal para el jugador que ha lanzado la exploración (`jugador_actual`). Observa que no usa nodos, solo estados, porque es información que no queremos almacenar. Corresponde a un muestreo aleatorio:
+   
+   ~~~~ Julia linenumbers
+   function simula(s, g::JuegoGenerico, p)
+      while !g.es_terminal(s)
+         a = rand(g.acc_disponibles(s))  # Selección aleatoria de acción
+         s = g.aplica_acc(s, a)          # cálculo del estado obtenido
+      end
+      return g.resultado(s, p) # Devuelve la ganancia del jugador en s
+   end
+   ~~~~
+
+   Por último, la **retropropagación** actualiza las estadísticas de los nodos desde el nodo hoja hasta la raíz. Cada nodo acumula la recompensa **vista por el jugador que lo eligió** (el que movía en su padre), para que UCB1 siempre maximice. En un juego con adversario, los nodos de profundidad impar los elige `jugador_actual` (suman `r`) y los de profundidad par, su rival (suman `1 - r`, porque con recompensas en $[0,1]$ lo que gana uno lo pierde el otro). Con un único agente, todos suman `r`:
+
+   ~~~~ Julia linenumbers
+   function retropropaga(n::Nodo, r::Number, adversario::Bool = true)
+      while n !== nothing
+         n.visitas += 1
+         if adversario && iseven(n.profundidad)
+            n.recompensa += 1 - r   # nodo elegido por el rival
+         else
+            n.recompensa += r       # nodo elegido por jugador_actual
+         end
+         n = n.padre
+      end
+   end
+   ~~~~~~~~~~~~~
+
+   Dos errores frecuentes: (1) alternar `r` y `1 - r` empezando siempre por la hoja, de modo que el punto de vista depende de la profundidad a la que terminó la selección y muchas veces se suma la recompensa del jugador equivocado; y (2) al modelar el juego, que `aplica_acc` coloque siempre la ficha del mismo jugador: el estado debe permitir saber a quién le toca mover.
+   </details>
+
+!!!code:# Julia
+   <details>
+   Para usar esta implementación de MCTS, hay que definir las funciones asociadas al juego genérico que estemos simulando (fácilmente adaptable a otras situaciones que no provienen de juegos):
+
+   ~~~~ Julia
+   acc_disponibles::Function   # s   -> colección de acciones aplicables a `s`
+   aplica_acc::Function        # s,a -> estado resultante de aplicar `a` a `s`
+   es_terminal::Function       # s   -> true/false decide si `s` es terminal
+   resultado::Function         # s,p -> Ganancia de `p` en el estado `s`
+   ~~~~
+
+   Para definir las funciones para el juego Tic-Tac-Toe hemos elegido una representación lineal de los estados, como vectores de 9 posiciones rellenas con 1/-1 según el jugador, y 0 si la casilla está vacía.
+
+   Una acción es simplemente el índice (entre 1 y 9) de la casilla que juega el jugador correspondiente.
+
+   Las funciones particulares que necesitamos para su definición como Juego Genérico para MCTS son (con algunas funciones auxiliares adicionales que éstas usan). El bloque empieza cargando la librería de prácticas (`MCTS.jl`, que también carga `JuegoGenerico.jl`):
+
+   ~~~~ Julia live
+   include("MCTS.jl")   # Nodo, mcts, mcts_arbol, ... (Julia/IALib)
+
+   function acc_disponibles_ttt(s)
+      return findall(x -> x == 0, s)  # Casillas vacías
+   end
+
+   function aplica_acc_ttt(s, a)
+      s2 = copy(s)
+      jugador_actual = sum(s) == 0 ? 1 : -1  # Determina el jugador actual
+      s2[a] = jugador_actual
+      return s2
+   end
+
+   function es_terminal_ttt(s)
+      return ganador_ttt(s) != 0 || all(x -> x != 0, s)  # Si hay ganador o está lleno
+   end
+
+   function ganador_ttt(s)
+      lineas = [(1,2,3), (4,5,6), (7,8,9), (1,4,7), (2,5,8), (3,6,9), (1,5,9), (3,5,7)]
+      for (i, j, k) in lineas
+            if s[i] != 0 && s[i] == s[j] && s[j] == s[k]
+               return s[i]
+            end
+      end
+      return 0  # Nadie ha ganado
+   end
+
+   function  resultado_ttt(s,p)
+      g = ganador_ttt(s)
+      if g == 0
+         return 0.5
+      elseif g == p 
+         return 1
+      else
+         return 0
+      end
+   end
+   ~~~~
+
+   A partir de estas funciones ya podemos crear una instancia de `JuegoGenerico` para Tic-Tac-Toe:
+   ~~~~ Julia live
+   ttt = JuegoGenerico(
+      acc_disponibles_ttt,
+      aplica_acc_ttt,
+      es_terminal_ttt,
+      resultado_ttt
+   );
+   ~~~~
+
+   El estado inicial, correspondiente al tablero vacío, sería simplemente:
+
+   ~~~~ Julia live
+   s0 = fill(0, 9)
+   ~~~~
+
+   Y, para facilitar un juego interactivo entre un humano y la máquina (jugando con la estrategia proporcionada por MCTS) definimos algunas funciones auxiliares:
+
+   ~~~~ Julia live
+   # Función para imprimir el tablero de Tic-Tac-Toe
+   function print_tablero(s)
+      simbolo = ["O", " ", "X"]
+      println(" $(simbolo[s[1]+2]) | $(simbolo[s[2]+2]) | $(simbolo[s[3]+2])")
+      println("---|---|---")
+      println(" $(simbolo[s[4]+2]) | $(simbolo[s[5]+2]) | $(simbolo[s[6]+2])")
+      println("---|---|---")
+      println(" $(simbolo[s[7]+2]) | $(simbolo[s[8]+2]) | $(simbolo[s[9]+2])")
+   end
+
+   print_tablero(s0)
+   ~~~~
+
+   El resto de funciones permiten jugar contra la máquina desde el REPL (piden la jugada con `readline`, así que no se pueden ejecutar en la página):
+
+   ~~~~ Julia linenumbers
+   # Función para jugar un turno humano
+   function turno_humano(s)
+      while true
+            print("Elige una casilla libre (1-9): ")
+            a = parse(Int, readline())
+            if s[a] == 0
+               return a
+            else
+               println("   Casilla ocupada, por favor...")
+            end
+      end
+   end
+
+   # Función principal del juego
+   #   prof_pens: Entero que indica el número de iteraciones que se ejecuta MCTS
+   #             A mayor valor, mejores resultados, pero más tiempo de espera
+   function play_ttt(prof_pens::Int)
+      # Estado inicial del tablero (vacío)
+      s = fill(0, 9)
+      jugador_actual = 1  # 1 para humano, -1 para la máquina
+
+      println("¡Bienvenido a Tic-Tac-Toe!")
+      print_tablero(s)
+
+      while true
+            if jugador_actual == 1
+               # Turno humano
+               println("\nTu turno:")
+               a = turno_humano(s)
+               s = aplica_acc_ttt(s, a)
+            else
+               # Turno de la máquina (MCTS)
+               println("\nTurno de la máquina:")
+               s = mcts(s, ttt, prof_pens, -1)  # La máquina juega con O (-1)
+            end
+
+            # Imprimir el tablero
+            print_tablero(s)
+
+            # Verificar si el juego ha terminado
+            if es_terminal_ttt(s)
+               ganador = ganador_ttt(s)
+               if ganador == 1
+                  println("¡Has ganado!")
+               elseif ganador == -1
+                  println("La máquina ha ganado.")
+               else
+                  println("¡Es un empate!")
+               end
+               break
+            end
+
+            # Cambiar de jugador
+            jugador_actual *= -1
+      end
+   end
+   ~~~~~~~
+
+   Una jugada completa, permitiendo, por ejemplo una profundidad de pensamiento de 100, sería:
+   ~~~~ Julia
+   play_ttt(100)
+   ~~~~ Julia output
+   ¡Bienvenido a Tic-Tac-Toe!
+      |   |
+   ---|---|---
+      |   |
+   ---|---|---
+      |   |
+
+   Tu turno:
+   Elige una casilla libre (1-9): 5
+      |   |
+   ---|---|---
+      | X |
+   ---|---|---
+      |   |
+
+   Turno de la máquina:
+      |   |
+   ---|---|---
+      | X |
+   ---|---|---
+    O |   |
+
+   Tu turno:
+   Elige una casilla libre (1-9): 1
+    X |   |
+   ---|---|---
+      | X |
+   ---|---|---
+    O |   |
+
+   Turno de la máquina:
+    X |   |
+   ---|---|---
+      | X |
+   ---|---|---
+    O |   | O
+
+   Tu turno:
+   Elige una casilla libre (1-9): 8
+    X |   |
+   ---|---|---
+      | X |
+   ---|---|---
+    O | X | O
+
+   Turno de la máquina:
+    X | O |
+   ---|---|---
+      | X |
+   ---|---|---
+    O | X | O
+
+   Tu turno:
+   Elige una casilla libre (1-9): 3
+    X | O | X
+   ---|---|---
+      | X |
+   ---|---|---
+    O | X | O
+
+   Turno de la máquina:
+    X | O | X
+   ---|---|---
+    O | X |
+   ---|---|---
+    O | X | O
+
+   Tu turno:
+   Elige una casilla libre (1-9): 6
+    X | O | X
+   ---|---|---
+    O | X | X
+   ---|---|---
+    O | X | O
+   ¡Es un empate!
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: MCTS eligiendo jugada en el 3 en raya
+   Usamos el juego `ttt` definido arriba y la librería `MCTS.jl` en una posición en la que X amenaza con completar la fila de arriba y le toca a O ($-1$). `mcts_arbol` hace $2000$ iteraciones de MCTS y devuelve la raíz del árbol construido, de modo que podemos ver las estadísticas de cada jugada posible de O: las visitas $N$ y la recompensa media $Q/N$ (desde el punto de vista de O). UCB1 dedica casi todas las visitas a tapar en la casilla 3, porque en las demás ramas X gana enseguida en las simulaciones; MCTS elige el hijo más visitado. Prueba con pocas iteraciones (20, 50...), con otra semilla o con otra constante de exploración (`c = 0.1`, `c = 5.0`), o plantea otras posiciones.
+
+   ~~~~ Julia live
+   include("MCTS.jl")
+   include("Vis.jl")
+   using Random
+   Random.seed!(2)
+
+   s = [1, 1, 0,
+        0, -1, 0,
+        0, 0, 0]          # X (1) amenaza la fila de arriba; le toca a O (-1)
+   raiz = mcts_arbol(s, ttt, 2000, -1; c = 1.414)
+
+   for h in sort(raiz.hijos, by = h -> -h.visitas)
+       println("O en la casilla $(h.accion):  N = $(h.visitas),  Q/N = $(round(valor_medio(h), digits = 3))")
+   end
+
+   elegido = mejor_hijo(raiz)        # el hijo más visitado
+   casilla = elegido.accion
+   juntar(dibujar_tres_en_raya(s; titulo = "Antes (mueve O)"),
+          dibujar_tres_en_raya(elegido.estado; resaltar = [(cld(casilla, 3), mod1(casilla, 3))],
+                               titulo = "MCTS juega en la casilla $casilla"))
+   ~~~~
+
+### Características de MCTS
+
+MCTS ofrece una serie de ventajas sobre los métodos tradicionales de búsqueda en árbol:
+
+* **Aheurística**: ![](./img/mcts_arbol_asimetrico.png align=right width=45%)No requiere ningún conocimiento estratégico o táctico sobre el dominio dado para tomar decisiones razonables. El algoritmo puede funcionar eficazmente sin conocer los entresijos del juego (salvo sus jugadas legales y condiciones finales). Esto significa que, como hemos visto anteriormente, es factible dar una implementación general de MCTS que puede reutilizarse con cierta facilidad.
+
+* **Asimétrico**: Realiza un crecimiento asimétrico del árbol que se adapta a la topología del espacio de búsqueda. El algoritmo visita más a menudo los nodos más interesantes y centra su tiempo de búsqueda en las partes más relevantes del árbol.
+
+   En consecuencia, MCTS es adecuado para juegos con grandes factores de ramificación (como el Go en tamaño $19×19$). Estos grandes espacios combinatorios suelen causar problemas a los métodos de búsqueda estándar basados en la profundidad o la amplitud, pero la naturaleza adaptativa de MCTS significa que convergerá a las jugadas que parecen óptimas y centrará su esfuerzo de búsqueda en ellas.
+
+* Además, el algoritmo puede detenerse en cualquier momento para obtener la mejor estimación actual. El árbol de búsqueda construido hasta el momento puede descartarse o conservarse para reutilizarlo en el futuro. 
+
+* Y, como hemos visto, es fácil de aplicar.
+
+Pero también presenta algunas desventajas. Por ejemplo:
+
+* **Fuerza de juego**: En su forma básica, puede fallar a la hora de encontrar jugadas razonables incluso para partidas de complejidad media en un tiempo razonable. Esto se debe principalmente al gran tamaño del espacio combinatorio y al hecho de que los nodos clave pueden no ser visitados suficientes veces como para dar estimaciones fiables.
+
+* **Velocidad**: la búsqueda MCTS puede usar muchas iteraciones en converger a una buena solución, lo que puede ser un problema para aplicaciones más generales que son difíciles de optimizar. Por ejemplo, las mejores implementaciones de Go pueden requerir millones de jugadas junto con optimizaciones y mejoras específicas del dominio para realizar jugadas expertas. Para tiempos de respuesta razonables, si el proceso es difícil de simular, el algoritmo apenas tiene tiempo de visitar cada futuro legal y es poco probable que se produzca una búsqueda significativa.
+
+
+Por suerte, el rendimiento del algoritmo puede mejorarse utilizando algunas técnicas. Hasta la fecha se han sugerido docenas de mejoras del MCTS, que podemos agrupar en dos grandes bloques:
+
+* **Conocimiento del dominio**: El conocimiento del dominio específico del problema modelado puede aprovecharse en el árbol para filtrar acciones inverosímiles o en las simulaciones para producir acciones que se parezcan más a las que se producirían en el problema real. Esto significa que los resultados de las acciones serán más realistas que las simulaciones aleatorias y que los nodos requerirán menos iteraciones para producir valores de recompensa realistas. El conocimiento del dominio puede aportar mejoras significativas, a expensas de la velocidad y la pérdida de generalidad. 
+
+* **Independientes del dominio**: Las mejoras independientes del dominio se aplican a todos los dominios del problema. Normalmente se aplican en el árbol, aunque también algunas se aplican a las simulaciones (por ejemplo, preferir jugadas ganadoras durante las simulaciones de juegos). Las mejoras independientes del dominio no vinculan la aplicación a un dominio concreto, sino que mantienen la generalidad, por lo que son el objetivo de la mayoría de los trabajos actuales en este campo.
+
+
+## Más allá de los Juegos con Adversario
+
+Como hemos visto, MCTS es una técnica muy potente que modela adecuadamente los juegos con adversario, pero su uso va más allá de este pasatiempo y la misma idea se puede usar para modelar y apoyar la toma de decisiones bajo incertidumbre en agentes inteligentes. Cuando ampliamos su uso a contextos generales de toma de decisiones, entran en juego conceptos que modelan secuencias de decisiones en entornos estocásticos, es decir, entornos donde las acciones pueden tener resultados inciertos.
+
+Como hemos comprobado, en lugar de resolver problemas de forma exacta, MCTS usa simulaciones para explorar posibles futuros. La idea clave en el entorno de la toma de decisiones es que el agente puede probar diferentes secuencias de acciones simulando posibles desenlaces y, a partir de los resultados de esas simulaciones, mejorar los resultados de sus acciones.
+
+Para agentes que deben actuar en entornos inciertos, se trata de un ciclo de **percepción-acción-recompensa**, donde el agente:
+1. **Percibe** el estado del entorno.
+2. **Toma una acción** que lo lleva a un nuevo estado.
+3. **Recibe una recompensa** que informa cómo de buena fue la acción tomada.
+
+```diagram
+        .---------------------------.
+        |          Agente           |
+        '----+---------+---------+--'
+             ^         ^         |
+             |         |         |
+           s |       r |         | a
+             |         |         v
+        .----+---------+---------+--.
+        |          Entorno          |
+        '---------------------------'
+```
+
+El agente observa el **estado** $s$ y la **recompensa** $r$ que le devuelve el entorno, y responde con una **acción** $a$, que cambia el estado; y vuelta a empezar.
+
+
+MCTS encaja aquí simulando las secuencias de estados y recompensas a partir de un estado inicial, lo que permite a los agentes seleccionar acciones que maximicen recompensas a largo plazo.
+
+!!!def:# Procesos de Decisión de Markov (MDP)
+   Los **Procesos de Decisión de Markov (MDP)** son uno de los marcos matemáticos desarrollados para modelar decisiones secuenciales bajo incertidumbre. Un MDP está definido por (nótese la semejanza con la definición de Espacio de Estados y Juego Formal que dimos anteriormente):
+   - **Estados**: Una representación del entorno en un momento dado.
+   - **Acciones**: Decisiones que el agente puede tomar.
+   - **Transiciones**: Probabilidades de moverse de un estado a otro dado una acción.
+   - **Recompensas**: Las ganancias inmediatas que obtiene el agente tras cada acción.
+   - **Factor de descuento** $\gamma\in[0,1]$: Cuánto valen las recompensas futuras frente a las inmediatas.
+
+El objetivo de un agente en un MDP es encontrar una política óptima que le guíe en  la secuencia de acciones que maximiza la recompensa esperada acumulada a largo plazo (valor esperado). 
+
+En este sentido, **MCTS** puede utilizarse siguiendo los mismos pasos para aproximar la política óptima en MDPs cuando:
+- El espacio de estados es muy grande.
+- No se tiene información completa sobre las transiciones o recompensas.
+
+!!!ejemplo:# Aplicación en un MDP
+   Imagina un robot que debe decidir entre moverse hacia diferentes habitaciones en un entorno donde las transiciones tienen incertidumbre (hay una probabilidad de que choque o se desvíe, o puede haber incertidumbre en el entorno que el agente percibe). El robot necesita encontrar una política que maximice las recompensas (por ejemplo, energía recogida, tiempo minimizado, etc.).
+
+   1. **Estado**: La posición actual del robot.
+   2. **Acciones**: Moverse hacia una habitación específica.
+   3. **Transiciones**: Probabilidades de éxito o fallo de los movimientos (posiblemente basadas en sensores imprecisos).
+   4. **Recompensas**: Energía encontrada en una habitación, o tiempo minimizado.
+
+   MCTS puede usarse para simular múltiples secuencias de movimientos, considerando los posibles errores de navegación y las recompensas acumuladas, y luego elegir la mejor acción.
+
+Los beneficios de usar MCTS en entornos estocásticos son inmediatos:
+- **No requiere un modelo completo del entorno**: MCTS no necesita conocer explícitamente las probabilidades de transición ni las recompensas; le basta con un **simulador** (un modelo generativo del entorno) del que obtener muestras.
+- **Exploración eficiente**: Al usar una estrategia como UCT, MCTS equilibra la exploración de acciones nuevas y la explotación de las conocidas.
+- **Escalabilidad**: Aunque el espacio de estados y acciones sea muy grande, MCTS puede aproximar buenas políticas sin necesidad de recorrer todo el espacio.
+
+!!!side:#
+   Aunque no es la forma más directa de intentar resolver un MDP, que hacen uso habitualmente de técnicas desarrolladas bajo lo que se conoce como **Programación Dinámica**.
+Así pues, MCTS puede ser una herramienta adecuada en uso conjunto con los MDPs $^#$, ya que permite abordar problemas de toma de decisiones secuenciales bajo incertidumbre de forma eficiente. Utilizando simulaciones, los agentes pueden navegar por entornos inciertos y descubrir políticas óptimas o casi óptimas sin requerir una modelización completa del entorno.
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#adversarios_e_incertidumbre).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="browne2012,vonneumann1944,sutton2018,russell2020"></div>

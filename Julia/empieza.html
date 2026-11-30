@@ -1,0 +1,118 @@
+<meta charset="utf-8" lang="es"><script src="../md/tema.js" markdeep="2"></script><plaintext>
+# Empieza aquí
+
+En este libro los algoritmos se programan en **Julia**. Las páginas de los capítulos incluyen bloques de código que puedes **ejecutar y modificar desde la propia página** (botón **▶ Ejecutar**), y la carpeta de prácticas tiene las librerías del libro y muchos ficheros de ejemplos para trabajar con ellos en tu ordenador. Para ambas cosas necesitas lo mismo: **Julia** y el **paquete de prácticas**. Esta página explica cómo prepararlo todo; hazlo el primer día, porque la primera instalación tarda un rato.
+
+<div class="pasos"><a class="paso" href="#paso_1_instala_julia"><span class="paso-num">1</span><span class="paso-tit">Instala Julia</span></a><a class="paso" href="#paso_2_descarga_el_paquete_de_pr%C3%A1cticas"><span class="paso-num">2</span><span class="paso-tit">Descarga el paquete</span></a><a class="paso" href="#paso_3_arranca_el_servidor_del_libro"><span class="paso-num">3</span><span class="paso-tit">Arranca el servidor</span></a><a class="paso" href="#paso_4_ejecuta_el_c%C3%B3digo_de_los_temas"><span class="paso-num">4</span><span class="paso-tit">Ejecuta los capítulos</span></a><a class="paso" href="#paso_5_trabaja_con_los_ejemplos_en_vs_code"><span class="paso-num">5</span><span class="paso-tit">Trabaja en VS Code</span></a></div>
+
+!!!note: Lo que vas a instalar
+   1. **Julia**, el lenguaje (con `juliaup`, que lo mantiene actualizado).
+   2. El **paquete de prácticas**: una carpeta `IAJulia` con las librerías del libro, los ejemplos, los datos y el servidor que ejecuta los bloques de las páginas.
+   3. **VS Code** con la extensión de Julia, el editor con el que trabajarás con los ejemplos (recomendado).
+
+## Paso 1: instala Julia
+
+Instala Julia con **`juliaup`**, el instalador oficial, que permite actualizarlo y tener varias versiones:
+
+* **Windows**: en una terminal (por ejemplo, PowerShell), ejecuta
+  ```none
+  winget install julia -s msstore
+  ```
+  o instálalo desde la [Microsoft Store](https://apps.microsoft.com/detail/9NJNWW8PVKMN) (busca "Julia").
+* **macOS y Linux**: en una terminal, ejecuta
+  ```none
+  curl -fsSL https://install.julialang.org | sh
+  ```
+
+Cierra la terminal, abre otra y comprueba que funciona con `julia --version` (las prácticas necesitan, como mínimo, la versión $1{,}10$). Tienes más detalles en el apéndice [Instalar Julia, paquetes y entornos](../Temas/Instalar_Julia/index.html).
+
+## Paso 2: descarga el paquete de prácticas
+
+**[Descarga el paquete de prácticas](../descargas/IAJulia-practicas.zip)** (unos $18$ MB) y descomprímelo donde quieras trabajar (por ejemplo, en tus Documentos). Obtendrás una carpeta `IAJulia`:
+
+```none
+IAJulia/
+├── arrancar.bat, arrancar.sh    arrancan el servidor del libro
+├── LEEME.txt                    un resumen de esta página
+├── Project.toml, Manifest.toml  el entorno del libro: los paquetes de Julia que usa
+├── Julia/
+│   ├── IALib/                   las librerías del libro (Search.jl, ML.jl, NN.jl...)
+│   ├── Practicas/               las prácticas de cada tema (Logica/, Espacios_de_Estados/...),
+│   │                            con los datos (datasets/) y las redes ya entrenadas (modelos/)
+│   ├── Proyectos/               código de partida de los proyectos
+│   └── Servidor/                el servidor del libro
+└── mis_practicas/               para tu trabajo
+```
+
+!!!att: Tu trabajo, en `mis_practicas`
+   Con el tiempo saldrán versiones nuevas del paquete (con correcciones y ejemplos nuevos), y para actualizar se sustituye la carpeta entera. Guarda tus ficheros en `mis_practicas`, que no viene en las actualizaciones, y no modifiques los de `Julia` (si quieres cambiar un ejemplo, cópialo antes a `mis_practicas`).
+
+## Paso 3: arranca el servidor del libro
+
+* **Windows**: doble clic en `arrancar.bat`, dentro de la carpeta `IAJulia`.
+* **macOS y Linux**: en una terminal, dentro de la carpeta `IAJulia`, ejecuta `sh arrancar.sh`.
+
+Se abre una ventana en la que el servidor va contando lo que hace:
+
+```none
+Servidor del libro · arrancando (puede tardar un minuto; la primera vez, varios)
+[1/3] Comprobando los paquetes (la primera vez se instalan: necesita internet)…
+[2/3] Arrancando Julia para ejecutar el código y cargando Plots…
+[3/3] Listo. Abre los temas en la web del libro: ...
+```
+
+**La primera vez** instala todos los paquetes de Julia que usa el libro: necesita internet y puede tardar **varios minutos** (es normal; solo ocurre una vez). Después, arrancar lleva menos de un minuto. Cuando termina, abre la web del libro en el navegador.
+
+Deja esa ventana abierta mientras trabajes con las páginas; para parar el servidor, ciérrala o pulsa `Ctrl+C` en ella.
+
+## Paso 4: ejecuta el código de los capítulos
+
+Abre cualquier capítulo y busca los bloques de código con la etiqueta **▶ live** en su título. Debajo de ellos tienes los botones:
+
+* **▶ Ejecutar**: ejecuta el bloque en tu ordenador y muestra, debajo, la salida, el valor final y las figuras. Si el bloque usa cosas definidas en bloques anteriores, se ejecutan antes ellos (como en un cuaderno). Mientras trabaja, el botón se convierte en **■ Detener**.
+* **✎ Editar**: para cambiar el código y volver a ejecutarlo (`Ctrl+Enter`).
+* **↺ Reiniciar**: empieza de cero la sesión de Julia de esa página.
+
+La **primera vez**, el navegador puede preguntarte si permites que la página **acceda a dispositivos de tu red local**: acepta, es lo que permite a la página hablar con el servidor de tu ordenador. Sin el servidor en marcha, las páginas muestran los resultados guardados de cada bloque, pero no puedes modificarlos.
+
+Más detalles (y qué hacer si algo falla) en [Ejecutar el código de las páginas](Servidor/index.html).
+
+## Paso 5: trabaja con los ejemplos en VS Code
+
+Los ficheros de ejemplos de cada capítulo (por ejemplo, `Julia/Practicas/Espacios_de_Estados/Busquedas.jl`) están pensados para recorrerlos **celda a celda** en VS Code:
+
+1. Instala [VS Code](https://code.visualstudio.com/) y, dentro de él, la extensión **Julia** (en el panel de extensiones, busca "Julia": es la primera).
+2. Abre la carpeta `IAJulia` completa: **Archivo → Abrir carpeta**. Así VS Code usa el entorno del libro (en la barra inferior aparece `Julia env: IAJulia`).
+3. Abre un fichero de ejemplos. Las celdas empiezan con `##`: sitúate en una y pulsa `Mayús+Enter` para ejecutarla (las figuras aparecen en un panel aparte). Cada fichero empieza con una cabecera "CÓMO USARLO EN VS CODE".
+
+Si es la primera vez que usas Julia, el primero que debes abrir es `Julia/Practicas/Presentacion/Introduccion_a_Julia.jl`: en seis niveles, lo justo para leer y usar las librerías del libro, con ejemplos sacados de ellas (y las diferencias con Python que más confunden).
+
+Desde tus propios ficheros de `mis_practicas`, las librerías del libro se cargan con su ruta relativa:
+
+```julia
+include("../Julia/IALib/Search.jl")     # la librería de búsquedas
+include("../Julia/IALib/Vis.jl")        # la de dibujos
+```
+
+Dos librerías son además **módulos** (`NN.jl` y `PL.jl`): tras su `include` hay que escribir `using .NN` o `using .PropositionalLogic` (ver [Módulos](../Temas/Programar_en_Julia/index.html#paquetes/m%C3%B3dulos) en el apéndice «Programar en Julia»).
+
+La tabla de [Códigos y Ejemplos](index.html) indica qué librería y qué ejemplos corresponden a cada capítulo.
+
+<a id="actualizar"></a>
+
+## Mantén las prácticas al día
+
+Cuando haya un paquete nuevo, las páginas te avisarán (abajo a la derecha) al usar el servidor. Para actualizar:
+
+1. Para el servidor (cierra su ventana).
+2. Descarga el [paquete nuevo](../descargas/IAJulia-practicas.zip) y descomprímelo.
+3. Copia tu carpeta `mis_practicas` a la nueva carpeta `IAJulia` (o, al revés, sustituye en tu carpeta `IAJulia` todo **excepto** `mis_practicas` por lo que trae el paquete nuevo).
+4. Vuelve a arrancar el servidor. Si el paquete trae paquetes de Julia nuevos, los instalará (de nuevo, solo esa vez).
+
+## Problemas frecuentes
+
+* **"julia" no se reconoce como un comando**: Julia no está instalado, o la terminal se abrió antes de instalarlo. Cierra todas las terminales (y el `arrancar.bat`) y vuelve a probar; si sigue fallando, reinstala Julia (paso 1).
+* **La primera vez se queda mucho tiempo en "[1/3]"**: está descargando e instalando paquetes. Con una conexión lenta puede pasar de diez minutos. No cierres la ventana.
+* **Error porque el puerto 8100 está ocupado**: ya tienes otro servidor del libro abierto (quizá en otra ventana). Usa ese, o ciérralo antes de arrancar otro.
+* **Los bloques dicen que arranques el servidor, aunque está en marcha**: recarga la página. Si sigue igual, comprueba que aceptaste el permiso de red local del navegador (en Chrome, en el icono que hay a la izquierda de la dirección de la página).
+* **Un bloque tarda demasiado**: púlsale **■ Detener** (o espera: se corta solo a los $60$ segundos). Julia se reinicia y la sesión de la página empieza de cero.

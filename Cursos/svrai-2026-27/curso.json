@@ -1,0 +1,36 @@
+{
+ "id": "svrai-2026-27",
+ "titulo": "Síntesis, Verificación y Razonamiento de Agentes Inteligentes",
+ "corto": "SVRAI 26/27",
+ "titulacion": "Máster Universitario en Lógica, Computación e Inteligencia Artificial (MULCIA), (1er cuatrimestre)",
+ "institucion": "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla",
+ "periodo": "2026-27",
+ "estado": "en curso",
+ "profesores": [
+  "Fernando Sancho Caparrini"
+ ],
+ "descripcion": "Una frase sobre el curso.",
+ "itinerario": [
+  {
+   "titulo": "Bloque 3 · Agentes Inteligentes",
+   "unidades": [
+    "arquitecturas",
+    "comunicacion",
+    "sma",
+    "complejos",
+    "agentes_llm",
+    "sistemas_llm"
+   ]
+  }
+ ],
+ "itinerarios": [
+  "clasico-vigila-generativo",
+  "llm-por-dentro",
+  "texto-significado",
+  "proy-dilema-q",
+  "proy-bdi-bayes",
+  "proy-planificacion-multiagente",
+  "proy-llm-tres-en-raya",
+  "proy-axelrod-llm"
+ ]
+}

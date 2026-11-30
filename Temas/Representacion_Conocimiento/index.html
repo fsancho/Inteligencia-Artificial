@@ -1,0 +1,290 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Representación del Conocimiento
+
+En los capítulos de [Lógica Proposicional](../Logica_Proposicional/index.html) y de [Lógica de Primer Orden](../Logica_Primer_Orden/index.html) hemos visto **cómo** se razona con una base de conocimiento: con resolución, con encadenamiento hacia delante o hacia atrás. Este capítulo trata de **qué** se pone en ella y de **cómo se organiza**. Un sistema que sepa algo de medicina, de geografía o de las piezas de un avión necesita hablar de **categorías** (las enfermedades, las ciudades, los motores), de los **objetos** que pertenecen a ellas, de sus **propiedades** y de las **relaciones** entre todos. Escribirlo todo en Primer Orden es posible, pero dos problemas aparecen enseguida: el razonamiento en Primer Orden es **indecidible** (un demostrador puede no terminar), y muchos conocimientos útiles no son reglas sin excepciones, sino **valores por defecto** ("los pájaros vuelan").
+
+Veremos tres respuestas, que se usan hoy en sistemas reales:
+
+* Las **redes semánticas** y los **marcos**, que organizan el conocimiento alrededor de las categorías y lo **heredan** por defecto.
+* Las **lógicas descriptivas**, fragmentos de la Lógica de Primer Orden pensados para hablar de categorías y relaciones, en los que razonar es **decidible**. Son la base de las **ontologías** de la web semántica (OWL) y de grandes terminologías médicas.
+* Los **grafos de conocimiento**, colecciones enormes de hechos simples, (sujeto, predicado, objeto), que se consultan con patrones y se amplían con reglas.
+
+Todo el código del capítulo está en la librería [`Conocimiento.jl`](../../Julia/IALib/Conocimiento.jl).
+
+## Categorías, objetos y ontologías
+
+La mayor parte del razonamiento práctico se hace con **categorías**: no compramos *esta* manzana, sino una manzana; no sabemos que *este* perro tiene corazón, sino que los mamíferos lo tienen. Organizar el conocimiento por categorías tiene dos ventajas. La primera, que lo que se sabe de una categoría vale para todos sus miembros: basta decir una vez que los mamíferos tienen corazón. La segunda, que reconocer que algo pertenece a una categoría (por unas pocas propiedades observadas) permite **predecir** el resto de sus propiedades.
+
+Las categorías se ordenan en una **taxonomía**: cada categoría es una **subcategoría** de otras más generales (los perros son mamíferos, los mamíferos son animales), y los objetos concretos son **instancias** de categorías. Junto a la taxonomía hacen falta las **relaciones** entre objetos (ser parte de, estar en, ser hijo de) y las **propiedades** de cada uno.
+
+!!!def:#ontologia Ontología
+   Una **ontología** es una descripción formal de los conceptos de un dominio (sus categorías), de las relaciones entre ellos y de las restricciones que deben cumplir, compartida por quienes la usan. Una ontología **superior** describe los conceptos más generales (objetos físicos, sucesos, tiempo, lugares...), y las ontologías de dominio los especializan (enfermedades, fármacos, genes...).
+
+En Primer Orden, una categoría se puede representar con un predicado, $Perro(x)$, y la relación de subcategoría con una implicación, $\forall x\ (Perro(x) \Rightarrow Mamifero(x))$. Pero es más cómodo, y más eficiente, tratar las categorías como **objetos** de primera clase sobre los que se razona directamente: eso hacen los tres formalismos del capítulo.
+
+## Redes semánticas y marcos
+
+Una **red semántica** representa el conocimiento como un grafo: los nodos son categorías u objetos, y los arcos, relaciones entre ellos. Los arcos más importantes son "**es un**" (subcategoría o instancia), y a lo largo de ellos se **heredan** las propiedades: para saber si Tux respira, se sube por "Tux es un pingüino", "un pingüino es un pájaro", "un pájaro es un animal" hasta encontrar quién dice algo sobre respirar. Los **marcos** (*frames*), propuestos por Marvin Minsky en los años setenta, son la misma idea vista desde cada nodo: un marco es un registro con **ranuras** (propiedades) que se rellenan con valores propios o heredados de su marco padre.
+
+La herencia en una red semántica no es una deducción lógica, sino **por defecto**: una propiedad de una categoría vale para sus miembros **salvo que se diga lo contrario** más abajo. Los pájaros vuelan, pero los pingüinos no; los mamíferos no vuelan, pero los murciélagos sí. Para decidir, se usa el valor del antepasado **más cercano** que diga algo. Es un razonamiento **no monótono**: añadir conocimiento (Tux es un pingüino) puede **retirar** conclusiones (Tux vuela), algo imposible en la lógica clásica, donde lo que se deduce de una base se sigue deduciendo de cualquier base mayor.
+
+!!!code: Pruébalo: herencia por defecto
+   `red_semantica`, `es_un!` y `propiedad!` construyen la red; `heredar` devuelve el valor de una propiedad y de qué nodo lo ha heredado; `dibujar_red_semantica` de `Vis.jl` dibuja la red con las propiedades propias de cada nodo:
+
+   ~~~~ Julia live
+   include("Conocimiento.jl")
+   include("Vis.jl")
+
+   animales = red_semantica()
+   es_un!(animales, :Pajaro, :Animal);     es_un!(animales, :Mamifero, :Animal)
+   es_un!(animales, :Pinguino, :Pajaro);   es_un!(animales, :Murcielago, :Mamifero)
+   es_un!(animales, :Piolin, :Pajaro);     es_un!(animales, :Tux, :Pinguino)
+   propiedad!(animales, :Animal, :respira, true)
+   propiedad!(animales, :Pajaro, :vuela, true);   propiedad!(animales, :Pinguino, :vuela, false)
+   propiedad!(animales, :Mamifero, :vuela, false); propiedad!(animales, :Murcielago, :vuela, true)
+
+   for n in (:Piolin, :Tux, :Murcielago)
+       valor, origen = heredar(animales, n, :vuela)
+       println(rpad(n, 11), " vuela = ", rpad(valor, 6), " (lo dice ", origen, ")")
+   end
+   println("Tux respira = ", heredar(animales, :Tux, :respira))
+   println("Antepasados de Tux: ", ancestros(animales, :Tux))
+   dibujar_red_semantica(animales; titulo = "Una red semántica")
+   ~~~~
+
+La herencia por defecto tiene un problema con la **herencia múltiple**. El ejemplo clásico es el **diamante de Nixon**: Nixon era cuáquero (y los cuáqueros son pacifistas) y republicano (y los republicanos, en el ejemplo, no lo son). Los dos antepasados están a la misma distancia y dicen cosas contrarias: la red no tiene forma de decidir. `valores_heredados` devuelve todos los candidatos, y `heredar` avisa del conflicto. Las **lógicas no monótonas** (como la lógica por defecto de Reiter) estudian formalmente estos razonamientos, y la mayoría de los sistemas prácticos evitan el problema prohibiendo los conflictos o pidiendo prioridades explícitas.
+
+~~~~ Julia live
+nixon = red_semantica()
+es_un!(nixon, :Nixon, :Cuaquero);  es_un!(nixon, :Nixon, :Republicano)
+propiedad!(nixon, :Cuaquero, :pacifista, true);  propiedad!(nixon, :Republicano, :pacifista, false)
+valores_heredados(nixon, :Nixon, :pacifista)
+~~~~
+
+Las redes semánticas son intuitivas y eficientes (heredar es recorrer un grafo), pero su significado depende del programa que las interpreta: ¿qué quiere decir exactamente un arco? Las **lógicas descriptivas** nacieron para dar a estas ideas una semántica precisa.
+
+## Lógicas descriptivas
+
+Una **lógica descriptiva** habla de tres tipos de cosas: **conceptos** (categorías, como $Persona$ o $Medico$), **roles** (relaciones binarias, como $tieneHijo$) e **individuos** ($ana$, $juan$). Sus fórmulas describen conceptos complejos a partir de otros más simples, con un pequeño número de constructores. La más estudiada, y la base de las demás, es $\mathcal{ALC}$ [@schmidtschauss1991; @baader2007].
+
+### Conceptos, roles e individuos
+
+!!!def:#alc Conceptos de $\mathcal{ALC}$
+   Dados unos nombres de concepto y de rol, los conceptos de $\mathcal{ALC}$ son los nombres de concepto, $\top$ (todo) y $\bot$ (nada), y, si $C$ y $D$ son conceptos y $r$ es un rol, $\neg C$, $C \sqcap D$, $C \sqcup D$, $\exists r.C$ y $\forall r.C$. Su **semántica** viene dada por una interpretación, un dominio $\Delta$ de individuos en el que cada concepto es un subconjunto y cada rol una relación binaria:
+
+   | Concepto | Significado | En Primer Orden |
+   |:---|:---|:---|
+   | $\neg C$ | los que no son $C$ | $\neg C(x)$ |
+   | $C \sqcap D$ | los que son $C$ y $D$ | $C(x) \land D(x)$ |
+   | $C \sqcup D$ | los que son $C$ o $D$ | $C(x) \lor D(x)$ |
+   | $\exists r.C$ | los que tienen **algún** $r$ que es $C$ | $\exists y\ (r(x, y) \land C(y))$ |
+   | $\forall r.C$ | aquellos cuyos $r$ son **todos** $C$ | $\forall y\ (r(x, y) \Rightarrow C(y))$ |
+
+Por ejemplo, $Persona \sqcap \exists tieneHijo.Medico$ son las personas con algún hijo médico, y $Persona \sqcap \forall tieneHijo.Medico$, las personas cuyos hijos son todos médicos (¡incluidas las que no tienen hijos!). Como muestra la última columna, cada concepto es una fórmula de Primer Orden con **una variable libre**, en la que los cuantificadores siempre van "guardados" por un rol. Esa restricción es la que hace que razonar en $\mathcal{ALC}$ sea **decidible**: es un fragmento de la Lógica de Primer Orden con un algoritmo que siempre termina.
+
+!!!code: Pruébalo: escribir conceptos
+   `concepto` lee un concepto escrito con esta notación (los símbolos se escriben en el editor de Julia con `\sqcap`, `\sqcup`, `\neg`, `\exists` y `\forall` seguidos de tabulador). `fnn` lo pasa a **forma normal negada**, con las negaciones solo delante de nombres de concepto, empujándolas hacia dentro con las leyes de De Morgan y $\neg \exists r.C = \forall r.\neg C$:
+
+   ~~~~ Julia live
+   c = concepto("Persona ⊓ ¬∃tieneHijo.(Medico ⊔ ¬Abogado)")
+   println("Concepto:              ", c)
+   println("Forma normal negada:   ", fnn(c))
+   ~~~~
+
+### TBox y ABox
+
+Una base de conocimiento en lógica descriptiva tiene dos partes:
+
+* La **TBox** (terminología) define conceptos: $A \equiv C$ (una **definición**: $A$ es exactamente $C$) o $A \sqsubseteq C$ (una **inclusión**: todo $A$ es $C$, pero no al revés). Por ejemplo, $Progenitor \equiv Persona \sqcap \exists tieneHijo.Persona$ y $Medico \sqsubseteq Persona$.
+* La **ABox** (asertos) dice cosas de individuos concretos: $Persona(ana)$, $tieneHijo(ana, juan)$, $Medico(juan)$.
+
+Si la TBox es **acíclica** (ningún concepto se define a partir de sí mismo), se puede **desplegar**: cada nombre definido se sustituye por su definición hasta que solo quedan nombres primitivos, y entonces razonar con la TBox es razonar con conceptos sin TBox. Es lo que hace `desplegar`, y lo que supondremos en el capítulo. (Las TBox generales, con inclusiones entre conceptos complejos o con ciclos, también son decidibles, pero necesitan un mecanismo más delicado, el **bloqueo**, para que el algoritmo termine.)
+
+Con una TBox se pueden hacer varias preguntas, y todas se reducen a una sola:
+
+* **Satisfactibilidad**: ¿puede haber algún individuo que sea $C$? (Si no, el concepto es contradictorio: un error de diseño de la ontología.)
+* **Subsunción**: ¿es todo $C$ un $D$, $C \sqsubseteq D$? Sí, si y solo si $C \sqcap \neg D$ es **insatisfactible**.
+* **Equivalencia** ($C \sqsubseteq D$ y $D \sqsubseteq C$) y **disyunción** ($C \sqcap D$ insatisfactible).
+
+Calculando la subsunción entre todos los nombres de la TBox se obtiene su **taxonomía**: la jerarquía de conceptos que el diseñador no tuvo que escribir, porque se **deduce** de las definiciones. Es la **clasificación** que hacen los razonadores de ontologías.
+
+!!!code: Pruébalo: clasificar una pequeña ontología
+   `tbox` lee los axiomas, `subsumido` decide la subsunción y `taxonomia` calcula, para cada concepto, sus superconceptos directos. En ningún axioma se dice que un abuelo sea un progenitor, ni que una madre de médico sea una madre: se deduce.
+
+   ~~~~ Julia live
+   familia = tbox([
+       "Hombre ⊑ Persona",
+       "Mujer ≡ Persona ⊓ ¬Hombre",
+       "Medico ⊑ Persona",
+       "Progenitor ≡ Persona ⊓ ∃tieneHijo.Persona",
+       "Madre ≡ Mujer ⊓ Progenitor",
+       "Abuelo ≡ Persona ⊓ ∃tieneHijo.Progenitor",
+       "MadreDeMedico ≡ Madre ⊓ ∃tieneHijo.Medico",
+   ])
+   println("¿Abuelo ⊑ Progenitor?     ", subsumido("Abuelo", "Progenitor"; tbox = familia))
+   println("¿Progenitor ⊑ Abuelo?     ", subsumido("Progenitor", "Abuelo"; tbox = familia))
+   println("¿MadreDeMedico ⊑ Madre?   ", subsumido("MadreDeMedico", "Madre"; tbox = familia))
+   println("¿Mujer ⊓ Hombre es satisfactible?  ", satisfactible("Mujer ⊓ Hombre"; tbox = familia))
+   println()
+   mostrar_taxonomia(taxonomia(familia))
+   ~~~~
+
+### El algoritmo de tableaux
+
+Para decidir si un concepto $C$ es satisfactible, el **algoritmo de tableaux** intenta **construir un individuo** que sea $C$ [@schmidtschauss1991]. Empieza con un nodo $x_0$ con la etiqueta $\{C\}$ (en forma normal negada) y aplica reglas que añaden lo que se sigue de la etiqueta, hasta que no quede ninguna por aplicar:
+
+!!!alg:# Tableaux para $\mathcal{ALC}$
+   ~~~~none
+   TABLEAU(C)
+       Crear un nodo x0 con L(x0) = {C en forma normal negada}
+       Repetir mientras se pueda aplicar alguna regla:
+           ⊓:  si C1 ⊓ C2 ∈ L(x), añadir C1 y C2 a L(x)
+           ∀:  si ∀r.D ∈ L(x) e y es un r-sucesor de x, añadir D a L(y)
+           ∃:  si ∃r.D ∈ L(x) y ningún r-sucesor de x tiene D,
+               crear un nodo y, r-sucesor de x, con L(y) = {D}
+           ⊔:  si C1 ⊔ C2 ∈ L(x) y ninguno de los dos está en L(x):
+               probar con C1 añadido a L(x); si esa rama falla, con C2
+           Si una etiqueta contiene A y ¬A, o ⊥: CHOQUE, la rama falla
+       Si alguna rama termina sin choques: C es SATISFACTIBLE
+       (la rama describe un modelo: los nodos son individuos)
+   ~~~~
+
+Las reglas $\sqcap$, $\forall$ y $\exists$ son **deterministas**; la de $\sqcup$ **ramifica**, como la división de DPLL en el capítulo de Lógica Proposicional. Sin TBox general, el algoritmo siempre termina: cada nodo nuevo tiene conceptos más pequeños que los de su padre. La satisfactibilidad en $\mathcal{ALC}$ es un problema PSPACE-completo: en el peor caso, el árbol de nodos es exponencial, pero basta explorarlo rama a rama.
+
+!!!code: Pruébalo: el tableau paso a paso
+   `tableau(c; traza = true)` escribe cada regla que aplica. Devuelve si el concepto es satisfactible, el modelo que ha construido y el número de opciones de disyunciones que ha probado. El primero es insatisfactible (el sucesor que exige $\exists$ choca con lo que exige $\forall$); en el segundo, la primera opción de la disyunción choca y la segunda da un modelo:
+
+   ~~~~ Julia live
+   println("∃tieneHijo.Medico ⊓ ∀tieneHijo.¬Medico")
+   println(tableau("∃tieneHijo.Medico ⊓ ∀tieneHijo.¬Medico"; traza = true)[1], "\n")
+
+   println("(Medico ⊔ Abogado) ⊓ ¬Medico ⊓ ∃tieneHijo.Abogado")
+   sat, modelo, ramas = tableau("(Medico ⊔ Abogado) ⊓ ¬Medico ⊓ ∃tieneHijo.Abogado"; traza = true)
+   println(sat, "   modelo: ", modelo)
+   ~~~~
+
+   Y una subsunción: ¿es todo abuelo un progenitor? Se comprueba que $Abuelo \sqcap \neg Progenitor$, desplegado, no tiene modelo:
+
+   ~~~~ Julia live
+   tableau(CY(concepto("Abuelo"), CNo(concepto("Progenitor"))); tbox = familia)[1]
+   ~~~~
+
+### Individuos y el mundo abierto
+
+Con una ABox, el tableau empieza con un nodo por cada individuo, sus etiquetas y sus relaciones, en lugar de un solo nodo. Así se comprueba si la ABox es **consistente** (si tiene algún modelo) y si un individuo es **instancia** de un concepto: $a$ es un $C$ si y solo si añadir $\neg C(a)$ hace la ABox inconsistente.
+
+Hay una diferencia importante con Prolog, que vimos en el capítulo de Lógica de Primer Orden. Prolog trabaja con la **hipótesis del mundo cerrado**: lo que no se puede deducir es falso (la negación como fallo). Las lógicas descriptivas trabajan con la del **mundo abierto**: lo que no se sabe, **no se sabe**. Si la ABox no dice si Luis es médico, no se deduce ni que lo sea ni que no lo sea. Es lo adecuado para una ontología, que nunca tiene toda la información, pero sorprende a quien viene de las bases de datos.
+
+!!!code: Pruébalo: instancias en el mundo abierto
+   Ana tiene un hijo, Juan, que es médico; de Luis solo sabemos que es una persona:
+
+   ~~~~ Julia live
+   hechos = abox(["Mujer(ana)", "tieneHijo(ana, juan)", "Medico(juan)", "Persona(luis)"])
+   println("¿Consistente?                  ", consistente(hechos; tbox = familia))
+   for (individuo, c) in [(:ana, "Madre"), (:ana, "MadreDeMedico"), (:juan, "Persona"),
+                          (:luis, "Medico"), (:luis, "¬Medico")]
+       println(rpad("¿$individuo es $c?", 28), es_instancia(hechos, individuo, c; tbox = familia))
+   end
+   ~~~~
+
+   Que Juan es una persona se deduce de que es médico ($Medico \sqsubseteq Persona$), y que Ana es madre de un médico, de las definiciones. De Luis no se deduce ni que sea médico ni que no lo sea.
+
+Los lenguajes de ontologías reales, como **OWL** (el estándar de la web semántica), se basan en lógicas descriptivas más expresivas que $\mathcal{ALC}$: con jerarquías de roles, roles inversos y transitivos, restricciones de número ("al menos dos hijos")... Herramientas como **Protégé** permiten escribir ontologías y clasificarlas con razonadores basados en tableaux. Con ellas se mantienen terminologías médicas con cientos de miles de conceptos, como SNOMED CT.
+
+## Grafos de conocimiento
+
+En el otro extremo están los **grafos de conocimiento** [@hogan2021]: en lugar de pocas definiciones muy precisas, muchísimos hechos simples. Cada hecho es una **tripleta** (sujeto, predicado, objeto), como (Sevilla, capital de, Andalucía), y el conjunto de tripletas es un grafo dirigido con los arcos etiquetados: una red semántica sin herencia especial. Es el modelo de **RDF**, el formato de datos de la web semántica, y de grandes bases de conocimiento como **Wikidata**, con miles de millones de tripletas, o de los grafos que usan los buscadores para responder preguntas directamente.
+
+### Tripletas y consultas
+
+Un grafo de conocimiento se **consulta** con **patrones**: tripletas en las que algunas posiciones son **variables**. La respuesta son las sustituciones de las variables que hacen que todos los patrones estén en el grafo. Es la idea del lenguaje de consulta **SPARQL**, y también la de una consulta de Prolog con varios objetivos: cada patrón se resuelve con las variables que dejan los anteriores.
+
+!!!code: Pruébalo: un pequeño grafo de geografía
+   `grafo_conocimiento` construye el grafo y `consultar_grafo` resuelve una consulta; las variables son textos que empiezan por `"?"`. `dibujar_tripletas` de `Vis.jl` dibuja el grafo (aquí, con las posiciones de los nodos dadas a mano):
+
+   ~~~~ Julia live
+   geografia = grafo_conocimiento([
+       (:Sevilla, :capital_de, :Andalucia), (:Malaga, :en, :Andalucia),
+       (:Granada, :en, :Andalucia),         (:Zaragoza, :capital_de, :Aragon),
+       (:Huesca, :en, :Aragon),             (:Andalucia, :parte_de, :España),
+       (:Aragon, :parte_de, :España),       (:Guadalquivir, :pasa_por, :Sevilla),
+       (:Ebro, :pasa_por, :Zaragoza)])
+
+   println("¿Qué ciudades están en Andalucía?")
+   println(consultar_grafo(geografia, [("?c", :en, :Andalucia)]))
+   println("¿Por qué capitales de comunidad pasa un río, y cuál?")
+   for r in consultar_grafo(geografia, [("?rio", :pasa_por, "?c"), ("?c", :capital_de, "?region")])
+       println("  ", r["?rio"], " pasa por ", r["?c"], ", capital de ", r["?region"])
+   end
+   posiciones = Dict(:España => (0.0, 2.0), :Andalucia => (-1.5, 1.0), :Aragon => (1.5, 1.0),
+                     :Sevilla => (-2.6, 0.0), :Malaga => (-1.5, 0.0), :Granada => (-0.4, 0.0),
+                     :Zaragoza => (1.0, 0.0), :Huesca => (2.2, 0.0), :Guadalquivir => (-2.6, -1.0), :Ebro => (1.0, -1.0))
+   dibujar_tripletas(geografia; titulo = "Un grafo de conocimiento", coords = posiciones)
+   ~~~~
+
+   Fíjate en que Sevilla no aparece en la primera respuesta: el grafo dice que es la capital de Andalucía, pero no que esté en Andalucía. Lo sabemos nosotros; el grafo no.
+
+### Reglas
+
+Para que el grafo sepa lo que "sabemos nosotros" se añaden **reglas**: si se cumplen unos patrones (las premisas), se añaden otras tripletas (las conclusiones). Se aplican todas hasta que ninguna añade nada: es el **encadenamiento hacia delante** del capítulo de Lógica de Primer Orden, sobre tripletas. **RDFS**, el vocabulario básico de la web semántica, fija unas cuantas reglas para los predicados $tipo$ (instancia de una clase), $subclase\_de$, $subpropiedad\_de$, $dominio$ y $rango$: por ejemplo, que la subclase es transitiva, que una instancia de una clase lo es también de sus superclases, o que si una propiedad tiene dominio $C$, todo lo que la tiene es un $C$. Están en `REGLAS_RDFS`, y `aplicar_reglas!` las aplica.
+
+!!!code: Pruébalo: deducir con RDFS
+   Añadimos al grafo que "capital de" es un caso particular de "en" (una subpropiedad), que relaciona ciudades con regiones (su dominio y su rango), y una pequeña jerarquía de clases. Las reglas deducen todo lo demás:
+
+   ~~~~ Julia live
+   for t in [(:capital_de, :subpropiedad_de, :en), (:capital_de, :dominio, :Ciudad),
+             (:capital_de, :rango, :Region), (:Ciudad, :subclase_de, :Lugar), (:Region, :subclase_de, :Lugar)]
+       tripleta!(geografia, t...)
+   end
+   antes = length(geografia)
+   nuevas = aplicar_reglas!(geografia, REGLAS_RDFS)
+   println(antes, " tripletas; las reglas añaden ", nuevas)
+   println("¿Qué ciudades están en Andalucía?  ", [r["?c"] for r in consultar_grafo(geografia, [("?c", :en, :Andalucia)])])
+   println("¿Qué es un lugar?                  ", [r["?x"] for r in consultar_grafo(geografia, [("?x", :tipo, :Lugar)])])
+   ~~~~
+
+   Ahora Sevilla sí está en Andalucía, y Sevilla y Zaragoza son ciudades (y lugares), aunque nadie lo haya dicho: lo dice el dominio de "capital de". Es un razonamiento con la hipótesis del mundo abierto: el dominio no **comprueba** que el sujeto sea una ciudad, sino que **deduce** que lo es.
+
+### El mapa de este libro
+
+El **mapa de conceptos** del libro ([`Mapa/index.html`](../../Mapa/index.html)) es un grafo de conocimiento: cada concepto tiene un tipo, pertenece a un capítulo y tiene **requisitos**, otros conceptos que hay que conocer antes. Con él se montan los itinerarios y los cursos del libro, y el asistente lo usa para responder preguntas. Lo cargamos como tripletas y le hacemos preguntas.
+
+!!!code: Pruébalo: el libro como grafo de conocimiento
+   Leemos `Mapa/conceptos.json` y creamos tres tipos de tripletas: (concepto, `:requiere`, concepto), (concepto, `:tipo`, tipo) y (concepto, `:capitulo`, capítulo). Una regla deduce de qué capítulos **usa** conceptos cada capítulo, a partir de los requisitos de sus conceptos:
+
+   ~~~~ Julia live
+   using JSON
+   mapa = JSON.parsefile(joinpath(@__DIR__, "..", "..", "Mapa", "conceptos.json"))
+   libro = grafo_conocimiento()
+   for c in mapa["conceptos"]
+       tripleta!(libro, c["id"], :tipo, c["tipo"])
+       tripleta!(libro, c["id"], :capitulo, c["unidad"])
+       for r in c["requisitos"]
+           r["fuerza"] == "necesario" && tripleta!(libro, c["id"], :requiere, r["id"])
+       end
+   end
+   println(length(mapa["conceptos"]), " conceptos y ", length(libro), " tripletas")
+
+   println("\nAlgoritmos de este capítulo y de Lógica de Primer Orden:")
+   for r in sort(consultar_grafo(libro, [("?c", :tipo, "algoritmo"), ("?c", :capitulo, "?cap")]); by = r -> r["?c"])
+       r["?cap"] in ("lpo", "conocimiento") && println("  ", r["?c"])
+   end
+
+   regla = [("?a", :requiere, "?b"), ("?a", :capitulo, "?x"), ("?b", :capitulo, "?y")] => [("?x", :usa, "?y")]
+   aplicar_reglas!(libro, [regla])
+   for capitulo in ("conocimiento", "transformers", "agentes_llm")
+       usa = sort([r["?y"] for r in consultar_grafo(libro, [(capitulo, :usa, "?y")]) if r["?y"] != capitulo])
+       println("\nLos conceptos de «", capitulo, "» requieren conceptos de: ", join(usa, ", "))
+   end
+   ~~~~
+
+## Para ir más allá
+
+* Las **ontologías** se escriben en **OWL** con editores como **Protégé** y razonadores como HermiT o Pellet, que implementan tableaux para lógicas descriptivas mucho más expresivas que $\mathcal{ALC}$ [@baader2007]. El libro de {@brachman2004} es una buena introducción a todo el campo de la representación del conocimiento.
+* Los grafos de conocimiento grandes se guardan en **bases de datos de grafos** y se consultan con **SPARQL** (Wikidata tiene un punto de acceso público para hacerlo). Para los métodos de construcción, consulta y razonamiento, el panorama de {@hogan2021} es muy completo.
+* Los grafos de conocimiento también se **aprenden**: los métodos de *embeddings* de grafos representan cada entidad y cada relación con un vector, como los de las palabras del capítulo de Redes Generativas, y predicen tripletas que faltan.
+* Los **modelos de lenguaje** saben mucho, pero sin una estructura que se pueda consultar ni comprobar. Combinarlos con grafos de conocimiento o con documentos (recuperando la información y dándosela al modelo) es una de las formas de que respondan con fuentes, como veremos en el capítulo de Agentes basados en LLM.
+
+## Referencias
+
+<div class="referencias" data-lecturas="baader2007,brachman2004,hogan2021,russell2020"></div>

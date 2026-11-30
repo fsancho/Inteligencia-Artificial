@@ -1,0 +1,548 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Planificación
+
+Un problema de **Planificación** es un problema de búsqueda en un [Espacio de Estados](../Espacios_de_Estados/index.html) en el que no solo estamos interesados en encontrar una solución, sino también una sucesión de acciones que nos permiten pasar de un estado inicial, que viene dado, a uno final que verifica las condiciones deseadas (ya sea un estado concreto, o del que solo sabemos qué debe verificar).
+
+![El problema del granjero, el lobo, la cabra y la col: se conocen el estado inicial y el objetivo; lo que hay que encontrar es la sucesión de viajes (en la barca caben el granjero y uno más, y ni el lobo puede quedarse solo con la cabra ni la cabra con la col).](img/granjero_rio.png align=right width=40%)
+Algunos ejemplos de problemas de planificación de juguete podrían ser los conocidos:
+
+1. Puzzles clásicos, como el *problema del granjero, el lobo y el río*, el de *misioneros y caníbales*, o el *problema de las jarras*.
+2. Rompecabezas de piezas deslizantes, cubo de Rubik, etc.
+3. Problemas de logística, como el problema de apilamiento de contenedores (muy similar al clásico problema del mundo de bloques), en donde no solo interesa encontrar un plan de resolución, sino aquellos que son óptimos respecto a ciertas restricciones/costes de los recursos necesarios para ejecutarlo.
+
+Todos estos problemas de juguete se caracterizan porque tienen una representación concisa y exacta, muy diferente del caso de los problemas del mundo real, donde la representación puede ser no tan evidente y requiere de un tiempo previo de análisis, discusión y ensayo y error. Sin embargo, en todos ellos no nos interesa (únicamente) llegar a un estado final (que muchas veces conocemos a priori, como en los dos primeros ejemplos anteriores), sino los pasos necesarios para llegar a él.
+
+Vamos a usar como ejemplo concreto a lo largo del capítulo un problema de planificación muy famoso, el **mundo de bloques** (*blocksworld*), y lo utilizaremos para mostrar las definiciones que nos interesan, que pueden ser comunes a muchos otros problemas de planificación (sean de juguete o del mundo real), y su representación formal. Concretamente, en este problema de bloques disponemos de:
+
+* Algunas cajas/bloques.
+* Una superficie (mesa) sobre la que podemos situar las cajas.
+* Las cajas se pueden apilar unas sobre otras (sin límite de altura).
+* Un brazo mecánico con capacidad para agarrar, mover y soltar las cajas (de una en una) desplazándose sobre la mesa.
+
+En consecuencia, una forma de modelar este problema sería considerando como objetos del mundo las diversas cajas que tenemos en la mesa $\{A,B,C,\dots\}$. Ni la propia mesa ni el brazo mecánico es necesario que intervengan como objetos del mundo, pero sí compondrán parte de la representación por medio de los predicados y las acciones siguientes:
+
+* $on(A,B)$: la caja $A$ está sobre la $B$.
+* $ontable(A)$: la caja $A$ está directamente sobre la mesa.
+* $clear(A)$: la caja $A$ no tiene nada más encima.
+* $handempty$: el brazo está libre (no tiene agarrada ninguna caja).
+* $holding(A)$: el brazo está agarrando la caja $A$.
+
+Además, las acciones disponibles en este mundo podrían ser:
+
+* $pickup$: recoge una caja de la mesa.
+* $putdown$: suelta una caja sobre la mesa.
+* $stack$: apila una caja encima de otra.
+* $unstack$: recoge una caja de encima de otra.
+
+![Un problema del mundo de bloques con seis bloques. El objetivo solo pide que $r$ esté sobre la mesa y $e$, libre, sobre $r$; el plan más corto tiene dos acciones: desapilar $e$ de $d$ y apilarlo sobre $r$ (más adelante escribiremos el dominio y los problemas en PDDL)](img/bloques_plan.png width=90%)
+
+En la aproximación que haremos para resolver el problema, vamos a dar un lenguaje genérico de especificación del Espacio de Estados asociado con el fin de poder usar mecanismos genéricos de resolución de búsqueda para resolver el problema de planificación. Como siempre sucede cuando buscamos soluciones a muchos problemas similares, nuestro interés es hacer uso de lenguajes que sean lo más generales posibles, con el fin de que se puedan aplicar sin cambios sobre una colección, lo más grande posible, de problemas diversos.
+
+!!!side:#pddl
+   Este, o variaciones actualizadas de él, se ha convertido en el estándar actual.
+Aunque el número de lenguajes de especificación sigue creciendo cada año, los más importantes (y en los que se basan todos los demás de una forma u otra) son:
+
+1. **STRIPS** (*Stanford Research Institute Problem Solver*), de {@fikes1971}.
+2. **ADL** (*Action Description Language*), de {@pednault1989}.
+3. **PDDL** (*Planning Domain Definition Language*), de {@mcdermott1998} $^{#pddl}$.
+
+!!!side:#
+   Actualmente va por la versión PDDL 3.1, pero hay otras muchas variantes, como PDDL+, PPDDL, MA-PDDL, etc.
+El lenguaje **PDDL** supone un estándar que ha sido refinado en versiones posteriores $^#$ y se basa en una separación de ficheros, escritos con la sintaxis de paréntesis de **LISP**, para el dominio del problema y para el universo, el estado inicial y objetivo concretos (se pueden plantear muchos problemas para un dominio concreto, de esta forma ahorramos esfuerzo), pero añade pocas novedades esenciales a los modelos anteriores, salvo una mayor potencia expresiva en el lenguaje lógico implementado.
+
+En todos ellos se hace uso de una estructura interna en los estados que describen el problema por medio de una versión simplificada de la **Lógica de Predicados de Primer Orden**, algo más cercana a la tradicional **Lógica Proposicional**, una lógica en la que tenemos mejores algoritmos de resolución. En general, permiten una aproximación a lo que podríamos llamar **Planificación Simbólica**.
+
+## Planificación independiente del dominio
+
+!!!note
+   La filosofía central incorporada en PDDL y, consecuentemente, en muchos planificadores, es que las técnicas aplicadas para resolver un problema no deben saber nada sobre el problema que están resolviendo.
+
+Es decir, las técnicas que aplicamos para resolver, por ejemplo, un problema de logística, podríamos aplicarlas también a un problema de fabricación. Esto es interesante porque, a diferencia de otros campos de la Inteligencia Artificial, como el Aprendizaje Automático, no dependemos de que haya información preexistente sobre el problema, o un camino de ejemplo hacia una solución. Todo lo que necesitamos es el estado inicial, las acciones que podemos aplicar y el estado final deseado. A menudo, estos tres elementos de información están fácilmente disponibles por la propia naturaleza de los problemas que un planificador intenta resolver.
+
+Por ejemplo, si estamos planificando la construcción de un gran estadio, sabemos lo que hay que hacer para que el estadio esté terminado, sabemos que actualmente no hay ningún estadio construido y conocemos las distintas acciones que se pueden realizar para cambiar el estado y acercarlo a la posición en la que deseamos que esté (construir armazones, instalar tuberías, izar banderas, etc.).
+
+No necesitamos saber cómo se construyeron los estadios anteriores, ni qué orden se utilizó (por ejemplo, construir los cimientos, luego los armazones, etc.). Esta falta de necesidad de conocimientos significa que podemos aplicar la planificación a problemas que no se han resuelto anteriormente.
+
+Además, si suponemos que las soluciones anteriores a un problema de planificación no son óptimas (es decir, no son todo lo buenas que podrían ser), la aplicación de una técnica como el aprendizaje nos entrenaría esencialmente para resolver problemas de forma subóptima. Por lo tanto, necesitamos una evaluación metódica, objetiva y que evite aprender de enfoques anteriores que no sean óptimos (es decir, independiente del dominio).
+
+## Planificación Simbólica
+
+!!!def:# Planificación simbólica
+    La **Planificación Simbólica** es un término general para los enfoques de planificación y razonamiento automatizados que describen el mundo y su dinámica en términos de símbolos de alto nivel, normalmente utilizando la Lógica de Primer Orden.
+
+!!!side:#
+   Las variantes de PDDL también comparten estas definiciones básicas, aunque las amplían para incorporar más funcionalidad y expresividad.
+PDDL es una forma de representar dicho conocimiento simbólico, pero existen muchos otros formalismos. A continuación vamos a ver las definiciones generales de *dominios de planificación*, *problemas*, *estados* y *acciones*. Estas definiciones se aplican tanto a PDDL como a los mencionados STRIPS y ADL $^#$.
+
+```diagram
+.--------------------------------------------------------------------------------.
+| Dominio de planificación: domain                                               |
+|                                                                                |
+|  .----------------------.  .----------------------.  .----------------------.  |
+|  | Tipos                |  | Fluentes             |  | Esquemas de acción   |  |
+|  |   block, gripper...  |  |   (on ?x ?y)         |  |   (stack ?x ?y)      |  |
+|  |                      |  |   (clear ?x) ...     |  |   parámetros         |  |
+|  |                      |  |                      |  |   precondición       |  |
+|  |                      |  |                      |  |   efecto             |  |
+|  '----------------------'  '----------------------'  '----------------------'  |
+|                                                                                |
+'--------------------------------------------------------------------------------'
+
+.--------------------------------------------------------------------------------.
+| Problema de planificación: problem                                             |
+|                                                                                |
+|  .----------------------.  .----------------------.  .----------------------.  |
+|  | Objetos              |  | Estado inicial       |  | Objetivo             |  |
+|  |   a, b, c: block     |  |   (on a b)           |  |   (and (on c a) ...) |  |
+|  |   gr: gripper ...    |  |   (clear a) ...      |  |                      |  |
+|  |                      |  |                      |  | Métrica de coste     |  |
+|  |                      |  |                      |  |   (opcional)         |  |
+|  '----------------------'  '----------------------'  '----------------------'  |
+|                                                                                |
+'--------------------------------------------------------------------------------'
+```
+
+!!!note: Fundamentos de PDDL
+    * **Requerimientos**: características del lenguaje PDDL que se usarán en la definición del problema:
+       * `:strips` (lenguaje básico).
+       * `:typing` (definición de tipos en parámetros y constantes).
+       * `:adl` (lenguaje avanzado con cuantificadores, efectos condicionales, etc.).
+       * `:equality` (uso de comparaciones de igualdad).
+       * `:fluents` (lenguaje avanzado con funciones de coste y optimización).
+    * **Tipos**: tipos de las constantes/parámetros que se usarán en el problema.
+    * **Predicados**: predicados que representan el problema.
+    * **Acciones**: operadores de planificación para resolver el problema.
+
+Primero introducimos el concepto de **fluentes**, que utilizamos para definir variables de estado (relacionales) que pueden cambiar con el tiempo, pero también tienen otros usos extendidos, como incluir funciones (de hecho son variables numéricas), comparaciones aritméticas entre funciones, operaciones aritméticas entre funciones, añadir costes en los efectos de las acciones, optimización del plan a partir de los valores de las funciones, etc.
+
+!!!def:#fluente Fluentes
+   Un **fluente** $F$ de aridad $n$ es un predicado (booleano) o función (no booleana) con $n$ argumentos objeto, que describe alguna propiedad o relación sobre esos argumentos que puede cambiar con el tiempo. Un **fluente fundamentado** $f$ es un fluente definido sobre un conjunto particular de objetos. Los argumentos pueden ser opcionalmente tipados.
+
+!!!ejemplo:# Un fluente
+   El fluente `(on ?x ?y)` se llama `on`, tiene aridad $n = 2$, y describe si algún objeto denotado por la variable `?x` está apilado encima de `?y`. El fluente fundamentado `(on a b)` indica que el objeto `a` está apilado sobre el objeto `b` cuando es verdadero.
+
+Los estados del mundo pueden describirse simbólicamente en términos de fluentes y sus valoraciones en un momento determinado:
+
+!!!def:# Estados
+    Dado un conjunto finito de fluentes $\cal{F}$, un estado $s$ se compone de un conjunto de objetos (opcionalmente tipados) $\cal{O} := objects(s)$, y valoraciones de fluentes $\cal{F}(\cal{O})$ definidas sobre todos los objetos en $\cal{O}$ de los tipos apropiados. Cada fluente fundamentado se refiere a una variable de estado. Para un fluente fundamentado $f∈ \cal{F}(\cal{O})$, utilizamos la notación $s[f]=v$ para denotar que $f$ tiene valor $v$ en el estado $s$.
+
+!!!ejemplo:# Un estado
+   Dado el fluente `(on ?x ?y)` y un estado `s` con `objects(s) = {a, b}`, la expresión `s[(on a b)] = true` significa que el objeto `a` está encima de `b` en el estado `s`.
+
+La semántica de las acciones se especifica mediante esquemas de acción, que describen las condiciones previas y los efectos de las acciones en términos de los objetos sobre los que operan.
+
+!!!def:# Esquema de acción
+   Un **esquema de acción**, $A$, también conocido como **operador de planificación**, es una tupla $(params(A), precond(A), effect(A))$, donde:
+   - $params(A)$ es una lista de variables parámetro (opcionalmente tipadas), que sirven como marcadores de posición para los objetos sobre los que opera una acción concreta.
+   - $precond(A)$ es una fórmula lógica, definida usando un conjunto de fluentes $\cal{F}$ sobre las variables en $params(A)$, que especifica las precondiciones bajo las cuales una acción $A(o)$ con argumentos de objeto $o$ puede ser ejecutada.
+   - $effect(A)$ es una fórmula, definida sobre las variables en $params(A)$, que especifica los efectos de una acción $A(o)$ con argumentos $o$. Los efectos pueden ser asignaciones a fluentes en un estado, o expresiones más generales con condiciones o elecciones probabilísticas.
+
+Algunos formalismos también admiten esquemas para acciones cuyas precondiciones o efectos se aplican a lo largo del tiempo, con definiciones ampliadas en consecuencia.
+
+!!!def:# Acciones
+   Una **acción**, $a= A(o)$ se define mediante un esquema de acción $A$ y argumentos $o$, que especifican los objetos sobre los que opera $a$.
+
+   Se dice que una acción está **disponible** o es **aplicable** en un estado $s$ si $precond(A)$ se cumple en $s$ cuando las variables en $params(A)$ se sustituyen por sus valores concretos $o$. Se dice que es **relevante** para un objetivo (o subobjetivo) $g$ si alguno de sus efectos consigue parte de $g$ y ninguno deshace otra parte; lo precisaremos para STRIPS en la búsqueda hacia atrás.
+
+!!!code:# Sintaxis de las acciones en PDDL
+   ~~~~ Lisp
+   (:action nom-action1
+      :parameters (?V1 - tipo1 ?V2 - tipo2)
+      :precondition (and
+                     (pred1 ?V1)
+                     (exists (?V3 - tipo2) (pred2 ?V3))
+                    )
+      :effect (not (pred2 ?V2))
+   )
+   ~~~~
+
+Una vez definidos los estados y las acciones, pasamos a definir los dominios de planificación y los problemas.
+
+!!!def:# Dominios de planificación
+   Un **dominio de planificación simbólica**, $\cal{D}$, es una tupla $(\cal{T} , \cal{F}, \cal{A}, \dots)$ donde $\cal{T}$ es un conjunto (opcional) de tipos de objetos, $\cal{F}$ un conjunto de fluentes que describen estados, precondiciones y efectos, y $\cal{A}$ un conjunto de esquemas de acción que definen la semántica de las acciones en $\cal{D}$. Algunos formalismos amplían los dominios con otros componentes, como constantes de objeto o axiomas para predicados derivados.
+
+Un dominio de planificación especifica efectivamente la dinámica de transición (levantada) de un modelo simbólico de primer orden del mundo. Cuando todos los efectos son deterministas, $\cal{D}$ define un sistema de transición de estados sobre todos los estados posibles $\cal{S}$ cuando se empareja con un conjunto de objetos $\cal{O}$ sobre los que se definen los estados. Cuando los efectos son estocásticos, $\cal{D}$ define una distribución de transición $T(s'|s, a)$ sobre los estados sucesores $s'$ condicionada a un estado $s$ y una acción $a$.
+
+!!!code:# Sintaxis del dominio en PDDL
+   ~~~~ Lisp
+   (define (domain nom-domain)
+      (:requirements :adl :typing)
+      (:types  tipo1 tipo2)
+      (:predicates
+         (pred1 ?V1 - tipo1)
+         (pred2 ?V1 - tipo2)
+      )
+      (:action nom-action1...)
+      (:action nom-action2...)
+   )
+   ~~~~
+
+!!!ejemplo:#bw-dominio El dominio del mundo de bloques
+   Usando el lenguaje definido en PDDL podríamos dar una formalización del mundo de bloques como (observa que las variables comienzan por el símbolo `?`):
+
+   ~~~~ Lisp
+   (define (domain blocksworld)
+   (:requirements :strips :typing :equality)
+   (:types block)
+   (:predicates (on ?x ?y - block) (ontable ?x - block) (clear ?x - block)
+                  (handempty) (holding ?x - block))
+   (:action pick-up
+      :parameters (?x - block)
+      :precondition (and (clear ?x) (ontable ?x) (handempty))
+      :effect (and (not (ontable ?x)) (not (clear ?x))
+                  (not (handempty))  (holding ?x)))
+   (:action put-down
+      :parameters (?x - block)
+      :precondition (holding ?x)
+      :effect (and (not (holding ?x)) (clear ?x)
+                  (handempty) (ontable ?x)))
+   (:action stack
+      :parameters (?x ?y - block)
+      :precondition (and (holding ?x) (clear ?y) (not (= ?x ?y)))
+      :effect (and (not (holding ?x)) (not (clear ?y)) (clear ?x)
+                  (handempty) (on ?x ?y)))
+   (:action unstack
+      :parameters (?x ?y - block)
+      :precondition (and (on ?x ?y) (clear ?x) (handempty) (not (= ?x ?y)))
+      :effect (and (holding ?x) (clear ?y) (not (clear ?x))
+                  (not (handempty)) (not (on ?x ?y))))
+   )
+   ~~~~
+
+!!!def:# Problemas de planificación
+   Un **problema de planificación simbólica**, $\cal{P}$ es una tupla $(\cal{D}, s_0, g, \dots)$, donde $\cal{D} = (\cal{T} , \cal{F}, \cal{A}, \dots )$ es un dominio de planificación, $s_0$ es un estado inicial definido sobre objetos con tipos en $\cal{T}$ y fluentes en $\cal{F}$, y $g$ es el objetivo a alcanzar, especificado como una fórmula lógica (por ejemplo, una conjunción de fluentes a satisfacer).
+
+Además de una fórmula de objetivo, un problema de planificación también puede incluir otras especificaciones, como una métrica de coste a minimizar, y restricciones temporales en el plan. La tarea de un algoritmo de planificación es encontrar una secuencia de acciones desde el estado inicial (un **plan**) o una asignación de acciones a estados (una **política**) que lleve a satisfacer u optimizar las especificaciones del problema.
+
+!!!code:# Sintaxis del problema en PDDL
+   ~~~~ Lisp
+   (define (problem nom-problem)
+      (:domain nom-domain)
+      (:objects
+         obj1T1 obj2T1 obj3T1 - tipo1
+         obj1T2 obj2T2 obj3T2 - tipo2
+      )
+      (:init
+         (pred1 obj1T1)
+         (pred1 obj2T1)
+         (pred1 obj3T1)
+         (pred2 obj1T2)
+         (pred2 obj2T2)
+         (pred2 obj3T2)
+      )
+      (:goal
+         (forall (?V - tipo1) (pred1 ?V))
+      )
+   )
+   ~~~~
+
+!!!ejemplo:# Un problema del mundo de bloques
+   ~~~~ Lisp
+   (define (problem blocksworld-1)
+      (:domain blocksworld)
+      (:objects
+         a b - block
+      )
+      (:init
+         (handempty)
+         (ontable a)
+         (ontable b)
+         (clear a)
+         (clear b)
+      )
+      (:goal (and
+               (clear a) (ontable b) (on a b)
+             )
+      )
+   )
+   ~~~~
+
+Una vez definido el problema de planificación como un problema de búsqueda en el que los estados se modifican por la ejecución de acciones, el siguiente paso es dar estrategias de búsqueda que saquen provecho del contexto en el que estos problemas están definidos y de la estructura específica de las acciones que modifican los estados. Lo veremos en la práctica con la librería del libro para este capítulo.
+
+## Planificación en Julia: Planificacion.jl
+
+La librería del libro [`Planificacion.jl`](../../Julia/IALib/Planificacion.jl) lee dominios y problemas escritos en PDDL, instancia las acciones sobre los objetos del problema y construye la función de vecinos que necesitan los algoritmos de búsqueda de [`Search.jl`](../../Julia/IALib/Search.jl), la librería del capítulo de [Espacios de Estados](../Espacios_de_Estados/index.html). Así se ve con claridad la idea central del capítulo: **planificar es buscar**, y los planificadores que usaremos son los mismos algoritmos BFS, A* o voraz que ya conocemos.
+
+!!!note: Qué parte de PDDL admite la librería
+   El subconjunto **STRIPS**, con tipos y subtipos (`:typing`), igualdad (`:equality`) y precondiciones negativas: las precondiciones, los efectos y los objetivos son conjunciones de literales. No admite efectos condicionales, cuantificadores, disyunciones ni fluentes numéricos, que son extensiones que no cambian la idea central y complicarían mucho el código. Para un PDDL mucho más amplio, ver la última sección del capítulo.
+
+Los ficheros PDDL de los ejemplos están en la carpeta [`Julia/Practicas/Planificacion/pddl`](../../Julia/Practicas/Planificacion/pddl/blocksworld.pddl), y el fichero de prácticas del capítulo es [`Planificacion.jl`](../../Julia/Practicas/Planificacion/Planificacion.jl).
+
+### Dominios y problemas
+
+Empezamos cargando la librería (que carga también `Search.jl`) y la de visualización, y leemos el dominio del mundo de bloques del [[#bw-dominio]], que está guardado en el fichero `blocksworld.pddl`. Al mostrar el dominio vemos sus predicados y sus acciones; las variables, como en PDDL, empiezan por `?`:
+
+~~~~ Julia live
+include("Planificacion.jl")
+include("Vis.jl")
+carpeta_pddl = joinpath(@__DIR__, "..", "Practicas", "Planificacion", "pddl")
+
+bloques = leer_dominio(joinpath(carpeta_pddl, "blocksworld.pddl"))
+~~~~
+
+Cada esquema de acción guarda sus parámetros (con su tipo), sus precondiciones positivas (`pre`) y negativas (`pre ¬`), y sus efectos, separados en los hechos que **añade** y los que **borra**. Por ejemplo, `stack`:
+
+~~~~ Julia live
+bloques.esquemas[3]
+~~~~
+
+!!!side:#
+   {@sussman1975}.
+Como problema usaremos uno muy famoso, la **anomalía de Sussman** $^#$: el bloque `c` está sobre `a`, `b` está solo en la mesa, y el objetivo es la torre con `a` sobre `b` y `b` sobre `c`. Lo escribimos directamente en PDDL:
+
+~~~~ Julia live
+sussman = problema_pddl("""
+    (define (problem sussman)
+      (:domain blocksworld)
+      (:objects a b c - block)
+      (:init (on c a) (ontable a) (ontable b) (clear c) (clear b) (handempty))
+      (:goal (and (on a b) (on b c))))
+    """, bloques)
+display(sussman)
+dibujar_bloques(pilas_bloques(sussman.inicial); titulo = "Anomalía de Sussman: estado inicial")
+~~~~
+
+### Estados y acciones
+
+Un **estado** es el conjunto de hechos (átomos sin variables) que son ciertos en él; los que no aparecen son falsos (**hipótesis del mundo cerrado**). Para poder buscar, primero se **fundamentan** los esquemas: se sustituyen sus parámetros por objetos del problema, de todas las formas posibles que respeten los tipos. Las igualdades se resuelven en ese momento: `stack(a, a)` no llega a existir. Con 3 bloques hay 3 acciones `pick-up`, 3 `put-down`, 6 `stack` y 6 `unstack`:
+
+~~~~ Julia live
+acciones = acciones_fundamentadas(sussman)
+println(length(acciones), " acciones fundamentadas")
+aplicables(sussman, sussman.inicial)
+~~~~
+
+Las dos acciones aplicables en el estado inicial son las únicas que un brazo libre puede hacer: coger `b` de la mesa o desapilar `c`. Qué significa aplicar una acción lo fija la semántica de STRIPS:
+
+!!!def:#strips Semántica de STRIPS
+   Una acción fundamentada $a$ es **aplicable** en el estado $s$ si sus precondiciones positivas están en $s$ y ninguna de las negativas lo está:
+   $$\text{pre}(a) \subseteq s, \qquad \text{pre}^{\neg}(a) \cap s = \emptyset$$
+   Al **aplicarla**, se obtiene el estado
+   $$s' = \big(s \setminus \text{borra}(a)\big) \cup \text{añade}(a)$$
+   Los hechos que la acción no menciona no cambian (es la solución de STRIPS al **problema del marco**).
+
+En la librería, estas dos definiciones son, literalmente, dos líneas:
+
+!!!code:# Aplicar una acción (Planificacion.jl)
+   ~~~~ Julia linenumbers
+   aplicable(a::Accion, s) = all(p -> p in s, a.pre) && !any(p -> p in s, a.pre_neg)
+
+   aplicar(a::Accion, s) = union(setdiff(s, a.borra), a.añade)
+   ~~~~
+
+~~~~ Julia live
+a = accion(sussman, "unstack c a")
+display(a)
+s1 = aplicar(a, sussman.inicial)
+ordenar(s1)
+~~~~
+
+Un **plan** es una secuencia de acciones. Podemos escribir uno a mano, comprobar que lleva al objetivo (`es_plan`) y ver los estados por los que pasa (`simular`):
+
+~~~~ Julia live
+plan = plan_de(sussman, ["unstack c a", "put-down c", "pick-up b", "stack b c", "pick-up a", "stack a b"])
+println("¿Es un plan? ", es_plan(sussman, plan))
+estados = simular(sussman, plan)
+animar(estados, s -> dibujar_bloques(pilas_bloques(s)); archivo = "sussman.gif")
+~~~~
+
+!!!note: La anomalía
+   Lo que hace famoso a este problema es que sus dos subobjetivos **interactúan**. Si se consigue primero `on(a, b)`, para conseguir después `on(b, c)` hay que deshacer la torre; y si se empieza por `on(b, c)`, el bloque `a` queda debajo de `c`, y para ponerlo encima de `b` hay que desmontarlo todo. Los primeros planificadores, que resolvían los subobjetivos uno tras otro, no encontraban el plan óptimo de 6 pasos.
+
+~~~~ Julia live
+ingenuo = plan_de(sussman, ["unstack c a", "put-down c", "pick-up a", "stack a b"])
+final = simular(sussman, ingenuo)[end]
+println("Tras el plan ingenuo, ¿objetivo? ", cumple_objetivo(sussman, final))
+dibujar_bloques(pilas_bloques(final); titulo = "on(a, b) conseguido... ¿y ahora b sobre c?")
+~~~~
+
+### Búsqueda hacia adelante (progresión)
+
+La **planificación por progresión** busca en el espacio de estados desde el estado inicial: los vecinos de un estado son los que resultan de aplicarle cada acción aplicable, y un estado es final si cumple el objetivo (que solo fija algunos hechos: hay muchos estados finales). No hace falta ningún algoritmo nuevo: basta con dar a los de `Search.jl` la función de vecinos y el test de objetivo adecuados.
+
+!!!code:# Planificación hacia adelante (Planificacion.jl, simplificado)
+   ~~~~ Julia linenumbers
+   # Los vecinos de s: el resultado de cada acción aplicable
+   vecinos_progresion(prob) = s -> [aplicar(a, s) for a in acciones_fundamentadas(prob) if aplicable(a, s)]
+
+   function planificar(prob, algoritmo = BFS; opciones...)
+       res = algoritmo(vecinos_progresion(prob), prob.inicial, prob;
+                       isgoal = (s, p) -> cumple_objetivo(p, s), opciones...)
+       # Search.jl devuelve el camino de ESTADOS: el plan es la acción entre cada dos seguidos
+       plan = [accion_entre(prob, res.path[k], res.path[k+1]) for k in 1:length(res.path)-1]
+       return (plan = plan, estados = res.path, expandidos = res.closedsetsize, resultado = res)
+   end
+   ~~~~
+
+El algoritmo de búsqueda se pasa como argumento (`BFS`, `DFS`, `astar`, `voraz`...), con sus opciones. Con búsqueda en anchura se obtiene un plan de longitud mínima:
+
+~~~~ Julia live
+sol = planificar(sussman, BFS)
+println(sol.plan)
+println(sol.expandidos, " estados expandidos")
+~~~~
+
+Con 3 bloques el espacio de estados es diminuto. Con 6 bloques en tres pilas, para construir una única torre, BFS ya tiene que expandir casi un millar de estados:
+
+~~~~ Julia live
+seis = leer_problema(joinpath(carpeta_pddl, "bloques-6.pddl"), bloques)
+sol6 = planificar(seis, BFS)
+println(length(sol6.plan), " pasos, ", sol6.expandidos, " estados expandidos")
+juntar(dibujar_bloques(pilas_bloques(seis.inicial); titulo = "Inicio"),
+       dibujar_bloques(pilas_bloques(sol6.estados[end]); titulo = "Final"))
+~~~~
+
+### Heurísticas independientes del dominio
+
+Para usar A* hace falta una heurística, y la planificación independiente del dominio exige que se calcule **solo a partir de la descripción STRIPS**, sin saber nada del problema concreto. La más sencilla cuenta cuántos hechos del objetivo faltan, pero no es admisible: una sola acción puede conseguir varios hechos a la vez (`stack` consigue a la vez `on`, `clear` y `handempty`). Las más usadas se basan en un **problema relajado** [@bonet2001]:
+
+!!!def:#relajado Problema relajado y heurísticas $h_{max}$ y $h_{add}$
+   El **problema relajado** se obtiene olvidando los efectos que borran de todas las acciones: los hechos solo se acumulan, y es mucho más fácil calcular cuánto cuesta conseguir cada uno. Desde un estado $s$, el coste estimado de un hecho $p$ es
+   $$c(p) = \begin{cases} 0 & \text{si } p \in s \\ \min_{a\,:\,p \in \text{añade}(a)} \big(1 + c(\text{pre}(a))\big) & \text{si no}\end{cases}$$
+   donde el coste de un conjunto de hechos se combina con el **máximo** ($h_{max}$) o con la **suma** ($h_{add}$) de los costes de sus hechos. La heurística del estado es el coste del objetivo $g$: $h_{max}(s) = \max_{p \in g} c(p)$ y $h_{add}(s) = \sum_{p \in g} c(p)$.
+
+$h_{max}$ es **admisible** (conseguir el conjunto cuesta, al menos, lo que su hecho más caro) y además consistente, así que `astar`, que no reabre los estados cerrados, encuentra con ella el plan óptimo; pero suele estar poco informada. $h_{add}$ supone que los hechos se consiguen de forma independiente: está mucho más informada, pero **no es admisible**, porque cuenta varias veces las acciones que comparten. Los costes $c(p)$ se calculan con un punto fijo, repitiendo hasta que ningún coste mejore:
+
+!!!code:# Costes en el problema relajado (Planificacion.jl)
+   ~~~~ Julia linenumbers
+   function costes_relajados(s, prob, combinar)
+       coste = Dict{Atomo, Float64}(p => 0.0 for p in s)
+       cambiado = true
+       while cambiado                                   # hasta que nada mejore (punto fijo)
+           cambiado = false
+           for a in acciones_fundamentadas(prob)
+               all(p -> haskey(coste, p), a.pre) || continue        # aún no se alcanza
+               c = 1.0 + (isempty(a.pre) ? 0.0 : combinar(coste[p] for p in a.pre))
+               for q in a.añade
+                   if c < get(coste, q, Inf)
+                       coste[q] = c
+                       cambiado = true
+                   end
+               end
+           end
+       end
+       return coste
+   end
+   ~~~~
+
+En el estado inicial del problema de los 6 bloques, estos son los costes relajados de los hechos del objetivo, combinando con el máximo y con la suma; $h_{max}$ es el mayor de la primera columna, y $h_{add}$, la suma de la segunda:
+
+~~~~ Julia live
+c_max = costes_relajados(seis.inicial, seis, maximum)
+c_add = costes_relajados(seis.inicial, seis, sum)
+for p in seis.objetivo
+    println(rpad(string(p), 10), "c_max = ", c_max[p], "    c_add = ", c_add[p])
+end
+println("h_objetivos = ", h_objetivos(seis.inicial, seis),
+        ", h_max = ", h_max(seis.inicial, seis), ", h_add = ", h_add(seis.inicial, seis))
+~~~~
+
+Todas tienen la forma `h(estado, problema)`, la que espera `astar`, así que basta con pasarlas como heurística. En el problema de los 6 bloques:
+
+~~~~ Julia live
+for (nombre, s) in [("BFS", planificar(seis, BFS)),
+                    ("A*, h_objetivos", planificar(seis, astar; heuristic = h_objetivos)),
+                    ("A*, h_max", planificar(seis, astar; heuristic = h_max)),
+                    ("A*, h_add", planificar(seis, astar; heuristic = h_add)),
+                    ("voraz, h_add", planificar(seis, voraz; heuristic = h_add))]
+    println(rpad(nombre, 18), length(s.plan), " pasos, ", s.expandidos, " estados expandidos")
+end
+~~~~
+
+Las heurísticas reducen el número de estados expandidos en uno o dos órdenes de magnitud. Aquí A* con $h_{add}$ encuentra el plan óptimo expandiendo muy pocos estados, aunque no está garantizado (en el dominio Gripper, que veremos más adelante, no lo consigue); la búsqueda voraz no la mejora: expande algo más de estados (19 frente a 17) y su plan es bastante más largo (12 pasos frente a 8). Como en [Espacios de Estados](../Espacios_de_Estados/index.html), con una buena heurística A* encuentra la solución óptima explorando incluso menos estados que la voraz, y los planificadores modernos (como FF [@hoffmann2001] o Fast Downward [@helmert2006]) se basan en heurísticas de este tipo.
+
+### Búsqueda hacia atrás (regresión)
+
+La **planificación por regresión** busca desde el objetivo hacia el estado inicial. Sus nodos ya no son estados completos, sino **subobjetivos**: conjuntos de hechos que deben ser ciertos (estados *parciales*, que representan a todos los estados que los cumplen).
+
+!!!def:#regresion Acciones relevantes y regresión
+   Una acción $a$ es **relevante** para el subobjetivo $g$ si consigue alguno de sus hechos y no destruye ninguno: $\text{añade}(a) \cap g \neq \emptyset$ y $\text{borra}(a) \cap g = \emptyset$. La **regresión** de $g$ por $a$ es el subobjetivo que debe cumplirse antes de $a$ para que, tras ella, se cumpla $g$:
+   $$g' = \big(g \setminus \text{añade}(a)\big) \cup \text{pre}(a)$$
+   La búsqueda termina cuando encuentra un subobjetivo que ya se cumple en el estado inicial: $g' \subseteq s_0$.
+
+!!!code:# Regresión (Planificacion.jl)
+   ~~~~ Julia linenumbers
+   relevante(a::Accion, g) = any(p -> p in g, a.añade) && !any(p -> p in g, a.borra)
+
+   regresar(a::Accion, g) = union(setdiff(g, a.añade), a.pre)
+
+   vecinos_regresion(prob) = g -> [regresar(a, g) for a in acciones_fundamentadas(prob) if relevante(a, g)]
+   ~~~~
+
+Desde el objetivo de la anomalía de Sussman solo hay dos acciones relevantes, las que apilan un bloque sobre otro como pide el objetivo:
+
+~~~~ Julia live
+g0 = Set(sussman.objetivo)
+vecinos_regresion(sussman)(g0) .|> ordenar
+~~~~
+
+`planificar_hacia_atras` busca con estos vecinos (con el algoritmo que se le pase) y devuelve el plan ya en el orden de ejecución:
+
+~~~~ Julia live
+atras = planificar_hacia_atras(sussman, BFS)
+println(atras.plan)
+println(atras.expandidos, " subobjetivos expandidos")
+for g in atras.estados
+    println(ordenar(g))
+end
+~~~~
+
+El plan es el mismo, pero la búsqueda hacia atrás ha expandido muchos más nodos que hacia adelante. El motivo es que muchos subobjetivos de la regresión son **imposibles**: por ejemplo, `holding(a)` y `handempty` a la vez, o dos bloques sobre el mismo. La regresión no lo sabe (nada en la descripción STRIPS lo dice), y los sigue explorando. Una heurística sencilla, que cuenta cuántos hechos del subobjetivo faltan en el estado inicial (`h_pendientes`), basta para guiarla en el problema de los 6 bloques, donde la búsqueda en anchura hacia atrás no termina en un tiempo razonable:
+
+~~~~ Julia live
+atras6 = planificar_hacia_atras(seis, voraz; heuristic = h_pendientes)
+println(length(atras6.plan), " pasos, ", atras6.expandidos, " subobjetivos expandidos")
+println("¿Es un plan? ", es_plan(seis, atras6.plan))
+~~~~
+
+!!!att: Regresión y precondiciones negativas
+   La regresión de la librería solo usa las precondiciones positivas y los objetivos positivos, como en el STRIPS clásico. Con precondiciones negativas habría que llevar también, en cada subobjetivo, los hechos que deben ser falsos.
+
+### Independencia del dominio: Gripper
+
+Para comprobar que el planificador no sabe nada del mundo de bloques, usamos otro dominio clásico de la Competición Internacional de Planificación, **Gripper**: un robot con dos pinzas (`left` y `right`) debe llevar unas bolas de una habitación a otra. Basta con leer otro fichero PDDL:
+
+~~~~ Lisp
+(:action pick
+   :parameters (?b - ball ?r - room ?g - gripper)
+   :precondition (and (at ?b ?r) (at-robby ?r) (free ?g))
+   :effect (and (carry ?b ?g) (not (at ?b ?r)) (not (free ?g))))
+~~~~
+
+~~~~ Julia live
+gripper = leer_dominio(joinpath(carpeta_pddl, "gripper.pddl"))
+cuatro_bolas = leer_problema(joinpath(carpeta_pddl, "gripper-4.pddl"), gripper)
+for (nombre, s) in [("BFS", planificar(cuatro_bolas, BFS)),
+                    ("A*, h_max", planificar(cuatro_bolas, astar; heuristic = h_max)),
+                    ("A*, h_add", planificar(cuatro_bolas, astar; heuristic = h_add))]
+    println(rpad(nombre, 12), length(s.plan), " pasos, ", s.expandidos, " estados expandidos")
+end
+planificar(cuatro_bolas, astar; heuristic = h_max).plan
+~~~~
+
+El plan óptimo lleva las bolas de dos en dos (11 acciones). Aquí se ve la diferencia entre las dos heurísticas relajadas: A* con $h_{max}$, que es admisible y consistente, encuentra el plan óptimo, y A* con $h_{add}$ expande menos estados, pero su plan tiene 13 acciones: al no ser admisible, A* pierde la garantía de optimalidad.
+
+Todo lo anterior supone que cada acción tiene **un** efecto conocido: si el robot coge una bola, la tiene. Si una acción puede salir de varias formas (la pinza puede fallar al coger la bola), un plan ya no puede ser una secuencia fija, sino un **plan condicional**, que dice qué hacer según lo que haya pasado. Se busca con la [búsqueda AND-OR](../Espacios_de_Estados/index.html#acciones_no_deterministas_b%C3%BAsqueda_andor) del capítulo de Espacios de Estados, con una función de resultados que devuelve todos los estados posibles de cada acción; y cuando además conocemos la probabilidad de cada resultado, el problema pasa a ser un proceso de decisión de Markov, como veremos en el capítulo de [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html).
+
+### Para ir más allá: PDDL.jl y SymbolicPlanners.jl
+
+Más allá de este libro, el ecosistema de [JuliaPlanners](https://github.com/JuliaPlanners) ofrece una implementación completa y eficiente de todo lo anterior. [**PDDL.jl**](https://juliaplanners.github.io/PDDL.jl/stable/) admite mucho más que el subconjunto de la librería: cuantificadores, disyunciones, efectos condicionales, predicados derivados y **fluentes numéricos** (como el combustible de un avión en el dominio [Zeno Travel](https://github.com/potassco/pddl-instances/blob/master/ipc-2002/domains/zenotravel-numeric-automatic/domain.pddl)); [PlanningDomains.jl](https://github.com/JuliaPlanners/PlanningDomains.jl) da acceso a los dominios y problemas de la IPC; y [**SymbolicPlanners.jl**](https://github.com/JuliaPlanners/SymbolicPlanners.jl) proporciona planificadores y heurísticas con un [rendimiento comparable](https://github.com/JuliaPlanners/SymbolicPlanners.jl#performance) al de otros sistemas de uso común: búsquedas hacia adelante y hacia atrás, planificación basada en políticas (RTDP, MCTS...), heurísticas relajadas ($h_{max}$, $h_{add}$, FF...) y fluentes numéricos.
+
+Estos paquetes **no forman parte del entorno del libro**: para usarlos hay que instalarlos con `Pkg.add` (ver el apéndice [Instalar Julia, paquetes y entornos](../Instalar_Julia/index.html#paquetes_y_entornos)). Por ejemplo, A* con la heurística aditiva en un problema de 5 bloques de la IPC:
+
+~~~~ Julia
+using PDDL, PlanningDomains, SymbolicPlanners
+
+domain = load_domain(:blocksworld)
+problem = load_problem(:blocksworld, "problem-4")
+state = initstate(domain, problem)
+goal = PDDL.get_goal(problem)
+
+planner = AStarPlanner(HAdd())          # A* con la heurística h_add
+sol = planner(domain, state, goal)
+collect(sol)                            # el plan: unstack(b, a), put-down(b), unstack(a, d)...
+~~~~
+
+## Referencias
+
+<div class="referencias" data-lecturas="ghallab2004,ghallab2016,geffner2013,haslum2019,russell2020"></div>

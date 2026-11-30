@@ -1,0 +1,710 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Comunicación entre Agentes
+
+Imagina que necesitas que alguien pinte tu casa. Podrías encargárselo a la primera persona que pase por la calle pero, probablemente, prefieras anunciar el trabajo, pedir varios presupuestos y quedarte con el mejor. Para eso tienes que **hablar** con cada pintor: decirle qué quieres, entender lo que te ofrece, aceptar una oferta y rechazar las demás. ¿Qué información mínima hay que intercambiar para comparar las ofertas de forma justa? ¿Y qué pasa si una carta se pierde, o si un pintor no contesta nunca? Guarda estas preguntas: son, casi literalmente, las que responde este capítulo.
+
+En el capítulo anterior, [Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html), estudiamos cómo se organiza **un** agente por dentro: cómo percibe, cómo decide y cómo actúa. Allí el resto del mundo era el **entorno**, y si había otros agentes, eran parte de él. A partir de ahora el problema cambia: varios agentes **autónomos**, cada uno con sus propios objetivos y sin nadie que les diga qué hacer, tienen que cooperar, repartirse el trabajo o simplemente no estorbarse. Y la única forma que tienen de conseguirlo es **comunicarse**.
+
+En este capítulo veremos qué significa comunicarse para un agente (los **actos de habla**), los **lenguajes** que se han diseñado para ello (KQML y FIPA-ACL) y el papel de las **ontologías** compartidas; cómo influye una **red** que retrasa y pierde mensajes, con un resultado de imposibilidad sorprendente (el problema de los **dos generales**); los **protocolos de interacción** como máquinas de estados, y cómo comprobar si una conversación los cumple; el reparto de tareas con el protocolo **Contract Net**, con subastas secuenciales o en paralelo, y cómo reintentar sin hacer dos veces la misma tarea (la **idempotencia**); las **subastas**, en las que las reglas deciden si a un agente le conviene decir la verdad; y, por último, cómo pueden ponerse de acuerdo los agentes **sin negociar**. El código está en la librería `Comunicacion.jl` (salvo un ejemplo que usa el mini-Prolog de `LPO.jl`), y el capítulo se apoya en lo que ya conocemos: el problema del viajante de [Búsqueda por Optimización](../Optimizacion/index.html), los autómatas, la [Lógica de Primer Orden](../Logica_Primer_Orden/index.html) y las cadenas de Markov de [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html).
+
+## La comunicación como problema de diseño
+
+Cuando dos procedimientos de un mismo programa tienen que coordinarse, lo tienen fácil: comparten la memoria (uno escribe una variable y el otro la lee) y hay un único hilo de control que decide quién hace qué en cada momento. Entre agentes, nada de esto se puede dar por supuesto:
+
+* **No hay memoria compartida**: cada agente tiene su propio estado interno (sus creencias, sus objetivos, su plan) y los demás no pueden leerlo. Lo único que un agente sabe de otro es lo que el otro le **dice**, y lo que observa de sus acciones.
+* **No hay control central**: ningún agente puede obligar a otro a hacer algo. Como mucho, puede **pedírselo**; el otro, que es autónomo, decidirá si lo hace según sus propios objetivos.
+* **El canal no es perfecto**: los mensajes tardan en llegar, pueden llegar desordenados, perderse, o no obtener nunca respuesta porque el otro agente ha dejado de funcionar.
+
+!!!def:#coordinacion Coordinación
+   La **coordinación** es la gestión de las dependencias entre las actividades de varios agentes: repartirse tareas, compartir recursos limitados, evitar conflictos (dos robots que van a la misma casilla) o sincronizar acciones (dos robots que levantan juntos una mesa). Cuando los agentes tienen un objetivo común, la coordinación es **cooperación**; cuando sus objetivos están enfrentados (**competición**), se coordinan **negociando** ^[La idea de que la coordinación es "gestionar dependencias" es de {@malone1994}.].
+
+Por eso la comunicación entre agentes no es un detalle técnico, como decidir el formato de un fichero. Para que dos agentes autónomos se coordinen hace falta resolver tres problemas distintos, que estructuran este capítulo:
+
+* **Qué** se dice y **con qué intención**: el lenguaje de comunicación, con sus actos de habla.
+* **De qué** se habla: el vocabulario compartido, la ontología, que da el mismo significado a las palabras para los dos agentes.
+* **En qué orden** se dice: el protocolo, que fija qué mensajes son válidos en cada momento de una conversación.
+
+## Actos de habla
+
+Un mensaje entre agentes no es solo un paquete de datos: tiene una **intención**. No es lo mismo que un agente nos **informe** de que la puerta está abierta, que nos **pregunte** si lo está o que nos **pida** que la abramos, aunque los tres mensajes hablen de lo mismo. Esta idea viene de la filosofía del lenguaje.
+
+En los años cincuenta, el filósofo J. L. Austin observó que muchas frases no describen el mundo, sino que **hacen algo** en él ^[{@austin1962} (conferencias de 1955 en Harvard, publicadas tras su muerte). Su discípulo J. R. Searle sistematizó la teoría en {@searle1969}.]. "Os declaro marido y mujer", "Te apuesto diez euros a que llueve" o "Prometo devolvértelo mañana" no son verdaderas ni falsas: al decirlas, se casa a una pareja, se hace una apuesta o se contrae un compromiso. Austin llamó **performativos** a estos verbos y acabó concluyendo que **todo** enunciado es una acción: un [acto de habla](https://es.wikipedia.org/wiki/Acto_de_habla).
+
+!!!def:#acto Acto de habla
+   Un **acto de habla** es un enunciado considerado como una acción del hablante. En él se distinguen tres niveles:
+   * el acto **locutivo**: decir algo, una frase con un significado ("Hace frío aquí");
+   * el acto **ilocutivo**: lo que se hace **al** decirlo, su intención o **fuerza ilocutiva** (pedir que se cierre la ventana);
+   * el acto **perlocutivo**: el efecto que se consigue **por** decirlo, en las creencias o las acciones del oyente (que alguien cierre la ventana).
+
+El hablante controla los dos primeros niveles, pero no el tercero: puede pedir, pero no puede garantizar que el otro le haga caso. Para los agentes es una distinción muy útil, porque separa lo que el emisor **hace** (enviar un mensaje con una intención) de lo que **consigue** (que depende de la autonomía del receptor).
+
+Searle clasificó los actos ilocutivos en cinco tipos, según lo que pretende el hablante:
+
+| Tipo | Pretende... | Ejemplos |
+|:---|:---|:---|
+| **Asertivos** | comprometerse con que algo es verdad | informar, afirmar, concluir |
+| **Directivos** | que el oyente haga algo | pedir, preguntar, ordenar |
+| **Compromisorios** | comprometerse a hacer algo | prometer, ofrecer, aceptar |
+| **Expresivos** | expresar un estado de ánimo | agradecer, disculparse |
+| **Declarativos** | cambiar el mundo al decirlo | declarar, nombrar, adjudicar |
+
+Un acto de habla puede salir mal aunque la frase sea correcta: no vale prometer lo que no se puede hacer, ni pedir algo que el otro ya ha hecho, ni adjudicar un contrato sin tener autoridad para ello. Searle formuló estas **condiciones de éxito** de cada acto, y su idea tuvo una consecuencia muy importante para la IA: si los actos de habla son **acciones**, con **precondiciones** y **efectos**, un agente puede **planificar** lo que dice igual que planifica lo que hace.
+
+!!!ejemplo:#planificar-habla Los actos de habla como operadores de planificación
+   P. Cohen y R. Perrault propusieron en 1979 describir los actos de habla como operadores STRIPS, como los del capítulo de [Planificación](../Planificacion/index.html), en los que las precondiciones y los efectos son **estados mentales** ^[{@cohen1979}.]. Por ejemplo, que el agente $A$ informe a $B$ de que $\varphi$ es cierta:
+   * **Precondición**: $A$ cree $\varphi$ (es **sincero**).
+   * **Efecto**: $B$ cree que $A$ cree $\varphi$ (y, si $B$ confía en $A$, $B$ cree $\varphi$).
+
+   Y que $A$ pida a $B$ que haga la acción $\alpha$ tiene como efecto que $B$ crea que $A$ quiere $\alpha$. Con estos operadores, un agente que necesita que se abra una puerta que no puede abrir él puede encontrar un plan que **incluya pedírselo** a otro agente.
+
+## Lenguajes de comunicación entre agentes
+
+Si cada agente lo programa un equipo distinto, hace falta un **estándar** común: un lenguaje con un repertorio fijo de actos de habla, llamados **performativas** (por los verbos performativos de Austin), cuyo significado conozcan todos.
+
+### KQML
+
+El primero fue **KQML** (*Knowledge Query and Manipulation Language*), desarrollado a principios de los noventa en un proyecto de DARPA para que bases de conocimiento distintas pudieran compartir información ^[{@finin1994}. El proyecto se llamaba *Knowledge Sharing Effort*, y de él salió también el lenguaje KIF para escribir el contenido de los mensajes.]. Un mensaje KQML es una performativa con una lista de parámetros:
+
+```none
+(ask-one
+   :sender      comprador
+   :receiver    almacen
+   :language    Prolog
+   :ontology    inventario
+   :reply-with  q1
+   :content     "stock(tornillos, N)")
+```
+
+La idea clave es la **separación en capas**: la performativa (`ask-one`, pedir una respuesta) es independiente del lenguaje en que se escribe el contenido (aquí, Prolog) y de su vocabulario (la ontología `inventario`). KQML definía unas cuarenta performativas (`tell`, `ask-if`, `ask-all`, `achieve`, `subscribe`, `broker`...), pero sin una semántica precisa, y cada implementación las interpretaba a su manera.
+
+### FIPA-ACL
+
+Para resolverlo, la **FIPA** (*Foundation for Intelligent Physical Agents*), un consorcio creado en 1996, definió **FIPA-ACL** (*Agent Communication Language*), que se convirtió en el estándar de facto ^[Las especificaciones definitivas son de 2002 [@fipa2002] y están en [fipa.org](http://www.fipa.org/repository/standardspecs.html). Desde 2005, FIPA es un comité del IEEE. La plataforma de agentes más conocida que las implementa es JADE, en Java.]. Su sintaxis es casi la de KQML, pero con solo **22 performativas**, cada una con una semántica formal.
+
+!!!def:#mensaje-acl Mensaje FIPA-ACL
+   Un **mensaje** de FIPA-ACL tiene una **performativa** (el tipo de acto de habla) y unos parámetros, todos opcionales salvo la performativa:
+   * **Participantes**: el emisor (`sender`), los receptores (`receiver`) y a quién responder (`reply-to`).
+   * **Contenido**: el contenido (`content`), el **lenguaje** en que está escrito (`language`), su codificación y la **ontología** que da significado a sus términos (`ontology`).
+   * **Control de la conversación**: el **protocolo** que se sigue (`protocol`), el identificador de la conversación (`conversation-id`), las marcas para emparejar preguntas y respuestas (`reply-with`, `in-reply-to`) y el plazo para responder (`reply-by`).
+
+Estas son las performativas de FIPA-ACL que usaremos, agrupadas por su función:
+
+| Función | Performativas |
+|:---|:---|
+| Pedir que se haga algo | `request`, y las respuestas `agree`, `refuse`, `not-understood` |
+| Informar | `inform` (algo es cierto, por ejemplo, que la acción se hizo), `failure` (la acción falló) |
+| Negociar | `cfp` (llamada a propuestas), `propose`, `accept-proposal`, `reject-proposal` |
+
+La semántica de FIPA-ACL sigue la idea de Cohen y Perrault ([[#planificar-habla]]): cada performativa tiene unas **precondiciones de factibilidad** (lo que el emisor debe creer para enviarla, por ejemplo, que es sincero y que el receptor aún no lo sabe) y un **efecto racional** (lo que el emisor espera conseguir en el receptor). El problema de esta semántica **mentalista** es que no se puede comprobar desde fuera: nadie puede mirar dentro de un agente para saber si era sincero cuando dijo `inform`. Por eso se han propuesto semánticas **sociales**, basadas en los **compromisos** públicos que adquiere cada agente al hablar (quien acepta una propuesta se compromete a pagarla, y eso sí se puede comprobar) ^[{@singh1998}.]. Los protocolos que veremos más adelante van en esa dirección: juzgan lo que se dice, no lo que se piensa.
+
+En `Comunicacion.jl` un mensaje es una versión simplificada del de FIPA-ACL: tiene performativa, emisor (`de`), receptor (`para`), contenido, el número de la conversación y el protocolo. El lenguaje y la ontología no aparecen, porque todos nuestros agentes usarán siempre los mismos.
+
+!!!code: Pruébalo: mensajes con intención
+   `PERFORMATIVAS` guarda las performativas que usaremos, con su significado, y `Mensaje` construye un mensaje. Observa que el mismo contenido, con performativas distintas, son actos de habla distintos: una pregunta (`query_if`, preguntar si algo es cierto, otra performativa de FIPA), una petición y una afirmación sobre la misma puerta.
+
+   ~~~~ Julia live
+   include("Comunicacion.jl")      # comunicación entre agentes (carga también Vis.jl)
+
+   for (p, significado) in sort(collect(PERFORMATIVAS))
+       println(rpad(p, 17), significado)
+   end
+
+   println()
+   puerta = "abierta(puerta3)"
+   for p in [:query_if, :request, :inform]
+       m = Mensaje(p, :robot1, :robot2, puerta; conversacion = 7)
+       println(m, "   ← conversación ", m.conversacion)
+   end
+   ~~~~
+
+### Ontologías compartidas
+
+Supongamos que un pintor nos envía `propose(300, trabajo)`. Para comparar ofertas, los dos tenemos que entender **exactamente lo mismo** por "trabajo": ¿incluye los materiales?, ¿cuántas manos de pintura?, ¿también los techos? Sin un vocabulario común, los agentes pueden estar de acuerdo en la **sintaxis** del mensaje y en su **performativa**, y sin embargo no entenderse.
+
+!!!def:# Ontología
+   Una **ontología** es una especificación explícita y compartida de una conceptualización ^[La definición clásica parte de {@gruber1993} ("una especificación explícita de una conceptualización"); lo de "compartida" se añadió después. Hoy las ontologías de la web se escriben en RDF y OWL; OWL se basa en las lógicas descriptivas, una familia de fragmentos decidibles de la lógica de primer orden.]: el **vocabulario** de un dominio (qué clases de objetos hay, qué relaciones y qué funciones) junto con los **axiomas** que fijan su significado (todo pintor es un profesional, toda pared pertenece a una habitación...).
+
+En términos de la [Lógica de Primer Orden](../Logica_Primer_Orden/index.html), una ontología es una **signatura** (los nombres de las constantes, funciones y predicados) más una **base de conocimiento** con axiomas sobre ellos. Dos agentes comparten una ontología si usan los mismos símbolos con los mismos axiomas, y entonces un mensaje cuyo contenido es una fórmula significa lo mismo para los dos. En [Ontología (informática)](https://es.wikipedia.org/wiki/Ontolog%C3%ADa_(inform%C3%A1tica)) hay más ejemplos. En los sistemas reales, ponerse de acuerdo en la ontología suele costar más trabajo que implementar el protocolo de comunicación.
+
+!!!code: Pruébalo: el contenido de un mensaje es una fórmula
+   Usamos el mini-Prolog de `LPO.jl` como **lenguaje de contenido**. El almacén responde a las preguntas consultando su base de conocimiento, con el acto de habla adecuado: `inform` con las respuestas, o `not_understood` si la pregunta usa un predicado que no conoce. La pregunta es un `query_ref` (preguntar por los objetos que cumplen una condición, también de FIPA). El primer almacén comparte la ontología del comprador (`stock`, `disponible`); el segundo describe lo mismo con otro vocabulario (`existencias`) y no entiende la pregunta. Basta un **axioma puente** que traduzca un vocabulario al otro (un **alineamiento** de ontologías) para que la conversación funcione. Prueba otras preguntas, como `stock(tuercas, N)`.
+
+   ~~~~ Julia live
+   include("LPO.jl")      # términos, programas y consultas de Prolog
+
+   # Un agente almacén responde a un mensaje con su base de conocimiento
+   function responder(nombre, base, m::Mensaje)
+       pregunta = termino(m.contenido)
+       if !any(c -> c.cabeza.nombre == pregunta.nombre, base)      # predicado desconocido
+           return Mensaje(:not_understood, nombre, m.de, m.contenido)
+       end
+       return Mensaje(:inform, nombre, m.de, string(consultar(base, m.contenido)))
+   end
+
+   almacen1 = programa("""
+       stock(tornillos, 500).  stock(tuercas, 0).  stock(arandelas, 120).
+       disponible(P) :- stock(P, N), not(N = 0).
+   """)
+   almacen2 = programa("""
+       existencias(clavos, 300).  existencias(tacos, 0).
+   """)
+   pregunta = Mensaje(:query_ref, :comprador, :almacen, "disponible(P)")
+   println(responder(:almacen1, almacen1, pregunta))
+   println(responder(:almacen2, almacen2, pregunta))
+
+   # Axiomas puente: el vocabulario del almacén 2, en la ontología del comprador
+   puente = programa("""
+       stock(P, N) :- existencias(P, N).
+       disponible(P) :- stock(P, N), not(N = 0).
+   """)
+   println(responder(:almacen2, vcat(almacen2, puente), pregunta))
+   ~~~~
+
+## La red: comunicarse por un canal imperfecto
+
+Hasta ahora hemos hablado de **qué** se dice. Pero los mensajes viajan por una red, y la red tiene sus propias reglas. En `Comunicacion.jl` la red es una simulación por **instantes** (*ticks*) que reproduce los tres problemas más habituales:
+
+* **Latencia**: cada mensaje tarda en llegar un número de instantes al azar, dentro de un rango. Por eso dos mensajes pueden llegar **en otro orden** del que se enviaron.
+* **Pérdidas**: cada mensaje se pierde con una probabilidad fija.
+* **Caídas**: un agente caído no envía ni recibe nada, y los demás no tienen forma de distinguirlo de uno muy lento.
+
+!!!def:# Red simulada
+   Una `Red` tiene un rango de `latencia`, una probabilidad de `perdida` y un conjunto de agentes `caidos`. `enviar!(red, m)` pone el mensaje en camino (o lo pierde) y lo apunta en la **bitácora**; `entregar!(red)` avanza un instante y devuelve los mensajes que llegan en él. `mostrar_conversacion(red)` dibuja la bitácora como un **diagrama de secuencia**: una línea vertical por agente y, en cada fila, una flecha del emisor al receptor con el instante en que se envió, la performativa y el contenido; los mensajes perdidos se dibujan con puntos y acaban en ✗ sin llegar.
+
+Un agente, en esta simulación, es un bucle: en cada instante recoge los mensajes que le han llegado y, según su contenido y su estado interno, envía otros. Es el ciclo percibir-decidir-actuar del capítulo anterior, en el que lo que se percibe y lo que se hace son mensajes.
+
+!!!code: Pruébalo: una petición a través de la red
+   Un cliente pide a una impresora que imprima un informe (`request`); la impresora acepta (`agree`) y, en cuanto termina, informa de que lo ha hecho (`inform`). Con una latencia de $1$ a $3$ instantes, la red puede **desordenar** los mensajes: con esta semilla, el `inform` llega **antes** que el `agree`, aunque se envió después. En la segunda conversación, la red pierde el $30\,\%$ de los mensajes. Cambia las semillas y la probabilidad de pérdida.
+
+   ~~~~ Julia live
+   # Un instante tras otro: la impresora responde a cada petición que le llega
+   function pedir_impresion(red; instantes = 8)
+       enviar!(red, Mensaje(:request, :cliente, :impresora, "imprimir(informe)";
+                            conversacion = 1, protocolo = :fipa_request))
+       llegadas = Mensaje[]
+       for t in 1:instantes
+           for m in entregar!(red)
+               push!(llegadas, m)
+               println("  instante ", red.tick, ": llega ", m)
+               if m.para == :impresora && m.performativa == :request
+                   enviar!(red, Mensaje(:agree, :impresora, :cliente; conversacion = 1, protocolo = :fipa_request))
+                   enviar!(red, Mensaje(:inform, :impresora, :cliente, "hecho"; conversacion = 1, protocolo = :fipa_request))
+               end
+           end
+       end
+       return llegadas
+   end
+
+   println("Red sin pérdidas, latencia 1:3:")
+   red1 = Red(latencia = 1:3, semilla = 4)
+   llegadas1 = pedir_impresion(red1)
+   println("Bitácora (en el orden de envío):")
+   mostrar_conversacion(red1)
+
+   println("\nRed con un 30 % de pérdidas:")
+   red2 = Red(latencia = 1:3, perdida = 0.3, semilla = 2)
+   llegadas2 = pedir_impresion(red2)
+   mostrar_conversacion(red2)
+   ~~~~
+
+En la segunda conversación, el cliente recibe un `inform` sin haber recibido nunca el `agree`. Si el `request` se hubiera perdido, el cliente esperaría para siempre una respuesta que no va a llegar. Por eso todo protocolo real necesita **plazos** (pasado un tiempo sin respuesta, se da la conversación por fracasada o se repite el mensaje), y por eso las redes de ordenadores numeran los mensajes y los confirman con **acuses de recibo**. Pero los acuses de recibo también pueden perderse...
+
+### El problema de los dos generales
+
+!!!ejemplo:#generales Los dos generales
+   Dos ejércitos aliados acampan en dos colinas, a ambos lados de un valle ocupado por el enemigo. Si atacan **a la vez**, vencen; si ataca uno solo, es derrotado. Los generales solo pueden comunicarse enviando mensajeros a través del valle, y cada mensajero puede ser capturado. El general $A$ envía el mensaje "atacamos al alba". Pero $A$ no sabe si ha llegado, así que no se atreve a atacar hasta recibir una confirmación. $B$ la envía, pero entonces es $B$ quien no sabe si su confirmación ha llegado (y si no llegó, $A$ no atacará), así que espera una confirmación de la confirmación... ^[El problema lo plantearon E. Akkoyunlu, K. Ekanadham y R. Huber en 1975 [@akkoyunlu1975], y J. Gray le dio el nombre y la forma de la historia de los generales en 1978 [@gray1978]. Es el primer resultado de imposibilidad de la teoría de los sistemas distribuidos.]
+
+¿Existe algún protocolo, por complicado que sea, que permita a los generales ponerse de acuerdo con **seguridad**? La respuesta es que no.
+
+!!!teorema:#dos-generales Imposibilidad del acuerdo con un canal que pierde mensajes
+   Si cualquier mensaje se puede perder, no existe ningún protocolo con un número finito de mensajes que garantice a la vez que (1) nunca ataca un general solo, (2) atacan los dos si no se pierde ningún mensaje y (3) no ataca ninguno si se pierden todos.
+
+   **Demostración**. Supongamos que existe alguno, y tomemos uno que use el **menor** número de mensajes, $n$, cuando no se pierde ninguno. Consideremos el último mensaje, el $n$-ésimo. Quien lo envía decide qué hacer sin saber si ha llegado (no recibe nada después), así que toma la misma decisión tanto si llega como si se pierde. El receptor, por su parte, debe tomar la misma decisión que el emisor en los dos casos, porque el protocolo garantiza el acuerdo; luego su decisión tampoco depende de ese mensaje. Por tanto, el último mensaje no sirve para nada: quitándolo, se obtiene un protocolo con $n - 1$ mensajes que también cumple las tres condiciones, en contra de que $n$ era el mínimo. Si $n = 0$, la decisión no depende de nada: si atacan siempre, incumplen (3); si no atacan nunca, incumplen (2). $\square$
+
+No es un problema de ingeniería que se pueda resolver con un protocolo más ingenioso: es un límite de lo que se puede saber con un canal no fiable. Cada mensaje de confirmación aumenta lo que los agentes saben del otro ("sé que sabes que sé..."), pero el **conocimiento común** que haría falta para actuar con total seguridad exige una cadena infinita de confirmaciones ^[El estudio del conocimiento común en sistemas distribuidos es de {@halpern1990}. Un resultado de la misma familia, todavía más fuerte, es el teorema FLP [@fischer1985]: en un sistema asíncrono, ningún protocolo garantiza el consenso si un solo agente puede caerse, aunque no se pierda ningún mensaje.].
+
+!!!code: Pruébalo: más confirmaciones no dan seguridad
+   Un protocolo de $k$ mensajes alternos (el plan, su confirmación, la confirmación de la confirmación...) a través de una red que pierde el $10\,\%$ de los mensajes. Cada general ataca si ha recibido **todos** los mensajes que le tocaba recibir. Si se pierde un mensaje intermedio, ninguno ataca (falta el siguiente); solo hay **desacuerdo** si se pierde el **último**, y eso ocurre con probabilidad $0{,}9^{k-1} \cdot 0{,}1$. Añadir mensajes no da más seguridad: el desacuerdo y el ataque conjunto, $0{,}9^k$, se multiplican los dos por $0{,}9$ con cada mensaje, así que, si alguien ataca, la probabilidad de que lo haga solo es siempre $0{,}1$, sea cual sea $k$; lo único que se consigue es que cada vez sea **menos** probable atacar. Prueba con otras probabilidades de pérdida.
+
+   ~~~~ Julia live
+   function dos_generales(k; perdida = 0.1, intentos = 10_000, semilla = 1)
+       red = Red(perdida = perdida, semilla = semilla)
+       juntos, desacuerdo = 0, 0
+       for _ in 1:intentos
+           llegados = 0                                  # mensajes que han llegado, en orden
+           for j in 1:k
+               de, para = isodd(j) ? (:A, :B) : (:B, :A)
+               enviar!(red, Mensaje(j == 1 ? :propose : :inform, de, para, j))
+               isempty(entregar!(red)) && break             # perdido: el protocolo se para
+               llegados += 1
+           end
+           if llegados == k
+               juntos += 1                                  # los dos lo han recibido todo
+           elseif llegados == k - 1
+               desacuerdo += 1                              # solo se perdió el último
+           end
+       end
+       return (juntos = juntos / intentos, desacuerdo = desacuerdo / intentos)
+   end
+
+   println(" k   atacan juntos   desacuerdo   (teoría)")
+   for k in 1:8
+       r = dos_generales(k)
+       println(lpad(k, 2), "   ", rpad(r.juntos, 15), rpad(r.desacuerdo, 13),
+               "(", round(0.9^k, digits = 3), ", ", round(0.9^(k - 1) * 0.1, digits = 3), ")")
+   end
+   ~~~~
+
+En la práctica, los sistemas reales no buscan la certeza, sino una probabilidad de fallo **suficientemente pequeña**: TCP establece sus conexiones con un saludo de tres mensajes y repite lo que no se confirma, y los protocolos de agentes ponen **plazos** y **reintentos**, como veremos en Contract Net. Lo que el teorema nos enseña es que siempre quedará una posibilidad de que los agentes no estén de acuerdo, y que el diseño del sistema debe tenerla en cuenta.
+
+## Protocolos de interacción
+
+Una conversación entre agentes no es una sucesión cualquiera de mensajes. Si un agente responde `agree` a algo que nadie le ha pedido, o informa de que ha hecho una tarea que no aceptó, algo va mal. Las reglas de una conversación las fija un protocolo.
+
+!!!def:#protocolo Protocolo de interacción
+   Un **protocolo de interacción** es un patrón de intercambio de mensajes diseñado para resolver un problema de coordinación concreto: qué mensajes se pueden enviar en cada momento de una conversación, en qué orden y quién puede enviar cada uno (según su **rol**: el **iniciador**, que empieza la conversación, o el **participante**).
+
+La forma más sencilla de describir un protocolo es con un **autómata finito**, como los que reconocen las palabras de un lenguaje regular:
+
+!!!def:# Protocolo como autómata
+   Un protocolo entre dos roles es un autómata $(Q, \Sigma, \delta, q_0, F)$, donde:
+   * $Q$ es el conjunto de **estados** de la conversación (pedido, aceptado, hecho...);
+   * $\Sigma$ es el alfabeto de las **performativas**, cada una con el rol que puede decirla;
+   * $\delta: Q \times \Sigma \to Q$ es la función (parcial) de **transición**: en qué estado queda la conversación tras cada mensaje permitido;
+   * $q_0 \in Q$ es el estado **inicial** y $F \subseteq Q$ el conjunto de estados **finales**, aquellos en los que la conversación ha terminado.
+
+Una conversación (la sucesión de mensajes entre dos agentes) cumple el protocolo si es una **palabra aceptada** por el autómata. En la librería, un `Protocolo` guarda exactamente esto: el estado `inicio`, las `transiciones` (estado, performativa) → estado siguiente, el rol de cada performativa y los estados `finales`. El más sencillo de los protocolos de FIPA es el de una petición:
+
+!!!ejemplo:#fipa-request El protocolo FIPA-Request
+   El iniciador pide al participante que haga una acción (`request`). El participante puede no entender la petición (`not-understood`), negarse (`refuse`) o aceptarla (`agree`). Si la acepta, cuando termina informa de que la ha hecho (`inform`) o de que ha fallado (`failure`). La conversación termina en cuatro estados posibles: incomprendido, rechazado, hecho o fallido. En la especificación de FIPA, el `agree` es opcional (si la acción es rápida, se puede responder directamente con `inform` o `failure`); aquí lo exigimos para simplificar, y escribir la versión completa es uno de los ejercicios de la práctica, `Ejemplos_Comunicacion.jl`.
+
+!!!code: Pruébalo: el autómata de FIPA-Request
+   `dibujar_protocolo` dibuja el autómata de un protocolo, por niveles: cada fila son los estados a los que se llega con el mismo número de mensajes. Junto a cada performativa aparece quién la dice: (I) el iniciador, (P) el participante. Observa que desde `pedido` hay tres respuestas posibles, y que, en nuestra versión, `inform` solo es válido tras un `agree`.
+
+   ~~~~ Julia live
+   for ((estado, performativa), siguiente) in sort(collect(FIPA_REQUEST.transiciones); by = string)
+       println(rpad(estado, 10), " --", rpad(performativa, 15), "--> ", siguiente,
+               "   (la dice el ", FIPA_REQUEST.roles[performativa], ")")
+   end
+   dibujar_protocolo(FIPA_REQUEST; titulo = "FIPA-Request")
+   ~~~~
+
+### Comprobar una conversación
+
+Como el protocolo es un autómata, comprobar si una conversación lo cumple es **recorrerlo**: se parte del estado inicial y, con cada mensaje, se comprueba que su performativa está permitida en el estado actual y que la dice quien le corresponde, y se pasa al estado siguiente. Es lo que hace un **monitor de conformidad**, que puede observar las conversaciones de un sistema desde fuera, sin acceder al interior de los agentes.
+
+!!!def:# Conformidad de una conversación
+   Una conversación entre dos agentes respecto a un protocolo es:
+   * **conforme**, si cada mensaje está permitido en su estado, lo dice el rol al que le corresponde, y la conversación acaba en un estado final;
+   * **incompleta**, si todos sus mensajes son correctos, pero la conversación no ha llegado a un estado final (falta la respuesta, o se perdió);
+   * una **violación**, si algún mensaje no está permitido en el estado en que llega o lo dice quien no debe.
+
+!!!code: Pruébalo: un monitor de conformidad
+   `verificar` recorre el autómata con los mensajes de una conversación y dice si es conforme, si está incompleta o si lo viola (y por qué). Comprobamos cuatro conversaciones escritas a mano y las dos que llegaron por la red en el bloque «Pruébalo: una petición a través de la red»: la desordenada es una **violación**, porque el `inform` llegó cuando la conversación aún estaba en el estado `pedido`, y la segunda también (en nuestra versión, que exige el `agree`), porque el `agree` se perdió. El protocolo no sabe nada de redes: si la red puede desordenar los mensajes, hay que numerarlos y reordenarlos antes de interpretarlos.
+
+   ~~~~ Julia live
+   conversaciones = [
+       "petición atendida" => [Mensaje(:request, :ana, :bot), Mensaje(:agree, :bot, :ana), Mensaje(:inform, :bot, :ana)],
+       "sin respuesta"     => [Mensaje(:request, :ana, :bot)],
+       "inform sin agree"  => [Mensaje(:request, :ana, :bot), Mensaje(:inform, :bot, :ana)],
+       "agree de quien pide" => [Mensaje(:request, :ana, :bot), Mensaje(:agree, :ana, :bot)],
+       "llegada por la red 1" => llegadas1,
+       "llegada por la red 2" => llegadas2]
+   for (nombre, c) in conversaciones
+       v = verificar(FIPA_REQUEST, c)
+       println(rpad(nombre, 22), rpad(v.resultado, 11), " estado: ", rpad(v.estado, 9), " ", v.detalle)
+   end
+   ~~~~
+
+Un monitor de conformidad comprueba la **forma** de las conversaciones, no su **sinceridad**: un agente que acepta una tarea y luego no la hace, o que informa de algo falso, cumple el protocolo. Detectar eso es tarea de otras capas del sistema (la **confianza** y la **reputación** de los agentes), que quedan fuera de este capítulo.
+
+## Reparto de tareas: Contract Net
+
+Veamos ahora un protocolo completo resolviendo un problema clásico de coordinación: **repartir tareas** entre varios agentes.
+
+!!!def:#reparto Reparto de tareas entre robots
+   Hay $m$ robots, cada uno en su **base**, y $n$ tareas situadas en el plano (puntos que hay que visitar). Cada tarea se asigna a un robot, que recorre las suyas en algún orden y vuelve a su base. El **coste** de un robot es la longitud de su ruta, y se quiere un reparto con el menor coste **total** (la suma de las longitudes) ^[Es el problema de los **múltiples viajantes** (mTSP) [@bektas2006], una generalización del problema del viajante, y es NP-difícil como él. En robótica se estudia como *multi-robot task allocation* (MRTA).].
+
+Para cada robot, ordenar sus tareas es un pequeño [problema del viajante](../Optimizacion/index.html), como los que resolvimos con el templado simulado. Aquí usaremos una aproximación más sencilla, por **inserción**: cada tarea nueva se mete en el punto de la ruta donde menos la alarga.
+
+!!!def:#marginal Coste marginal
+   El **coste marginal** de una tarea $t$ para un robot es lo que aumenta la longitud de su ruta al insertarla en la mejor posición:
+   $$\Delta(t) = \min_{k} \; \text{coste}(\text{ruta con } t \text{ en la posición } k) - \text{coste}(\text{ruta})$$
+   En la librería, `coste_insercion(base, ruta, tarea)` devuelve ese incremento y la posición.
+
+Antes de usar ningún protocolo, dos repartos de referencia **sin comunicación**: el **aleatorio** (cada tarea a un robot cualquiera, que es lo que se obtiene si nadie se coordina) y el **voraz centralizado**, en el que un agente que lo sabe todo (dónde está cada robot y qué ruta lleva) da cada tarea, por orden, al robot con menor coste marginal.
+
+!!!code: Pruébalo: repartir sin comunicación
+   Tres robots, con sus bases en tres esquinas, y doce tareas al azar. El reparto aleatorio da rutas largas que se cruzan; el voraz centralizado reduce el coste total a la mitad, pero... observa cuántas tareas hace cada robot. Cambia la semilla de las tareas y la posición de las bases.
+
+   ~~~~ Julia live
+   bases = [(0.1, 0.1), (0.9, 0.9), (0.1, 0.9)]
+   tareas = tareas_al_azar(12; semilla = 2)
+   azar = asignar_aleatorio(bases, tareas)
+   voraz = asignar_voraz(bases, tareas)
+   for (nombre, r) in ["aleatorio" => azar, "voraz" => voraz]
+       println(rpad(nombre, 10), " coste total = ", round(r.coste_total, digits = 3),
+               "   tareas por robot: ", length.(r.rutas))
+   end
+   fig = juntar(dibujar_reparto(bases, azar.rutas; titulo = "Al azar"),
+                dibujar_reparto(bases, voraz.rutas; titulo = "Voraz centralizado"))
+   plot!(fig, size = (1000, 420))
+   ~~~~
+
+### El protocolo Contract Net
+
+El reparto voraz necesita que alguien conozca el estado de todos los robots. En un sistema de agentes autónomos eso no ocurre: cada robot conoce su posición, su ruta y su capacidad, y nadie más. El protocolo **Contract Net** (*red de contratos*) resuelve el problema **preguntando**: quien tiene una tarea la anuncia, y son los propios agentes los que calculan cuánto les costaría hacerla.
+
+!!!alg:#cnp Contract Net
+   Para cada tarea, un **gestor** (*manager*) organiza una pequeña subasta entre los posibles **contratistas** ^[{@smith1980}. Es uno de los protocolos más estudiados y usados de los sistemas multiagente, y su esquema reaparece hoy en los sistemas en los que un agente coordinador reparte el trabajo entre agentes especializados.]:
+   1. **Anuncio**: el gestor envía a todos una llamada a propuestas (`cfp`) con la descripción de la tarea y un **plazo**.
+   2. **Propuestas**: cada contratista evalúa la tarea y responde con una propuesta (`propose`), con su coste, o se niega (`refuse`), por ejemplo porque no puede aceptar más trabajo.
+   3. **Adjudicación**: al cumplirse el plazo, el gestor compara las propuestas recibidas, acepta la mejor (`accept-proposal`) y rechaza las demás (`reject-proposal`).
+   4. **Ejecución**: el adjudicatario hace la tarea e informa del resultado (`inform` o `failure`).
+
+Lo importante es que **el gestor no necesita saber de antemano quién es el mejor candidato**: el protocolo, con la difusión de la tarea y la comparación de las propuestas, resuelve el problema de descubrirlo. Cada conversación entre el gestor y un contratista sigue el autómata `CONTRACT_NET`, y `contract_net` simula el protocolo completo a través de una `Red`, con los robots proponiendo su coste marginal.
+
+!!!code: Pruébalo: Contract Net
+   El autómata del protocolo (desde el punto de vista de una pareja gestor-contratista) y el reparto de las doce tareas por Contract Net con una red perfecta. El resultado es **el mismo** que el del voraz centralizado: cada subasta da la tarea al robot con menor coste marginal, que es lo que hacía el voraz, pero ahora sin que nadie conozca el estado de los demás. El precio es la comunicación: $3$ llamadas, $3$ propuestas, $3$ adjudicaciones o rechazos y $1$ informe por tarea. Al final, la conversación de la subasta de la tarea $3$, como diagrama de secuencia.
+
+   ~~~~ Julia live
+   cnp = contract_net(bases, tareas)
+   println("Coste total: ", round(cnp.coste_total, digits = 3), "   (voraz: ", round(voraz.coste_total, digits = 3), ")")
+   println("Tareas por robot: ", length.(cnp.rutas), "   Mensajes: ", cnp.mensajes, " (", cnp.mensajes ÷ length(tareas), " por tarea)")
+   println("\nLa subasta de la tarea 3:")
+   mostrar_conversacion(cnp.red; conversacion = 3)
+   dibujar_protocolo(CONTRACT_NET; titulo = "Contract Net (gestor = I, contratista = P)")
+   ~~~~
+
+El número de mensajes es el **coste de la coordinación**: con $m$ contratistas, cada tarea cuesta $3m + 1$ mensajes, que crece con el número de agentes. En sistemas grandes se reduce anunciando la tarea solo a los agentes que pueden estar interesados (por cercanía o por especialidad), a costa de perder alguna oferta buena.
+
+### Coste total frente a tiempo
+
+En el reparto anterior, un robot hace $11$ de las $12$ tareas y otro no hace ninguna. No es un error: es exactamente lo que se ha pedido. Minimizar la suma de las longitudes favorece que un robot que ya está "de camino" se quede con todo, porque su coste marginal es pequeño. Pero si los robots trabajan **en paralelo**, lo que suele importar es cuándo termina el **último**.
+
+!!!def:#tiempo Tiempo de finalización
+   El **tiempo de finalización** (*makespan*) de un reparto es la duración de la ruta más larga, $\max_i \text{coste}_i$: si todos los robots salen a la vez a la misma velocidad, es cuando vuelve a su base el último robot. En la librería es el campo `tiempo` del resultado.
+
+Los dos objetivos son distintos, y con frecuencia opuestos: el reparto con menor coste total puede tener un tiempo de finalización muy malo, y al revés. Contract Net no elige el objetivo; lo eligen las **propuestas**. Hay dos formas sencillas de cambiarlo:
+
+* **Limitar la capacidad** de cada robot: con `capacidad = 4`, un robot con cuatro tareas responde `refuse` y las demás van a otros.
+* **Cambiar lo que se propone**: si cada robot propone la longitud **total** que tendría su ruta con la tarea (`oferta = :total`), y no lo que la alarga, el gestor da cada tarea al robot que acabaría antes. Es un reparto voraz que minimiza el tiempo, en lugar del coste.
+
+!!!code: Pruébalo: lo que se propone decide el reparto
+   Tres versiones de Contract Net con las mismas tareas: con el coste marginal, con el coste marginal y una capacidad de $4$ tareas, y proponiendo la longitud total de la ruta. Con las ofertas totales, el tiempo de finalización baja casi a la mitad a cambio de un coste total algo mayor; con la capacidad, el reparto es equilibrado pero mucho más caro, porque la tarea que no cabe va a cualquier otro robot, aunque esté lejos. Prueba otras capacidades y otras semillas de las tareas.
+
+   ~~~~ Julia live
+   marginal = contract_net(bases, tareas)
+   capacidad4 = contract_net(bases, tareas; capacidad = 4)
+   total = contract_net(bases, tareas; oferta = :total)
+   println("                   coste total   tiempo   tareas por robot")
+   for (nombre, r) in ["coste marginal" => marginal, "capacidad 4" => capacidad4, "oferta total" => total]
+       println(rpad(nombre, 19), rpad(round(r.coste_total, digits = 3), 14), rpad(round(r.tiempo, digits = 3), 9), length.(r.rutas))
+   end
+   fig = juntar(dibujar_reparto(bases, marginal.rutas; titulo = "Coste marginal"),
+                dibujar_reparto(bases, total.rutas; titulo = "Oferta total"))
+   plot!(fig, size = (1000, 420))
+   ~~~~
+
+Este ejemplo muestra una idea que se repetirá en el resto de esta parte: el comportamiento **global** del sistema no lo decide ningún agente, sino la combinación de las reglas del protocolo con lo que cada agente decide decir. Cambiando una sola línea de lo que propone cada robot, el mismo protocolo optimiza otra cosa.
+
+### Subastas secuenciales o en paralelo
+
+Hasta ahora, el gestor abre una subasta, espera a que termine y solo entonces abre la siguiente. Así, cuando un robot propone su coste para la tarea $5$, ya sabe si ha ganado las cuatro anteriores, y su coste marginal lo tiene en cuenta. Pero cada subasta dura varios instantes (la ida y vuelta de las propuestas y de la adjudicación), y con muchas tareas el reparto se hace eterno. La alternativa es abrir **varias subastas a la vez**.
+
+!!!def:#subastas-paralelas Subastas secuenciales y en paralelo
+   En un reparto por subastas **secuenciales**, cada subasta empieza cuando termina la anterior, y cada agente propone conociendo el resultado de todas las anteriores. En un reparto **en paralelo**, hay varias subastas abiertas al mismo tiempo, y cada agente propone para cada una **sin saber cuáles de las demás va a ganar**: su propuesta es el coste de la tarea sola, sobre una ruta que puede cambiar antes de que la haga. En `contract_net`, la opción `paralelas` es el número de subastas abiertas a la vez.
+
+El problema del paralelo es que los costes de las tareas **no son independientes**. Si dos tareas están juntas, a un robot le cuesta poco hacer las dos; pero si las propone por separado, cada propuesta cuenta el viaje entero hasta allí, y puede perderlas frente a otro robot al que solo le convenía una. Y al revés: un robot puede ganar a la vez varias tareas en direcciones opuestas, cada una barata por separado y cara en conjunto ^[Las **subastas combinatorias**, en las que se puja por **lotes** de tareas ("las tareas 3 y 5 juntas, por tanto"), resuelven esta dependencia, a cambio de que el gestor tenga que resolver un problema de optimización mucho más difícil para decidir quién gana qué. Se usan, por ejemplo, para adjudicar rutas de transporte y frecuencias de radio.].
+
+!!!code: Pruébalo: ¿cuántas subastas a la vez?
+   Para $100$ conjuntos de doce tareas al azar, el coste total medio, el tiempo de finalización medio y los instantes que tarda el reparto, con $1, 2, 3, 4, 6$ y $12$ subastas abiertas a la vez. Al final, el principio del reparto con tres subastas en paralelo: el gestor anuncia tres tareas a la vez, y cada robot responde a las tres con la misma ruta.
+
+   ~~~~ Julia live
+   println("paralelas   coste total   tiempo   instantes")
+   for p in [1, 2, 3, 4, 6, 12]
+       rs = [contract_net(bases, tareas_al_azar(12; semilla = s); paralelas = p) for s in 1:100]
+       println(lpad(p, 6), "      ", rpad(round(sum(r.coste_total for r in rs) / 100, digits = 3), 14),
+               rpad(round(sum(r.tiempo for r in rs) / 100, digits = 3), 9), rs[1].instantes)
+   end
+   en_paralelo = contract_net(bases, tareas; paralelas = 3)
+   mostrar_conversacion(en_paralelo.red; conversacion = 1:3, max_mensajes = 18)
+   ~~~~
+
+Abrir todas las subastas a la vez reduce los instantes de $72$ a $6$, pero sube el coste total más de un $15\,\%$. Fíjate en que el **tiempo de finalización** baja: como cada robot propone con su ruta vacía, las tareas se reparten más entre los robots, y el reparto se parece al de las ofertas totales. De nuevo, no hay una opción mejor en todo: el número de subastas en paralelo es un compromiso entre lo que se tarda en **decidir** el reparto y lo bueno que es.
+
+### Pérdidas, plazos y reintentos
+
+En una red real, el gestor no puede esperar indefinidamente a que lleguen todas las propuestas: un contratista puede estar caído o su respuesta puede haberse perdido. Por eso cada subasta tiene un **plazo** (en instantes). Y lo mismo ocurre después de la adjudicación: el ganador solo se entera de que ha ganado si le llega el `accept-proposal`, y el gestor solo sabe que se ha enterado si le llega su `inform`. En `contract_net`, el gestor espera un plazo para las propuestas y otro para el informe; si cualquiera de los dos se cumple sin respuesta, **reintenta** la subasta (hasta `reintentos` veces) y, si sigue sin respuesta, la da por **sin asignar**.
+
+!!!code: Pruébalo: ¿cuánto esperar?
+   Con una latencia de $1$ a $3$ instantes, una respuesta llega entre $2$ y $6$ instantes después del mensaje que la provoca (la ida y la vuelta), y el gestor espera dos respuestas por subasta. Para cada plazo, la media de $10$ simulaciones (con semillas distintas), sin reintentos y con dos, de las tareas que el gestor da por **sin asignar**, de las tareas **duplicadas** (que acabará haciendo más de un robot) y del coste total.
+
+   ~~~~ Julia live
+   plazos = 1:7
+   function media_cnp(plazo, reintentos)
+       rs = [contract_net(bases, tareas; red = Red(latencia = 1:3, semilla = s), plazo = plazo, reintentos = reintentos)
+             for s in 1:10]
+       return (sin = sum(length(r.sin_asignar) for r in rs) / 10, dup = sum(length(r.duplicadas) for r in rs) / 10,
+               coste = sum(r.coste_total for r in rs) / 10, mensajes = sum(r.mensajes for r in rs) / 10)
+   end
+   sin0 = [media_cnp(p, 0) for p in plazos]
+   con2 = [media_cnp(p, 2) for p in plazos]
+   println("plazo   sin asignar (0 / 2 reint.)   duplicadas (0 / 2)   coste (0 / 2)    mensajes (0 / 2)")
+   for (k, p) in enumerate(plazos)
+       println(lpad(p, 4), "     ", rpad("$(sin0[k].sin) / $(con2[k].sin)", 29), rpad("$(sin0[k].dup) / $(con2[k].dup)", 21),
+               rpad("$(round(sin0[k].coste, digits = 2)) / $(round(con2[k].coste, digits = 2))", 17),
+               "$(sin0[k].mensajes) / $(con2[k].mensajes)")
+   end
+   juntar(dibujar_curvas(["sin reintentos" => getfield.(sin0, :sin), "2 reintentos" => getfield.(con2, :sin)];
+                         x = plazos, xlabel = "plazo (instantes)", ylabel = "tareas sin asignar (para el gestor)", marcadores = true),
+          dibujar_curvas(["sin reintentos" => getfield.(sin0, :dup), "2 reintentos" => getfield.(con2, :dup)];
+                         x = plazos, xlabel = "plazo (instantes)", ylabel = "tareas duplicadas", marcadores = true); columnas = 2)
+   ~~~~
+
+Con plazo $1$ no llega nunca ninguna respuesta, y los reintentos solo triplican los mensajes inútiles. Con plazos intermedios ocurre algo más interesante: sin reintentos, el gestor da por perdidas muchas tareas (con plazo $3$, unas diez de cada doce), de las que, en realidad, unas siete **se harán**, porque su `accept-proposal` llegó al robot, aunque el `inform` no volviera a tiempo. Y con reintentos aparecen las **duplicadas**: el gestor repite una subasta que, sin saberlo, ya estaba adjudicada, y la tarea acaba en dos robots. Solo con un plazo de $6$ instantes, que cubre la ida y vuelta más lenta, se obtiene siempre el reparto de la red perfecta. El plazo es un compromiso entre **rapidez** y **calidad** de la decisión, y para elegirlo hay que conocer la red.
+
+Cuando además se pierden mensajes, las conversaciones dejan de cumplir el protocolo de formas muy variadas. Un monitor de conformidad sobre toda la bitácora (`verificar_red`) permite ver qué ha pasado en cada conversación.
+
+!!!code: Pruébalo: pérdidas y robots caídos
+   Contract Net con un $20\,\%$ de mensajes perdidos. El monitor clasifica las conversaciones entre el gestor y cada robot: las **incompletas** son las que se cortaron por una pérdida (una propuesta que no llegó, una adjudicación sin informe...); una llamada perdida ni siquiera aparece, porque el monitor solo ve los mensajes que llegaron. No hay ninguna **violación**: cada robot dice lo que le toca según lo que le ha llegado. El gestor da una tarea por sin asignar, pero no hay ninguna olvidada: un robot la hará, aunque el gestor no lo sepa. Después, el reparto con una red perfecta, pero con el robot $2$ caído: el sistema se adapta sin que nadie lo sepa, porque el robot caído simplemente no propone.
+
+   ~~~~ Julia live
+   con_perdidas = contract_net(bases, tareas; red = Red(latencia = 1:2, perdida = 0.2, semilla = 1), plazo = 4)
+   println("Con pérdidas: sin asignar (para el gestor) ", con_perdidas.sin_asignar, ", olvidadas ", con_perdidas.olvidadas,
+           ", coste total ", round(con_perdidas.coste_total, digits = 3), ", mensajes ", con_perdidas.mensajes)
+   informe = verificar_red(con_perdidas.red, CONTRACT_NET)
+   for resultado in [:conforme, :incompleta, :violacion]
+       println("  ", rpad(resultado, 11), count(c -> c.resultado == resultado, informe))
+   end
+   println("\nLa conversación 2 (la segunda subasta de la tarea 1), con dos llamadas perdidas (✗):")
+   mostrar_conversacion(con_perdidas.red; conversacion = 2)
+
+   caido = contract_net(bases, tareas; red = Red(caidos = [:robot2]))
+   println("\nCon el robot 2 caído: tareas por robot ", length.(caido.rutas), ", coste total ",
+           round(caido.coste_total, digits = 3), ", mensajes ", caido.mensajes)
+   ~~~~
+
+Un detalle curioso del último resultado: sin el robot 2, el coste total ($3{,}012$) es **menor** que con él ($3{,}106$). Tener un robot menos no puede mejorar el mejor reparto posible (con tres robots, basta con dejar a uno sin tareas para tener cualquier reparto de dos)... pero Contract Net no busca el mejor reparto, sino que decide tarea a tarea, en el orden en que llegan, sin volver atrás: es un algoritmo **voraz**, como el ascenso de colinas, y puede quedarse lejos del óptimo. Hay versiones del protocolo que permiten **renegociar** contratos ya adjudicados, intercambiando tareas entre contratistas, que son una búsqueda local sobre los repartos.
+
+### Reintentar sin duplicar: la idempotencia
+
+Los reintentos resuelven un problema y crean otro. Cuando el gestor no recibe el `inform`, no puede distinguir entre "el `accept-proposal` se perdió y el robot no sabe que ha ganado" y "el robot lo sabe, pero su `inform` se perdió". Es exactamente la situación de los dos generales ([[#generales]]): con un canal que pierde mensajes, el gestor nunca puede estar seguro. Si no reintenta, puede quedar una tarea sin hacer; si reintenta, puede que se haga **dos veces**. Lo que sí está en manos del diseñador es que repetir un mensaje no tenga efectos de más.
+
+!!!def:#idempotencia Operación idempotente
+   Una operación es **idempotente** si hacerla varias veces tiene el mismo efecto que hacerla una sola. Un agente trata los mensajes de forma idempotente si, al recibir otra vez una petición que ya ha atendido (identificada por algún dato propio, como el número de la tarea o de la conversación), **no la vuelve a ejecutar**, aunque sí vuelve a responder, por si su respuesta anterior se perdió ^[Es el principio con el que se diseñan las API de los servicios web: un pago se envía con una **clave de idempotencia** para que, si el cliente repite la petición porque no le llegó la respuesta, el banco no cobre dos veces. En sistemas distribuidos se habla de entrega **"al menos una vez"** (con reintentos, puede haber duplicados) y **"como mucho una vez"** (sin reintentos, puede perderse algo); la entrega **"exactamente una vez"** no se puede garantizar con la red, solo **simular** con reintentos y receptores idempotentes.].
+
+En `contract_net`, con `idempotente = true` (la opción por defecto), un robot que recibe la adjudicación de una tarea que ya tiene en su ruta no la añade otra vez; con `idempotente = false`, la añade y la hará dos veces.
+
+!!!code: Pruébalo: un robot que hace dos veces la misma tarea
+   Con robots **no idempotentes**, la conversación de la tarea $1$ en la red con pérdidas: el `inform` del robot 2 se pierde, el gestor repite la subasta, el robot 2 la vuelve a ganar (para él, cuesta $0$: ya pasa por allí) y la mete otra vez en su ruta. Después, la media de $50$ simulaciones con robots idempotentes y sin serlo. La idempotencia elimina más de la mitad de las duplicadas, pero no todas: si en la repetición de la subasta gana **otro** robot, que no sabe nada de la primera, los dos harán la tarea. Evitar eso exigiría que el primero avisara de que ya la tiene... con mensajes que también se pueden perder.
+
+   ~~~~ Julia live
+   no_idem = contract_net(bases, tareas; red = Red(latencia = 1:2, perdida = 0.2, semilla = 1), plazo = 4, idempotente = false)
+   println("Duplicadas: ", no_idem.duplicadas, "   (la tarea 1 está ", count(==(tareas[1]), no_idem.rutas[2]), " veces en la ruta del robot 2)")
+   mostrar_conversacion(no_idem.red; conversacion = 1:2)
+
+   println("\n                 duplicadas   olvidadas   sin asignar (para el gestor)")
+   for idempotente in [false, true]
+       rs = [contract_net(bases, tareas; red = Red(latencia = 1:2, perdida = 0.2, semilla = s), plazo = 4, idempotente = idempotente)
+             for s in 1:50]
+       media(f) = round(sum(length(f(r)) for r in rs) / 50, digits = 2)
+       println(rpad(idempotente ? "idempotentes" : "no idempotentes", 17), rpad(media(r -> r.duplicadas), 13),
+               rpad(media(r -> r.olvidadas), 12), media(r -> r.sin_asignar))
+   end
+   ~~~~
+
+Los dos tipos de fallo tienen costes distintos, y el diseño debe decidir cuál es peor: una tarea **olvidada** (no la hace nadie: el gestor sabe que no la ha podido asignar, pero ya no le quedan reintentos) o una tarea **duplicada** (se hace dos veces, y se paga dos veces). Los reintentos cambian tareas olvidadas por tareas duplicadas, y la idempotencia reduce las duplicadas a menos de la mitad.
+
+## Subastas
+
+Contract Net es un caso particular de una familia de mecanismos mucho más antigua: las [subastas](https://es.wikipedia.org/wiki/Subasta). En Contract Net el gestor **compra** un servicio y gana quien pide **menos** (es una subasta inversa); en una subasta clásica, un vendedor ofrece un bien y gana quien ofrece **más**. Las subastas son el protocolo natural cuando hay que asignar un recurso escaso entre agentes que lo quieren: espacio de anuncios en un buscador, frecuencias de telefonía móvil, tiempo de cálculo en un servidor...
+
+!!!def:#valoracion Valoración privada y utilidad
+   En una subasta con **valoraciones privadas**, cada agente $i$ sabe cuánto vale para él el bien, su **valoración** $v_i$, pero no conoce las de los demás. Si gana la subasta y paga un precio $p$, su **utilidad** es $v_i - p$; si no gana, su utilidad es $0$. Su **puja** $b_i$ es lo que dice que está dispuesto a pagar, que no tiene por qué coincidir con su valoración.
+
+Que un agente diga o no la verdad depende de las **reglas** de la subasta. Las cuatro más conocidas son:
+
+| Subasta | Cómo funciona | Paga el ganador |
+|:---|:---|:---|
+| **Inglesa** | el precio sube poco a poco, y los pujadores se retiran cuando supera lo que están dispuestos a pagar | el precio al que se retiró el último rival |
+| **Holandesa** | el precio baja desde un valor alto hasta que alguien lo acepta | el precio al que lo aceptó |
+| **Sobre cerrado, primer precio** | cada uno entrega una puja secreta; gana la más alta | su propia puja |
+| **Sobre cerrado, segundo precio** (Vickrey) | como la anterior | la **segunda** puja más alta |
+
+!!!code: Pruébalo: cuatro subastas
+   Tres agentes con valoraciones de $70$, $55$ y $40$. En la de sobre cerrado, si todos pujan su valoración, la de primer precio deja al ganador sin ninguna ganancia, y la de segundo precio le cobra $55$. La inglesa, con incrementos de $1$, termina justo cuando el precio supera la valoración del segundo: el ganador paga $56$, la segunda valoración más un incremento, casi lo mismo que en la de segundo precio. En la holandesa, los agentes aceptan cuando el precio baja hasta su puja; aquí pujan por debajo de su valoración, `puja_sombreada`, y el resultado es el de primer precio con esas mismas pujas (salvo el redondeo: el precio baja de unidad en unidad).
+
+   ~~~~ Julia live
+   valoraciones = Dict(:ana => 70.0, :bea => 55.0, :carlos => 40.0)
+   n = length(valoraciones)
+   sombreadas = Dict(a => puja_sombreada(v, n) for (a, v) in valoraciones)
+   println("Pujas sombreadas: ", Dict(a => round(b, digits = 2) for (a, b) in sombreadas))
+   println()
+   resultados = ["sobre cerrado, primer precio (pujas = valoración)" => subasta_sobre_cerrado(valoraciones; precio = :primero),
+                 "sobre cerrado, segundo precio (pujas = valoración)" => subasta_sobre_cerrado(valoraciones; precio = :segundo),
+                 "inglesa" => subasta_inglesa(valoraciones),
+                 "sobre cerrado, primer precio (pujas sombreadas)" => subasta_sobre_cerrado(sombreadas; precio = :primero),
+                 "holandesa (pujas sombreadas)" => subasta_holandesa(sombreadas)]
+   for (nombre, r) in resultados
+       println(rpad(nombre, 52), "gana ", rpad(r.ganador, 7), "paga ", rpad(round(r.pago, digits = 2), 7),
+               "utilidad ", round(valoraciones[r.ganador] - r.pago, digits = 2))
+   end
+   ~~~~
+
+### Vickrey: decir la verdad es lo mejor
+
+La subasta de segundo precio tiene una propiedad notable, que le valió a W. Vickrey el premio Nobel de Economía ^[{@vickrey1961}. Se le concedió el Nobel en 1996, y murió tres días después del anuncio. Goethe ya vendió así uno de sus manuscritos en 1797 [@moldovanu1998]: dejó a un intermediario un sobre cerrado con su precio y pidió una oferta al editor; si la oferta lo alcanzaba, el editor pagaría el precio del sobre, no lo que había ofrecido.]:
+
+!!!teorema:#vickrey Pujar la verdad en la subasta de Vickrey
+   En una subasta de sobre cerrado de segundo precio con valoraciones privadas, pujar la propia valoración, $b_i = v_i$, es una estrategia **(débilmente) dominante**: ningún agente puede obtener más utilidad pujando otra cantidad, sean cuales sean las pujas de los demás (como mucho, obtiene lo mismo).
+
+   **Demostración**. Sea $B$ la puja más alta de los demás agentes. El agente $i$ gana si $b_i > B$ y, en ese caso, paga $B$, que no depende de su puja: su puja solo decide **si** gana, no **cuánto** paga. Comparemos pujar $v_i$ con pujar otra cantidad:
+   * Si $v_i > B$, pujando $v_i$ gana y obtiene $v_i - B > 0$. Pujando menos, o sigue ganando y obtiene lo mismo, o pierde y obtiene $0$. Pujando más, gana igual y obtiene lo mismo.
+   * Si $v_i < B$, pujando $v_i$ pierde y obtiene $0$. Pujando menos, también pierde. Pujando más, o sigue perdiendo, o gana y paga $B > v_i$: utilidad negativa.
+
+   En ningún caso pujar algo distinto de $v_i$ da más utilidad, y en algunos da menos. $\square$
+
+La demostración no supone nada sobre lo que hacen los demás: ni que sean racionales, ni que digan la verdad. Por eso la subasta de Vickrey es tan atractiva para diseñar sistemas de agentes: los agentes no necesitan modelar a sus rivales ni espiarlos, basta con que digan lo que valoran. En la de primer precio, en cambio, pujar la valoración garantiza una utilidad nula: hay que pujar **menos**, pero cuánto menos depende de lo que hagan los demás.
+
+!!!code: Pruébalo: ¿cuánto conviene pujar?
+   Un agente con valoración $v = 0{,}7$ compite con otros dos cuyas valoraciones son uniformes en $[0, 1]$. Para cada posible puja suya, calculamos su utilidad media en $10\,000$ subastas. En la de segundo precio los rivales pujan su valoración, y la mejor puja es exactamente $0{,}7$: la verdad. En la de primer precio los rivales sombrean su puja, y la mejor puja está claramente por debajo de la valoración, cerca de $v\,(n-1)/n \approx 0{,}47$. Cambia la valoración `v` o el número de pujadores.
+
+   ~~~~ Julia live
+   using Random
+   v, n = 0.7, 3
+   rng = MersenneTwister(1)
+   rivales = [rand(rng, n - 1) for _ in 1:10_000]           # valoraciones de los otros dos, en cada subasta
+
+   function utilidad_media(b, precio, estrategia_rivales)
+       u = 0.0
+       for r in rivales
+           pujas = Dict{Any, Float64}(:yo => b)
+           for (i, x) in enumerate(r)
+               pujas[i] = estrategia_rivales(x, n)
+           end
+           resultado = subasta_sobre_cerrado(pujas; precio = precio)
+           if resultado.ganador == :yo
+               u += v - resultado.pago
+           end
+       end
+       return u / length(rivales)
+   end
+
+   mis_pujas = 0:0.025:1
+   u2 = [utilidad_media(b, :segundo, puja_veraz) for b in mis_pujas]
+   u1 = [utilidad_media(b, :primero, puja_sombreada) for b in mis_pujas]
+   println("Segundo precio: mejor puja ", mis_pujas[argmax(u2)], " (utilidad ", round(maximum(u2), digits = 3), ")")
+   println("Primer precio:  mejor puja ", mis_pujas[argmax(u1)], " (utilidad ", round(maximum(u1), digits = 3), ")")
+   fig = dibujar_curvas(["segundo precio (rivales veraces)" => u2, "primer precio (rivales sombrean)" => u1];
+                        x = mis_pujas, xlabel = "mi puja", ylabel = "utilidad media", titulo = "Valoración v = $v")
+   vline!(fig, [v], color = :gray30, linestyle = :dash, label = "mi valoración")
+   ~~~~
+
+### Primer precio: sombrear la puja
+
+En la subasta de primer precio, pujar menos tiene una ventaja (si se gana, se paga menos) y un riesgo (se gana menos veces). El equilibrio entre ambos depende de lo que hagan los demás, y por eso se analiza con la **teoría de juegos**: se busca un **equilibrio**, un perfil de estrategias en el que ningún agente gane nada cambiando la suya si los demás mantienen las suyas.
+
+!!!teorema:#sombreado Equilibrio en la subasta de primer precio
+   Si las valoraciones de los $n$ pujadores son independientes y uniformes en $[0, 1]$, que todos pujen
+   $$b(v) = \frac{n-1}{n}\, v$$
+   es un equilibrio (simétrico) de la subasta de sobre cerrado de primer precio.
+
+   **Idea de la demostración**. Supongamos que los demás pujan $b(v) = \frac{n-1}{n} v$ y que el agente $i$ puja $b$. Gana si todas las demás pujas son menores que $b$, es decir, si todas las demás valoraciones son menores que $\frac{n}{n-1} b$, lo que ocurre con probabilidad $\left(\frac{n}{n-1} b\right)^{n-1}$. Su utilidad esperada es, salvo una constante, $(v_i - b)\, b^{n-1}$, y derivando respecto a $b$ e igualando a cero, $(n-1)(v_i - b) = b$, es decir, $b = \frac{n-1}{n} v_i$: la misma estrategia que usan los demás. $\square$
+
+Con dos pujadores se puja la mitad de la valoración; con diez, el $90\,\%$: cuanta más competencia, menos se puede sombrear. Las subastas abiertas tienen el mismo comportamiento que las de sobre cerrado:
+
+* En la **inglesa**, a un agente le conviene seguir pujando mientras el precio no supere su valoración. Gana quien más valora el bien, y paga (casi) la segunda valoración: es **equivalente a la de segundo precio**, y decir la verdad también es (débilmente) dominante.
+* En la **holandesa**, un agente tiene que decidir de antemano a qué precio aceptará, sin saber nada de los demás (cuando alguien acepta, la subasta termina): es **estratégicamente equivalente a la de primer precio**, y también conviene sombrear.
+
+### Equivalencia de ingresos
+
+Si en la de segundo precio el ganador paga la **segunda** valoración y en la de primer precio todos pujan **por debajo** de su valoración, ¿cuál de las dos le conviene más al vendedor? Sorprendentemente, ninguna:
+
+!!!teorema:#ingresos Equivalencia de ingresos
+   Con valoraciones privadas, independientes y con la misma distribución, y pujadores neutrales al riesgo que pujan según un equilibrio (simétrico), todas las subastas en las que gana el pujador con mayor valoración (y en las que quien valora el bien en el mínimo posible tiene utilidad esperada nula) dan al vendedor el **mismo ingreso esperado** ^[El resultado es de {@vickrey1961} en casos particulares, y de R. Myerson y, de forma independiente, J. Riley y W. Samuelson, en 1981 [@myerson1981; @riley1981]. Myerson recibió el Nobel en 2007 por la teoría del **diseño de mecanismos**, que estudia cómo escoger las reglas de un juego para que los agentes, cada uno buscando su interés, produzcan el resultado deseado.].
+
+Con $n$ valoraciones uniformes en $[0, 1]$, el ingreso esperado de la subasta de segundo precio es la esperanza de la segunda mayor valoración, $\frac{n-1}{n+1}$. En la de primer precio, el ganador es quien tiene la mayor valoración, cuya esperanza es $\frac{n}{n+1}$, y paga $\frac{n-1}{n}$ de ella: $\frac{n-1}{n} \cdot \frac{n}{n+1} = \frac{n-1}{n+1}$. Lo mismo.
+
+!!!code: Pruébalo: el vendedor gana lo mismo
+   `ingreso_esperado` simula $10\,000$ subastas de sobre cerrado con $n$ pujadores con valoraciones uniformes y devuelve el ingreso medio del vendedor y la proporción de subastas que gana quien más valora el bien (la **eficiencia**). Las curvas del primer precio (con pujas sombreadas) y del segundo (con pujas veraces) coinciden con la teoría, $(n-1)/(n+1)$. Si en la de primer precio los agentes pujaran ingenuamente su valoración, el vendedor ganaría más... pero ningún agente racional lo haría. Las dos subastas son, además, **eficientes**: el bien siempre acaba en manos de quien más lo valora.
+
+   ~~~~ Julia live
+   ns = 2:10
+   primero = [ingreso_esperado(n; precio = :primero, puja = puja_sombreada) for n in ns]
+   segundo = [ingreso_esperado(n; precio = :segundo, puja = puja_veraz) for n in ns]
+   ingenuo = [ingreso_esperado(n; precio = :primero, puja = puja_veraz) for n in ns]
+   println(" n   primer precio   segundo precio   teoría   eficiencia (1.º / 2.º)")
+   for (k, n) in enumerate(ns)
+       println(lpad(n, 2), "   ", rpad(round(primero[k].ingreso, digits = 4), 16), rpad(round(segundo[k].ingreso, digits = 4), 17),
+               rpad(round((n - 1) / (n + 1), digits = 4), 9), primero[k].eficiencia, " / ", segundo[k].eficiencia)
+   end
+   fig = dibujar_curvas(["primer precio (sombreando)" => getfield.(primero, :ingreso),
+                         "segundo precio (veraz)" => getfield.(segundo, :ingreso),
+                         "primer precio (ingenuo)" => getfield.(ingenuo, :ingreso),
+                         "teoría (n-1)/(n+1)" => [(n - 1) / (n + 1) for n in ns]];
+                        x = ns, marcadores = true, xlabel = "número de pujadores", ylabel = "ingreso medio del vendedor")
+   plot!(fig, legend = :bottomright)
+   ~~~~
+
+Las subastas de sobre cerrado necesitan muy pocos mensajes (una puja por agente y el anuncio del resultado), mientras que la inglesa necesita una ronda por cada incremento del precio: con el mismo resultado, la de Vickrey es la más barata en comunicación. Su punto débil es la **confianza**: los pujadores tienen que creer que el subastador no se inventa una segunda puja alta para cobrar más, algo que no puede pasar en una subasta abierta, en la que todos ven las pujas.
+
+## Coordinación sin negociación: el consenso
+
+No toda coordinación necesita un protocolo con gestores, propuestas y adjudicaciones. A veces basta con que los agentes **se pongan de acuerdo en un valor**: la hora (para sincronizar relojes), la temperatura media de una sala medida por muchos sensores, la dirección en la que moverse una bandada de drones o la velocidad de un pelotón de coches autónomos. Y a veces tampoco hay un agente que pueda hablar con todos: cada uno solo alcanza a sus **vecinos**.
+
+!!!def:# Consenso
+   Un sistema de agentes, cada uno con un valor $x_i$, alcanza el **consenso** si todos acaban con el mismo valor. En el algoritmo de **consenso por promedios** [@degroot1974; @olfatisaber2007], cada agente solo habla con sus vecinos y, en cada ronda, sustituye su valor por la media del suyo y los de sus vecinos:
+   $$x_i(t+1) = \frac{1}{1 + |V_i|} \Big( x_i(t) + \sum_{j \in V_i} x_j(t) \Big)$$
+   donde $V_i$ es el conjunto de vecinos de $i$.
+
+Nadie dirige el proceso ni conoce los valores de todos, y sin embargo, si la red de vecinos es **conexa** (cada agente está unido a todos los demás por una cadena de vecinos), con vecindades simétricas, todos los valores convergen al mismo. ¿A cuál? La respuesta viene de un sitio inesperado: las cadenas de Markov del capítulo de [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html).
+
+Escribamos la regla en forma matricial: $\mathbf{x}(t+1) = W\, \mathbf{x}(t)$, donde $W_{ij} = \frac{1}{1 + |V_i|}$ si $j = i$ o $j$ es vecino de $i$, y $0$ en otro caso. Cada fila de $W$ suma $1$ y no tiene números negativos: $W$ es una **matriz estocástica**, la matriz de transición de una cadena de Markov (la de un paseo al azar por la red de vecinos, en el que en cada paso se va a un vecino o se queda donde está, con la misma probabilidad).
+
+!!!teorema:#consenso Convergencia del consenso por promedios
+   Si la relación de vecindad es simétrica (si $j$ es vecino de $i$, $i$ lo es de $j$) y la red es conexa, $W^t$ converge a una matriz con todas sus filas iguales a la **distribución estacionaria** $\boldsymbol{\pi}$ de la cadena ($\boldsymbol{\pi} = \boldsymbol{\pi} W$), y por tanto todos los agentes convergen al mismo valor:
+   $$\lim_{t \to \infty} x_i(t) = \sum_j \pi_j\, x_j(0) \quad\text{para todo } i, \qquad\text{con}\quad \pi_j = \frac{1 + |V_j|}{\sum_k (1 + |V_k|)}$$
+   El valor de consenso es una **media ponderada** de los valores iniciales, en la que cada agente pesa según su número de vecinos más uno. Si todos tienen el mismo número de vecinos (el grafo es **regular**), es la media aritmética.
+
+   **Idea de la demostración**. La cadena es irreducible (la red es conexa) y aperiódica (cada estado puede quedarse donde está), así que, por el teorema de la distribución estacionaria, $\mathbf{p}_0 W^t \to \boldsymbol{\pi}$ para cualquier distribución inicial; tomando como $\mathbf{p}_0$ cada vector de la base, cada fila de $W^t$ tiende a $\boldsymbol{\pi}$. Que $\pi_j \propto 1 + |V_j|$ es estacionaria se comprueba directamente: $\sum_i \pi_i W_{ij} = \sum_{i \in V_j \cup \{j\}} \frac{1 + |V_i|}{S} \cdot \frac{1}{1 + |V_i|} = \frac{1 + |V_j|}{S} = \pi_j$, con $S = \sum_k (1 + |V_k|)$. $\square$
+
+!!!code: Pruébalo: ponerse de acuerdo hablando solo con los vecinos
+   Cuatro agentes con valores $1$, $5$, $9$ y $3$, conectados en **cadena** ($a - b - c - d$) o en **anillo** (además, $d - a$). En los dos casos todos acaban con el mismo valor, sin que nadie dirija el proceso. En el anillo, que es regular, el consenso es la media, $4{,}5$; en la cadena es $5$, porque los agentes del centro, con más vecinos, pesan más. Lo comprobamos con la matriz $W$: sus potencias tienen todas las filas iguales a la distribución estacionaria. Prueba otras redes: ¿qué ocurre si la red no es conexa?
+
+   ~~~~ Julia live
+   valores = Dict(:a => 1.0, :b => 5.0, :c => 9.0, :d => 3.0)
+   cadena = Dict(:a => [:b], :b => [:a, :c], :c => [:b, :d], :d => [:c])
+   anillo = Dict(:a => [:b, :d], :b => [:a, :c], :c => [:b, :d], :d => [:c, :a])
+   h_cadena = consenso_promedio(valores, cadena; rondas = 25)
+   h_anillo = consenso_promedio(valores, anillo; rondas = 25)
+   println("Cadena: ", round.(h_cadena[end, :], digits = 4), "   Anillo: ", round.(h_anillo[end, :], digits = 4))
+
+   # La matriz W de la cadena (agentes en orden a, b, c, d) y sus potencias
+   agentes = sort(collect(keys(valores)))
+   W = zeros(4, 4)
+   for (i, a) in enumerate(agentes)
+       for (j, b) in enumerate(agentes)
+           if a == b || b in cadena[a]
+               W[i, j] = 1 / (1 + length(cadena[a]))
+           end
+       end
+   end
+   println("\nW = ", round.(W, digits = 3))
+   println("W^50 = ", round.(W^50, digits = 3))
+   π_ = [1 + length(cadena[a]) for a in agentes] / sum(1 + length(cadena[a]) for a in agentes)
+   println("π = ", π_, "   consenso = π · x(0) = ", sum(π_ .* [valores[a] for a in agentes]))
+
+   juntar(dibujar_curvas([string(a) => h_cadena[:, k] for (k, a) in enumerate(agentes)]; x = 0:25,
+                         xlabel = "ronda", ylabel = "valor", titulo = "Cadena a-b-c-d", umbral = 4.5),
+          dibujar_curvas([string(a) => h_anillo[:, k] for (k, a) in enumerate(agentes)]; x = 0:25,
+                         xlabel = "ronda", ylabel = "valor", titulo = "Anillo", umbral = 4.5); columnas = 2)
+   ~~~~
+
+La línea discontinua marca la media de los valores iniciales. Que el consenso de la cadena no sea la media tiene fácil arreglo (hay pesos, los de Metropolis, que hacen $W$ simétrica y su distribución estacionaria uniforme), pero la lección importante es otra: la **forma de la red** de comunicación decide a qué acuerdo se llega y a qué velocidad. Cuanto más conectada está la red, más rápido converge el consenso, y la velocidad la da el segundo mayor valor propio de $W$, igual que en las cadenas de Markov. Estas mismas ideas explican cómo se forman las opiniones en una red social o cómo se sincronizan los destellos de las luciérnagas.
+
+En casi todo este capítulo hemos supuesto que los agentes siguen las reglas: que proponen su coste verdadero en Contract Net y que comunican su valor real en el consenso; solo en las subastas hemos dejado que cada uno eligiera su puja. En el capítulo siguiente, [Sistemas Multiagente](../Sistemas_Multiagente/index.html), quitaremos esa suposición: con la **teoría de juegos** estudiaremos a los agentes egoístas en general (los equilibrios, de los que el de la subasta de primer precio era un ejemplo) y cómo surge (o no) la cooperación cuando los agentes se encuentran muchas veces. Y en el de [Sistemas Complejos y Emergencia](../Sistemas_Complejos/index.html) veremos cómo pueden aparecer comportamientos colectivos que ningún agente ha buscado.
+
+## Referencias
+
+<div class="referencias" data-lecturas="shoham2009,wooldridge2009"></div>

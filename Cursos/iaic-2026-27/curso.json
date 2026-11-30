@@ -1,0 +1,59 @@
+{
+ "id": "iaic-2026-27",
+ "titulo": "Inteligencia Artificial",
+ "corto": "IAIC 26/27",
+ "titulacion": "Grado en Ingeniería Informática - Ingeniería de Computadores (3.º, primer cuatrimestre)",
+ "institucion": "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla",
+ "periodo": "2026-27",
+ "estado": "en curso",
+ "profesores": [
+  "Fernando Sancho Caparrini",
+  "Pedro Almagro Blanco"
+ ],
+ "anterior": {
+  "texto": "curso 25/26",
+  "url": "https://www.cs.us.es/cursos/iaic-2025/"
+ },
+ "descripcion": "Introducción a técnicas avanzadas de IA: representación, búsqueda y optimización, y aprendizaje automático, con implementaciones en Julia.",
+ "itinerario": [
+  {
+   "titulo": "Introducción",
+   "unidades": [
+    "intro",
+    "historia"
+   ]
+  },
+  {
+   "titulo": "Bloque 1 · Representación, Búsqueda y Optimización",
+   "unidades": [
+    "logica",
+    "csp",
+    "busqueda",
+    "optimizacion"
+   ]
+  },
+  {
+   "titulo": "Bloque 2 · Machine Learning",
+   "unidades": [
+    "fundamentos_ml",
+    "experimentos",
+    "modelos_basicos",
+    "arboles",
+    "diferenciacion",
+    "redes",
+    "cnn",
+    "generativas"
+   ]
+  }
+ ],
+ "itinerarios": [
+  "descenso-gradiente",
+  "vae",
+  "proy-heuristicas-a-estrella",
+  "proy-sat-dificil",
+  "proy-redes-sin-gradiente",
+  "proy-arbol-optimo",
+  "proy-reglas-logica",
+  "proy-robot-terreno"
+ ]
+}

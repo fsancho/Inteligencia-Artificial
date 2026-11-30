@@ -1,0 +1,598 @@
+/* =====================================================================
+   ejecutable.js — bloques de Julia que se pueden ejecutar desde la página
+   del sistema de libros vivos (se configura para cada libro con libro.toml)
+   Lo carga el tema md/tema.js en todas las páginas; solo actúa si la página
+   tiene algún bloque ejecutable:
+
+       ~~~~Julia live
+       include("Ejemplo.jl")
+       suma_hasta(10)
+       ~~~~
+
+   (también sangrado, dentro de un !!!ejemplo, de una pestaña...).
+
+   El código lo ejecuta el SERVIDOR DEL CURSO, que el alumno arranca en su
+   ordenador (Julia/Servidor/arrancar.jl). Los bloques de una página
+   comparten una SESIÓN, como un cuaderno: lo que define un bloque lo usan los
+   siguientes. Si se ejecuta un bloque sin haber ejecutado los anteriores, se
+   ejecutan antes ellos, en orden.
+
+   Opciones de la página (en su primera línea, antes de tema.js):
+       <script>libroLive = {folder: 'Julia/Librerias'};</script>
+   folder: la carpeta (desde la raíz del libro) donde se buscan los include("...")
+            del código: la de las librerías del libro ([codigo] librerias en
+            libro.toml); los bloques las cargan sin ruta, include("Ejemplo.jl").
+
+   Sin servidor: si junto a la página hay resultados guardados (index.html →
+   index.salidas.js, los escribe Julia/Servidor/guardar_resultados.jl), se
+   muestran bajo cada bloque; si no, una nota dice cómo arrancar el servidor.
+   ===================================================================== */
+
+(function () {
+    'use strict';
+
+    // La carpeta de las librerías del libro (libro.toml, que aplicar.jl escribe en md/tema.js)
+    function LIBRERIAS() { return (window.LIBRO && window.LIBRO.librerias) || 'Julia/Librerias'; }
+    // El nombre en clave del libro: el del paquete de prácticas (carpeta y .zip; libro.toml, como arriba)
+    function CLAVE_LIBRO() { return (window.LIBRO && window.LIBRO.clave) || 'Libro'; }
+
+    var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
+    var GUIA = AQUI + '../Julia/Servidor/index.html';             // cómo arrancar el servidor
+    var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.protocol === 'http:';
+    // Página servida por el propio servidor: él mismo; si no (web del libro), el del alumno en su ordenador
+    var SERVIDOR = window.LIBRO_SERVIDOR || (local ? location.origin : 'http://127.0.0.1:8100');
+
+    // ── Esperar a que markdeep dibuje la página ──────────────────────────────────
+    var hecho = false;
+    function alTerminar() { if (hecho) { return; } hecho = true; empezar(); }
+    trasDibujar(alTerminar);
+
+    /**
+     * Apunta `fn` para cuando markdeep termine de dibujar la página. Markdeep solo llama a UNA
+     * función (postRenderCallback: con markdeep 2, la última que se registra), y la necesitan
+     * varios scripts (este y markdeep-plus.js). El primero que llega registra un único
+     * despachador que llama a todas las apuntadas en window.libroTrasDibujar. (La misma función
+     * está en markdeep-plus.js: no importa cuál de los dos se cargue antes.)
+     */
+    function trasDibujar(fn) {
+        if (!window.libroTrasDibujar) {
+            window.libroTrasDibujar = [];
+            var despachar = function () {
+                window.libroTrasDibujar.forEach(function (f) {
+                    try { f(); } catch (e) { console.error(e); }
+                });
+            };
+            window.markdeepOptions = window.markdeepOptions || [];
+            if (Array.isArray(window.markdeepOptions)) {                       // markdeep 2
+                window.markdeepOptions.push({postRenderCallback: despachar});
+            } else {                                                            // markdeep 1
+                var anterior = window.markdeepOptions.postRenderCallback;
+                window.markdeepOptions.postRenderCallback = function () { if (anterior) { anterior(); } despachar(); };
+            }
+        }
+        window.libroTrasDibujar.push(fn);
+    }
+
+    // ── Utilidades ────────────────────────────────────────────────────────────────
+    function el(etiqueta, atributos, hijos) {
+        var e = document.createElement(etiqueta);
+        Object.keys(atributos || {}).forEach(function (k) {
+            if (k === 'texto') { e.textContent = atributos[k]; } else { e.setAttribute(k, atributos[k]); }
+        });
+        (hijos || []).forEach(function (h) { if (h) { e.append(h); } });
+        return e;
+    }
+
+    /** El código sin espacios al final de cada línea (para compararlo con los resultados guardados). */
+    function normalizar(codigo) {
+        return codigo.replace(/\r/g, '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); })
+                     .join('\n').replace(/^\n+|\n+$/g, '');
+    }
+
+    function cargarScript(src) {
+        return new Promise(function (bien, mal) {
+            var s = el('script', {src: src});
+            s.onload = bien; s.onerror = mal;
+            document.head.append(s);
+        });
+    }
+
+    function peticion(ruta, datos) {
+        return fetch(SERVIDOR + ruta, {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos)
+        }).then(function (r) { return r.json(); });
+    }
+
+    /** ¿Está el servidor en marcha? Devuelve su respuesta ({ok, version, paquete}) o null. */
+    function servidorActivo() {
+        var control = new AbortController();
+        setTimeout(function () { control.abort(); }, 2000);
+        return fetch(SERVIDOR + '/api/salud', {signal: control.signal})
+            .then(function (r) { return r.json(); })
+            .then(function (j) { return j.ok === true ? j : null; })
+            .catch(function () { return null; });
+    }
+
+    // ── ¿Tiene el alumno las prácticas al día? ───────────────────────────────────
+    // El servidor dice la fecha de su paquete de prácticas (`paquete`; vacía en la copia del
+    // profesor) y la web publica la del último paquete en descargas/version.json (las dos las
+    // escribe empaquetar.jl). Si la del alumno es anterior, se le avisa una vez por página.
+    var DESCARGAS = AQUI + '../descargas/';
+
+    function comprobarVersion(paquete) {
+        if (!paquete) { return; }
+        fetch(DESCARGAS + 'version.json', {cache: 'no-store'})
+            .then(function (r) { return r.json(); })
+            .then(function (web) {
+                if (!web.paquete || web.paquete <= paquete) { return; }
+                var cerrar = el('button', {type: 'button', class: 'ej-aviso-cerrar', title: 'Cerrar', texto: '×'});
+                var aviso = el('div', {class: 'ej-aviso', role: 'status'}, [
+                    cerrar,
+                    el('strong', {texto: 'Hay prácticas nuevas. '}),
+                    document.createTextNode('Las tuyas son del ' + paquete.replace('T', ' a las ') +
+                                            ' y en la web hay unas del ' + web.paquete.replace('T', ' a las ') +
+                                            ': algunos bloques podrían no funcionar. '),
+                    el('a', {href: DESCARGAS + CLAVE_LIBRO() + '-practicas.zip', texto: 'Descarga el paquete nuevo'}),
+                    document.createTextNode(' y sustituye con él tu carpeta ' + CLAVE_LIBRO() + ' (tu trabajo en mis_practicas no se toca; '),
+                    el('a', {href: AQUI + '../Julia/empieza.html#actualizar', texto: 'cómo hacerlo'}),
+                    document.createTextNode(').')]);
+                cerrar.addEventListener('click', function () { aviso.remove(); });
+                document.body.append(aviso);
+            })
+            .catch(function () {});        // sin version.json (p. ej., página abierta como fichero): nada
+    }
+
+    // ── Estado de la página ───────────────────────────────────────────────────────
+    var opciones = window.libroLive || {};
+    var PAGINA = location.pathname;                      // cada página tiene su sesión en el servidor
+    var bloques = [];                                    // {pre, original, editor, salida, estado, ...}
+    var sesion = null;                                   // identificador de la sesión del servidor
+    var ejecutados = new Set();                          // bloques ya ejecutados en esa sesión
+    var cola = Promise.resolve();                        // las ejecuciones van de una en una
+
+    // ── Sin servidor: qué hacer ──────────────────────────────────────────────────
+    /**
+     * La nota que explica cómo ejecutar el bloque. Una página abierta como fichero no puede usar el
+     * servidor (por seguridad, no acepta páginas de disco): se ofrece abrir esta misma página desde él.
+     */
+    function notaSinServidor(inicio) {
+        var nodos = [document.createTextNode(inicio),
+                     el('a', {href: GUIA, texto: 'arranca el servidor del libro'})];
+        if (location.protocol === 'file:') {
+            var raiz = AQUI.replace(/md\/$/, '');                               // la carpeta del libro
+            var relativa = location.href.split('#')[0].slice(raiz.length);
+            nodos.push(document.createTextNode(' y abre '),
+                       el('a', {href: 'http://127.0.0.1:8100/' + relativa, texto: 'esta página desde él'}),
+                       document.createTextNode('.'));
+        } else {
+            nodos.push(document.createTextNode(' y recarga la página.'));
+        }
+        return el('div', {class: 'ej-guardado'}, nodos);
+    }
+
+    // ── Mostrar un resultado ─────────────────────────────────────────────────────
+    // El aviso de los resultados guardados se muestra UNA vez por página, en el primer bloque
+    // (en una página con decenas de bloques, repetirlo en todos era ruido)
+    var avisoGuardados = null;
+    function mostrar(b, r, guardado) {
+        b.salida.textContent = '';
+        if (guardado && (!avisoGuardados || avisoGuardados === b)) {
+            avisoGuardados = b;
+            b.salida.append(notaSinServidor('Resultados guardados: para ejecutar y modificar los bloques de esta página, '));
+        }
+        if (r.consola) {                         // bloque en modo consola: una entrada por expresión
+            r.consola.forEach(function (e) { mostrarPartes(b.salida, e, true); });
+        } else {
+            mostrarPartes(b.salida, r, false);
+        }
+        b.salida.hidden = !b.salida.childNodes.length;
+        // En modo consola el código ya aparece en la salida (tras "julia>"): el bloque original
+        // se oculta mientras haya resultado (el editor y "↺ Reiniciar" lo vuelven a mostrar)
+        if (b.consola) {
+            b.conResultado = !!r.consola;
+            if (!b.editando) { b.pre.hidden = b.conResultado; }
+        }
+    }
+
+    /**
+     * Lo que produjo un trozo de código: el texto que escribió, sus figuras, su valor y su error.
+     * En modo consola, delante va el propio código tras "julia>", como en la consola de Julia.
+     */
+    function mostrarPartes(destino, r, conCodigo) {
+        if (conCodigo) {
+            var lineas = r.codigo.split('\n');
+            var pre = el('pre', {class: 'ej-entrada'});
+            lineas.forEach(function (l, i) {
+                pre.append(el('span', {class: 'ej-prompt', texto: i === 0 ? 'julia> ' : '       '}),
+                           document.createTextNode(l + (i < lineas.length - 1 ? '\n' : '')));
+            });
+            destino.append(pre);
+        }
+        if (r.salida) { destino.append(el('pre', {class: 'ej-texto', texto: r.salida})); }
+        (r.figuras || []).forEach(function (f) {
+            var img = el('img', {class: 'ej-figura', src: 'data:' + f.tipo + ';base64,' + f.datos, alt: 'figura'});
+            destino.append(img);
+            if (f.plotly) { hacerInteractiva(img, f.plotly); }
+        });
+        if (r.valor) { destino.append(el('pre', {class: 'ej-valor', texto: r.valor})); }
+        if (r.error) { destino.append(el('pre', {class: 'ej-error', texto: r.error})); }
+    }
+
+    /**
+     * Bloques `~~~~ Julia live interactivo`: la figura llega también en el formato de Plotly y se
+     * dibuja con plotly.js (girar en 3D, acercar, ver el valor de cada punto). plotly.js pesa mucho
+     * (4,5 MB): se carga solo la primera vez que hace falta. Hasta entonces, o si no se puede cargar,
+     * se ve la imagen.
+     */
+    var plotlyCargado = null;
+    function hacerInteractiva(img, json) {
+        if (!plotlyCargado) { plotlyCargado = window.Plotly ? Promise.resolve() : cargarScript(AQUI + 'plotly.min.js'); }
+        plotlyCargado.then(function () {
+            var fig = typeof json === 'string' ? JSON.parse(json) : json;
+            var layout = fig.layout || {};
+            // Varias gráficas juntas (juntar): las series con el mismo nombre (el dígito "3" en PCA y en
+            // t-SNE) forman un grupo, con una sola entrada en la leyenda, que las oculta o muestra a la vez
+            var vistos = {};
+            (fig.data || []).forEach(function (s) {
+                if (!s.name) { return; }
+                s.legendgroup = s.name;
+                if (vistos[s.name]) { s.showlegend = false; }
+                if (s.showlegend !== false) { vistos[s.name] = true; }
+            });
+            var alto = layout.height || 400;
+            var ancho = layout.width || 600;
+            delete layout.width;                      // se adapta al ancho de la página (hasta su ancho original)
+            layout.autosize = true;
+            var div = el('div', {class: 'ej-figura ej-interactiva'});
+            div.style.height = alto + 'px';
+            div.style.maxWidth = ancho + 'px';
+            img.replaceWith(div);
+            return Plotly.newPlot(div, fig.data, layout, {responsive: true, displaylogo: false, locale: 'es'});
+        }).catch(function () {});                    // sin plotly.js: se queda la imagen
+    }
+
+    /**
+     * El estado del bloque, junto a sus botones. Mientras está ocupado lleva delante un círculo que
+     * gira; `extra` son nodos que se añaden detrás del texto (p. ej. un enlace).
+     */
+    function ponerEstado(b, texto, clase, extra) {
+        b.estado.textContent = '';
+        if (clase === 'ej-ocupado') { b.estado.append(el('span', {class: 'ej-giro', 'aria-hidden': 'true'})); }
+        b.estado.append(document.createTextNode(texto));
+        (extra || []).forEach(function (n) { b.estado.append(n); });
+        if (b.marcaTiempo && b.marcaTiempo.textContent) { b.estado.append(b.marcaTiempo); }   // el cronómetro sigue
+        b.estado.className = 'ej-estado ' + (clase || '');
+    }
+
+    /** Un enlace que lleva a otro bloque de la página (al que se está ejecutando, al que falló...). */
+    function enlaceA(b, texto) {
+        var a = el('a', {href: '#', class: 'ej-ir', texto: texto, title: 'Ir a ese bloque'});
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            b.pre.closest('.ej').scrollIntoView({behavior: 'smooth', block: 'center'});
+        });
+        return a;
+    }
+
+    /**
+     * Cronómetro en el estado del bloque: a partir de 2 s añade " · N s", para que se vea que
+     * sigue trabajando. Devuelve la función que lo para.
+     */
+    function cronometro(b) {
+        var inicio = Date.now();
+        var marca = b.marcaTiempo = el('span', {class: 'ej-tiempo'});      // ponerEstado la vuelve a poner
+        var id = setInterval(function () {
+            var s = Math.round((Date.now() - inicio) / 1000);
+            if (s < 2) { return; }
+            marca.textContent = ' · ' + s + ' s';
+            if (!marca.isConnected) { b.estado.append(marca); }
+        }, 1000);
+        return function () { clearInterval(id); marca.remove(); b.marcaTiempo = null; };
+    }
+
+    function codigoDe(b) { return b.editando ? b.editor.value : b.original; }
+
+    // ── Ejecutar ─────────────────────────────────────────────────────────────────
+    function ejecutarUno(b) {
+        ponerEstado(b, 'ejecutando…', 'ej-ocupado');
+        b.salida.hidden = false;
+        b.salida.classList.add('ej-pendiente');
+        return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: opciones.folder || LIBRERIAS(), codigo: codigoDe(b),
+                                          consola: b.consola, interactivo: b.interactivo})
+            .then(function (r) {
+                b.salida.classList.remove('ej-pendiente');
+                mostrar(b, r, false);
+                if (!r.detenido) { ofrecerExplicacion(b, r); }
+                if (r.sesion !== sesion) { sesion = r.sesion || null; ejecutados.clear(); }   // Julia se ha reiniciado
+                if (r.detenido) {
+                    ponerEstado(b, '■ detenido', 'ej-mal');
+                } else if (r.error) {
+                    ponerEstado(b, '✗ error', 'ej-mal');
+                } else {
+                    ejecutados.add(b.indice);
+                    ponerEstado(b, '✓ ' + String(r.segundos).replace('.', ',') + ' s', 'ej-bien');
+                }
+                return !r.error;
+            })
+            .catch(function () {
+                b.salida.classList.remove('ej-pendiente');
+                ponerEstado(b, '✗ sin conexión con el servidor', 'ej-mal');
+                return false;
+            });
+    }
+
+    // ── «¿Por qué falla?» ────────────────────────────────────────────────────────
+    // Si el servidor del libro tiene un modelo de lenguaje (el llm.toml del alumno: /api/salud → asistente), bajo
+    // un error aparece un botón que manda el código, el error y la AYUDA de las funciones de las librerías que se
+    // usan en él (md/ayuda_julia.js) a /api/explicar; la respuesta se dibuja como las del asistente (md/asistente.js).
+    var conAsistente = false;
+
+    // Las librerías que carga la página (los include de sus bloques, y las que estas incluyen)
+    function libreriasDeLaPagina(A) {
+        var libs = new Set(), m, re = /include\(\s*"(?:[^"]*\/)?([^"\/]+\.jl)"\s*\)/g;
+        bloques.forEach(function (b) { while ((m = re.exec(b.original)) !== null) { libs.add(m[1]); } });
+        var cola = Array.from(libs);
+        while (cola.length) {
+            var l = cola.pop();
+            ((A.librerias[l] || {}).incluye || []).forEach(function (x) { if (!libs.has(x)) { libs.add(x); cola.push(x); } });
+        }
+        return libs;
+    }
+
+    // La ayuda de las funciones y tipos de las librerías que aparecen en el texto (el código y el error), como
+    // fragmentos numerables {ti, ru, tx, u}; como mucho 6, en el orden en que aparecen
+    function ayudaPara(texto, A) {
+        var libs = libreriasDeLaPagina(A), out = [], vistos = new Set(), m;
+        var re = /(@?[A-Za-z_][\w!]*)\s*\.?\(/g;
+        while ((m = re.exec(texto)) !== null && out.length < 6) {
+            var nombre = m[1], entradas = A.nombres[nombre];
+            if (!entradas || vistos.has(nombre)) { continue; }
+            vistos.add(nombre);
+            var e = entradas.filter(function (x) { return libs.has(x.lib); })[0] || entradas[0];
+            if (!e.doc) { continue; }
+            out.push({ti: nombre, ru: e.lib + (e.tipo ? ' · ' + e.tipo : ''), tx: e.doc.slice(0, 1400), u: LIBRERIAS() + '/' + e.lib});
+        }
+        return out;
+    }
+
+    function ofrecerExplicacion(b, r) {
+        var error = r.error, codigo = codigoDe(b);
+        if (!error && r.consola) {                 // modo consola: el primer error, con la expresión que lo dio
+            var e = r.consola.filter(function (x) { return x.error; })[0];
+            if (e) { error = 'En la expresión: ' + e.codigo + '\n' + e.error; }
+        }
+        if (!error || !conAsistente || !window.LibroAsistente || !window.LibroAsistente.pintarRespuesta) { return; }
+        var boton = el('button', {type: 'button', class: 'ej-explicar', texto: '🛟 ¿Por qué falla?'});
+        var caja = el('div', {class: 'ej-explicacion'}, [boton,
+            el('span', {class: 'ej-explicar-nota', texto: ' lo explica el modelo de tu servidor del libro (tu llm.toml)'})]);
+        b.salida.append(caja);
+        boton.addEventListener('click', function () {
+            var t0 = Date.now();
+            caja.textContent = '';
+            var nota = el('p', {class: 'ej-explicar-nota', texto: 'Pensando en el error… 0 s'});
+            caja.append(nota);
+            var reloj = setInterval(function () {
+                nota.textContent = 'Pensando en el error… ' + Math.round((Date.now() - t0) / 1000) + ' s';
+            }, 1000);
+            var ayuda = window.LIBRO_AYUDA ? Promise.resolve() : cargarScript(AQUI + 'ayuda_julia.js');
+            ayuda.catch(function () {}).then(function () {
+                var frag = window.LIBRO_AYUDA ? ayudaPara(codigo + '\n' + error, window.LIBRO_AYUDA) : [];
+                return peticion('/api/explicar', {codigo: codigo, error: error, pagina: PAGINA, fragmentos: frag})
+                    .then(function (j) {
+                        clearInterval(reloj);
+                        if (j.error) { throw new Error(j.error); }
+                        window.LibroAsistente.pintarRespuesta(caja, j, frag, 'Ayuda de las librerías que cita',
+                            'Explicación de ' + j.modelo + ' (' + String(j.segundos).replace('.', ',') + ' s). ' +
+                            'Puede equivocarse: compruébala antes de cambiar el código.');
+                    });
+            }).catch(function (e) {
+                clearInterval(reloj);
+                nota.textContent = 'No se ha podido explicar el error: ' + e.message;
+            });
+        });
+    }
+
+    /** Ejecuta el bloque k, ejecutando antes los anteriores que aún no se hayan ejecutado en esta sesión. */
+    function ejecutar(k) {
+        var objetivo = bloques[k];                       // el bloque que ha pedido el alumno: el que está mirando
+        if (objetivo.ocupado) { return cola; }           // ya está en marcha (o esperando turno)
+        objetivo.ocupado = true;
+        objetivo.detener = false;
+        botonComoDetener(objetivo, true);
+        ponerEstado(objetivo, 'en espera…', 'ej-ocupado');
+        var pararCronometro = cronometro(objetivo);
+
+        cola = cola.then(function () {
+            return peticion('/api/sesion', {pagina: PAGINA}).then(function (r) {
+                if (r.sesion !== sesion) { sesion = r.sesion; ejecutados.clear(); }
+            }).then(function () {
+                var previos = bloques.slice(0, k).filter(function (b) { return !ejecutados.has(b.indice); });
+                var n = previos.length;
+                var fallido = null;
+                var paso = Promise.resolve(true);
+                // 1. Los anteriores pendientes, en orden; el bloque pedido va diciendo por cuál va
+                previos.forEach(function (b, j) {
+                    paso = paso.then(function (bien) {
+                        if (!bien) {
+                            ponerEstado(b, objetivo.detener ? 'no ejecutado (detenido)' : 'no ejecutado (falló un bloque anterior)', 'ej-mal');
+                            return false;
+                        }
+                        if (objetivo.detener) { return false; }        // "Detener" entre dos bloques
+                        ponerEstado(objetivo, 'ejecutando antes los bloques anteriores: ', 'ej-ocupado',
+                                    [enlaceA(b, (j + 1) + ' de ' + n), document.createTextNode('…')]);
+                        return ejecutarUno(b).then(function (ok) { if (!ok) { fallido = b; } return ok; });
+                    });
+                });
+                // 2. El bloque pedido
+                return paso.then(function (bien) {
+                    if (objetivo.detener) { ponerEstado(objetivo, '■ detenido', 'ej-mal'); return false; }
+                    if (!bien) {
+                        ponerEstado(objetivo, '✗ no ejecutado: falló un bloque anterior (', 'ej-mal',
+                                    [enlaceA(fallido, 'verlo'), document.createTextNode(')')]);
+                        return false;
+                    }
+                    return ejecutarUno(objetivo).then(function (ok) {
+                        if (ok && n) {
+                            objetivo.estado.append(document.createTextNode(
+                                ' (antes, ' + (n === 1 ? '1 bloque anterior' : n + ' bloques anteriores') + ')'));
+                        }
+                        return ok;
+                    });
+                });
+            }).catch(function () {
+                ponerEstado(objetivo, '✗ sin conexión con el servidor', 'ej-mal');
+            }).then(function () {
+                pararCronometro();
+                objetivo.ocupado = false;
+                botonComoDetener(objetivo, false);
+            });
+        });
+        return cola;
+    }
+
+    /** Mientras un bloque trabaja, su botón "▶ Ejecutar" pasa a ser "■ Detener". */
+    function botonComoDetener(b, si) {
+        b.botonEjecutar.textContent = si ? '■ Detener' : '▶ Ejecutar';
+        b.botonEjecutar.title = si ? 'Cortar la ejecución (se reinicia Julia y la sesión de la página empieza de cero)'
+                                   : TITULO_EJECUTAR;
+        b.botonEjecutar.disabled = false;
+        b.botonEjecutar.classList.toggle('ej-detener', si);
+    }
+
+    /**
+     * "Detener": no se ejecuta ningún bloque más de los pendientes y, si hay uno en marcha, el servidor
+     * mata el proceso de Julia (no hay otra forma de cortar un cálculo) y arranca otro.
+     */
+    function detener(b) {
+        if (!b.ocupado || b.detener) { return; }
+        b.detener = true;
+        b.botonEjecutar.disabled = true;
+        ponerEstado(b, 'deteniendo…', 'ej-ocupado');
+        peticion('/api/detener', {}).catch(function () {});
+    }
+
+    function reiniciar() {
+        cola = cola.then(function () {
+            return peticion('/api/reiniciar', {pagina: PAGINA}).then(function (r) {
+                sesion = r.sesion; ejecutados.clear();
+                bloques.forEach(function (b) {
+                    b.salida.textContent = ''; b.salida.hidden = true; ponerEstado(b, '');
+                    if (b.consola) { b.conResultado = false; if (!b.editando) { b.pre.hidden = false; } }
+                });
+            });
+        });
+    }
+
+    // ── Editar ───────────────────────────────────────────────────────────────────
+    function ajustarAltura(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; }
+
+    function editar(b) {
+        if (!b.editando) {
+            b.editando = true;
+            b.editor.value = b.original;
+            b.editor.style.minHeight = b.pre.offsetHeight + 'px';
+            b.pre.hidden = true;
+            b.editor.hidden = false;
+            ajustarAltura(b.editor);
+            b.editor.focus();
+            b.botonEditar.textContent = '↶ Original';
+            b.botonEditar.title = 'Volver al código original';
+        } else {
+            b.editando = false;
+            b.pre.hidden = !!(b.consola && b.conResultado);     // en modo consola, el código ya está en la salida
+            b.editor.hidden = true;
+            b.botonEditar.textContent = '✎ Editar';
+            b.botonEditar.title = 'Modificar el código';
+        }
+    }
+
+    function teclasEditor(b, e) {
+        if (e.key === 'Enter' && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); ejecutar(b.indice); return; }
+        if (e.key === 'Tab') {                                   // Tab: 4 espacios (no salta al siguiente control)
+            e.preventDefault();
+            var t = b.editor, i = t.selectionStart;
+            t.value = t.value.slice(0, i) + '    ' + t.value.slice(t.selectionEnd);
+            t.selectionStart = t.selectionEnd = i + 4;
+        }
+    }
+
+    // ── Montar los bloques ───────────────────────────────────────────────────────
+    var TITULO_EJECUTAR = 'Ejecutar (Ctrl+Enter en el editor). Si hace falta, antes se ejecutan los bloques anteriores';
+
+    function boton(texto, titulo, accion) {
+        var b = el('button', {type: 'button', class: 'ej-boton', title: titulo, texto: texto});
+        b.addEventListener('click', accion);
+        return b;
+    }
+
+    function montar(div, indice, activo) {
+        var pre = div.closest('pre');
+        var b = {indice: indice, pre: pre, original: normalizar(div.textContent), editando: false,
+                 consola: div.classList.contains('repl'),       // ~~~~ Julia live repl: modo consola
+                 interactivo: div.classList.contains('interactivo')};   // ~~~~ Julia live interactivo: figuras con plotly.js
+        var caja = el('div', {class: 'ej'});
+        pre.replaceWith(caja);
+        b.salida = el('div', {class: 'ej-salida'});
+        b.salida.hidden = true;
+        b.estado = el('span', {class: 'ej-estado'});
+        if (activo) {
+            b.editor = el('textarea', {class: 'ej-editor', spellcheck: 'false', autocapitalize: 'off'});
+            b.editor.hidden = true;
+            b.editor.addEventListener('input', function () { ajustarAltura(b.editor); });
+            b.editor.addEventListener('keydown', function (e) { teclasEditor(b, e); });
+            b.botonEditar = boton('✎ Editar', 'Modificar el código', function () { editar(b); });
+            b.botonEjecutar = boton('▶ Ejecutar', TITULO_EJECUTAR,
+                function () { if (b.ocupado) { detener(b); } else { ejecutar(indice); } });
+            var barra = el('div', {class: 'ej-barra'}, [
+                b.botonEjecutar,
+                b.botonEditar,
+                boton('↺ Reiniciar', 'Empezar de cero la sesión de Julia de esta página', reiniciar),
+                b.estado]);
+            // En modo consola la salida (que repite el código, tras "julia>") ocupa el sitio del
+            // código cuando este se oculta: va antes de los botones, que quedan siempre debajo
+            if (b.consola) { caja.append(pre, b.editor, b.salida, barra); }
+            else           { caja.append(pre, b.editor, barra, b.salida); }
+            pre.addEventListener('dblclick', function () { if (!b.editando) { editar(b); } });
+        } else {
+            caja.append(pre, b.salida);
+        }
+        bloques.push(b);
+        return b;
+    }
+
+    function cargarEstilo() {
+        document.head.append(el('link', {rel: 'stylesheet', href: AQUI + 'ejecutable.css'}));
+    }
+
+    /** Los resultados guardados junto a la página (index.html → index.salidas.js), si los hay. */
+    function cargarGuardados() {
+        var nombre = (location.pathname.split('/').pop() || 'index.html').replace(/\.html?$/i, '') + '.salidas.js';
+        return cargarScript(nombre + '?v=' + encodeURIComponent(document.lastModified))
+            .then(function () { return window.LIBRO_SALIDAS || null; })
+            .catch(function () { return null; });
+    }
+
+    function empezar() {
+        // Markdeep 2 pone la clase en un div que envuelve el listado y en otro dentro de su código: solo este
+        var divs = Array.prototype.slice.call(document.querySelectorAll('pre code div.live'));
+        if (!divs.length) { return; }
+        cargarEstilo();
+        servidorActivo().then(function (salud) {
+            var activo = salud !== null;
+            conAsistente = activo && salud.asistente === true;
+            divs.forEach(function (d, i) { montar(d, i, activo); });
+            if (activo) { comprobarVersion(salud.paquete); return; }
+            cargarGuardados().then(function (guardados) {
+                bloques.forEach(function (b, i) {
+                    var g = guardados && guardados.bloques && guardados.bloques[i];
+                    if (g && normalizar(g.codigo) === b.original) {
+                        mostrar(b, g.resultado, true);
+                    } else {
+                        b.salida.hidden = false;
+                        b.salida.append(notaSinServidor('▶ Bloque ejecutable: para probarlo (y modificarlo), '));
+                    }
+                });
+            });
+        });
+    }
+})();

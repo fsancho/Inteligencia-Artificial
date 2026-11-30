@@ -1,0 +1,122 @@
+<meta charset="utf-8" lang="es"><script>(window.markdeepOptions ||=[]).push({main_nav: {align: 'none'}});</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+<link rel="stylesheet" href="../../md/index.css">
+
+# Inteligencia Artificial - Ing. de Computadores 26/27
+
+<div class="portada-sub">Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla · <a href="https://www.cs.us.es/cursos/iaic-2025/">material del curso anterior (25/26)</a></div>
+
+<div class="curso-libro">Este curso sigue un itinerario por el libro <a href="../../index.html"><em>Inteligencia Artificial en Julia</em></a>: los temas, las librerías, las prácticas, los ejercicios y los proyectos son los del libro. Aquí están el itinerario del curso y su información práctica.</div>
+
+## Itinerario
+
+<div class="curso-itinerario" data-curso="iaic-2026-27"></div>
+
+## El curso
+
+<div class="tab-index">
+<input name="tab-index" type="radio" id="tab-1" class="input" checked="checked" />
+<label for="tab-1" class="label">Objetivos</label>
+<div class="panel">
+<div style="columns:2;-webkit-columns:2;-moz-columns:2;column-gap:1em;-webkit-column-gap:1em;-moz-column-gap:1em;">
+El objetivo principal del curso es **introducir al estudiante en técnicas avanzadas de Inteligencia Artificial** (**IA**). Se hará un recorrido por diversas técnicas con el fin de que el alumno sea capaz de explicarlas, analizarlas e implementarlas en sus proyectos futuros (profesionales o académicos). Por encima de estas técnicas individuales, se espera que el alumno adquiera una visión en conjunto de qué es la IA, cuáles son sus principales características, y porqué es de facto una de las áreas fundamentales de la Computación y, en general, de la Ciencia e Ingeniería del S. XXI.
+
+Tras haber realizado este curso con aprovechamiento, se espera que el estudiante sea capaz de:
+
+* **Describir y reconocer** un buen número de las principales técnicas de IA, tanto en términos generales como en detalle.
+* **Representar formalmente** un problema para aplicar técnicas de IA.
+* **Conocer los fundamentos matemáticos** que están detrás de las técnicas de IA.
+* **Aplicar técnicas** concretas de IA a problemas concretos.
+* **Combinar** diferentes técnicas de IA.
+* **Comparar y evaluar** la idoneidad de diversas técnicas de IA.
+* **Reconocer las dificultades** generales y los errores más habituales en el uso de la IA.
+* **Explorar la literatura** relevante de proyectos específicos de IA de manera independiente.
+* **Implementar** técnicas no triviales de IA.
+* **Definir y ejecutar experimentos** con distintas implementaciones.
+* **Escribir informes científico-técnicos** sobre sistemas de IA, reflejando tanto sus implementaciones como las teorías subyacentes.
+</div>
+</div>
+<input name="tab-index" type="radio" id="tab-2" class="input" />
+<label for="tab-2" class="label">Organización</label>
+<div class="panel">
+<div style="columns:2;-webkit-columns:2;-moz-columns:2;column-gap:1em;-webkit-column-gap:1em;-moz-column-gap:1em;">
+<div style="column-span:all;">
+|               | $\textbf{Grupo }\mathbf{1}$                               | $\textbf{Grupo }\mathbf{2}$                           |
+|---------------|:---------------------------------------------------------:|:-----------------------------------------------------:|
+|**Profesor**   | [Fernando Sancho Caparrini](http://www.cs.us.es/~fsancho) | [Pedro Almagro Blanco](http://www.cs.us.es/~palmagro) |
+|**Contacto**   | fsancho@us.es     ($\text{H}1.48$)                        | palmagro@us.es  ($\text{H}1.44$)                      |
+|**Aula**       | $\text{H}1.10$                                            | $\text{H}1.10$                                        |
+|**Horario**    | (Lunes)$\ \,\quad$ $12\text{:}40$ - $14\text{:}30$ <br> (Miércoles) $08\text{:}30$ - $10\text{:}20$  |  (Lunes)$\ \,\quad$ $08\text{:}30$ - $10\text{:}20$ <br> (Miércoles) $10\text{:}40$ - $12\text{:}30$     |
+|**Calendario** | $7$ sep a $18$ dic ($2026$)                               | $7$ sep a $18$ dic ($2026$)                           |
+
+!!!warn:Importante
+   Los alumnos de cada grupo podrán asistir **exclusivamente** a las clases de su grupo asignado, tanto en las clases teóricas como en las prácticas y en los exámenes. Los conflictos de horario deben resolverse con la secretaría de la [E.T.S. de Ingeniería Informática](https://www.informatica.us.es/index.php/secretaria).
+
+</div>
+La asignatura combina una aproximación teórica con un marcado carácter práctico, intentando motivar el descubrimiento. Para ello, a pesar de las limitaciones del sistema educativo español (como el tamaño de los grupos, o la mala distribución de la carga de trabajo de las asignaturas), nuestros objetivos imponen algunos condicionantes que deben ser reconocidos, y asumidos, por parte de todos:
+1. Todo el **contenido está disponible de forma abierta** para que el alumno lo pueda revisar antes de las sesiones presenciales (pero puede sufrir ligeras modificaciones durante la ejecución del curso).
+1. El alumno ha de **prever y planificar** adecuadamente el esfuerzo a realizar en el curso para llevar un ritmo constante pero sin sobresaltos (es un área que lleva muy mal los esfuerzos puntuales y recompensa el trabajo continuo).
+2. El contenido se articula alrededor de una serie de sesiones (teórico-prácticas) que marcan un ritmo continuo y común al conjunto de la clase:
+    * **Breve resumen del contenido teórico** (los detalles están disponibles). 
+    * **Planteamiento y resolución de problemas** que ayuden a aclarar los conceptos fundamentales.
+    * **Análisis de ejemplos resueltos** en código y/o en la pizarra.
+4. Siguiendo el sistema de créditos ECTS, las sesiones tendrán un desarrollo combinado de trabajo dentro del aula (explicaciones y trabajo grupal) y fuera de ella (trabajo personal).
+</div>
+</div>
+<input name="tab-index" type="radio" id="tab-3" class="input" />
+<label for="tab-3" class="label">Requisitos</label>
+<div class="panel">
+<div style="columns:2;-webkit-columns:2;-moz-columns:2;column-gap:2em;-webkit-column-gap:2em;-moz-column-gap:2em;">
+El curso está programado para el **Primer Cuatrimestre del curso 3º del Grado de Ingeniería Informática - Ingeniería de Computadores** y, por tanto, hace uso de los conocimientos que los alumnos han debido adquirir en asignaturas de cursos anteriores, entre las que se incluyen: Álgebra Lineal y Numérica, Cálculo Infinitesimal y Numérico, Estadística, Matemática Discreta, Análisis y Diseño de Datos y Algoritmos, y Fundamentos de Programación (es importante destacar el amplio contenido matemático en el que se basa).
+
+Aunque muchos de los conceptos necesarios de estas otras asignaturas pueden ser superficialmente recordados durante las clases, el objetivo no es explicarlos de nuevo, sino destacar su importancia para la IA y contextualizarlos para su correcta aplicación. En consecuencia, es responsabilidad del alumno realizar un repaso previo de estos contenidos.
+
+Muy especialmente, **no es responsabilidad de esta asignatura enseñar a programar en ningún lenguaje de programación** (aunque se hará énfasis en las particularidades del sistema que usamos), las habilidades necesarias se han debido adquirir en cursos anteriores, independientemente de si el lenguaje de programación coincide o no con el usado aquí.
+</div>
+</div>
+<input name="tab-index" type="radio" id="tab-4" class="input" />
+<label for="tab-4" class="label">Julia</label>
+<div class="panel">
+<div style="columns:2;-webkit-columns:2;-moz-columns:2;column-gap:2em;-webkit-column-gap:2em;-moz-column-gap:2em;">
+Junto al contenido teórico, veremos implementaciones completas e independientes de las estructuras y métodos analizados. Se ha buscado un lenguaje de alto nivel, de orientación científica y con una sintaxis clara: **Julia**.
+!!!ejemplo: Julia y la Programación Científica
+    [**Julia**](https://julialang.org/) es un lenguaje de programación **homoicónico** (sus programas son datos en un tipo primitivo del lenguaje), **multiplataforma**, **multiparadigma** (funcional, imperativo, declarativo, etc.), de **tipado dinámico** (aunque admite tipado estático), de **alto nivel** y alto desempeño para la **computación genérica, técnica y científica**, con una sintaxis estándar.
+
+!!!ejemplo
+    Dispone de un excelente compilador en modo **JIT** (Just in Time), mecanismos para la ejecución paralela y distribuida, una extensa biblioteca de funciones matemáticas (desarrollada fundamentalmente en Julia, pero también contiene código desarrollado en C o Fortran), una comunidad abierta de desarrolladores, y un magnífico [gestor de paquetes](https://juliapackages.com/) integrado.
+    
+    Además, hay muchos entornos de programación ([VSCode](https://code.visualstudio.com/), [Atom](https://atom.io/), etc.) con extensiones específicas para facilitar el trabajo con Julia, así como sistemas de notebooks que permiten usar Julia como lenguaje de desarrollo ([Jupyter/JupyterLab](https://jupyter.org/), y [Pluto](https://www.juliapackages.com/p/pluto)) o entornos interactivos como [IJulia](https://juliapackages.com/p/ijulia).
+
+</div>
+!!!alg: Algunos recursos para Julia
+    ![](../../img/logo.svg align="right" width="250px")
+
+    * [Instalar Julia, paquetes y entornos](../../Temas/Instalar_Julia/index.html) (apéndice D)
+    * [Programar en Julia](../../Temas/Programar_en_Julia/index.html) (apéndice B)
+    * [Gráficos con Plots](../../Temas/Graficos_con_Plots/index.html) (apéndice C)
+    * [Colección: Beautiful Algorithms](https://github.com/mossr/BeautifulAlgorithms.jl)
+
+</div>
+<input name="tab-index" type="radio" id="tab-5" class="input" />
+<label for="tab-5" class="label">Evaluación</label>
+<div class="panel">
+Hay dos vías para superar la asignatura:
+<div style="columns:2;-webkit-columns:2;-moz-columns:2;column-gap:2em;-webkit-column-gap:2em;-moz-column-gap:2em;">
+
+!!!ejemplo:Evaluación Continua
+    La **Evaluación Continua** del curso está regida por las siguientes condiciones:
+
+    1. El contenido se divide en dos bloques evaluables: $0\leq E_1, E_2\leq 10$.
+    1. La calificación de la Evaluación Continua será: $E=\frac{1}{2}(E_1+ E_2)$ si cada $E_i\geq 3$.
+
+   La pruebas de ambos bloques se harán en horario lectivo, la primera tras haber completado su contenido (en fecha que será comunicada con suficiente antelación),  y la segunda en la última sesión lectiva del cuatrimestre.
+
+$\quad$
+!!!ejemplo:Convocatorias Oficiales
+    Las **Convocatorias Oficiales** (noviembre, enero y julio) son independientes, y la prueba se realizará en la [fecha oficial publicada](https://www.informatica.us.es/index.php/calendario-de-examenes) por la E.T.S. Ingeniería Informática.
+
+   A las convocatorias oficiales solo podrán presentarse los alumnos que no hayan superado la Evaluación Continua del curso correspondiente. Excepcionalmente, a la convocatoria de enero podrán presentarse alumnos que, habiendo superado la Evaluación Continua, quieran subir nota (previo visto bueno del profesor).
+</div>
+!!!warn:Importante
+   En la **Evaluación Continua**, cualquier alumno que realice el examen en un grupo que no es el suyo será considerado como **no presentado**.
+</div>
+</div>

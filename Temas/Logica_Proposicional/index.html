@@ -1,0 +1,1430 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Introducción a la Lógica Proposicional
+
+
+
+
+En este capítulo daremos una introducción breve (brevísima) de **Lógica Proposicional** junto con una presentación de la **Lógica de Predicados** (o **de Primer Orden**), que se desarrolla en el capítulo [Lógica de Primer Orden](../Logica_Primer_Orden/index.html). No podemos esperar, pues, una formalización exhaustiva, sino únicamente una aproximación intuitiva a cuáles son sus fundamentos, los problemas que busca resolver, y algunos de los algoritmos más habituales para automatizar sus soluciones. Pero, a diferencia de las presentaciones típicamente matemáticas y teóricas, complementaremos el capítulo con una implementación completamente funcional de sus elementos y algoritmos en Julia. 
+
+!!!side:#
+   Para una visión más completa de la lógica, se puede visitar el material del curso [Lógica Informática](http://www.cs.us.es/cursos/liti/) que se imparte en diversos grados de la E.T.S. Ingeniería Informática de la Universidad de Sevilla, así como las referencias bibliográficas que se pueden encontrar en ellos. Estas notas son un resumen (una poda algo torpe y comprimida) del contenido de esos cursos.
+Si ya has estudiado un curso de lógica formal lo más probable es que estas notas no te aporten un conocimiento extra (salvo por la parte de implementación), y que encuentres muchas carencias (e incluso alguna *mentira piadosa* usada a modo de *atajo*), pero no olvides que su objetivo es servir de primera aproximación a toda una rama fundamental de las Matemáticas, la Computación y la Inteligencia Artificial para alumnos que no han tenido contacto previo con la Lógica Formal $^#$.
+
+!!!note:Lógica y Satisfacción de Restricciones
+   Antes de comenzar, y como *spoiler* de lo que veremos más adelante, queremos que el lector observe la similitud (intencional) existente entre muchos de los conceptos que vamos a ver a continuación y los que veremos más adelante, en el capítulo de [Problemas de Satisfacción de Restricciones](../Satisfaccion_de_Restricciones/index.html) (CSP). Estas similitudes permiten ver uno como un caso particular del otro: en Lógica haciendo uso de variables booleanas (que toman los valores `true/false`) con operaciones y relaciones lógicas, y en CSP haciendo uso de valores en dominios genéricos bajo operaciones y relaciones generales. 
+   
+   En consecuencia, los métodos que veremos para resolver CSPs generales se podrán aplicar a la Lógica y, por ello, ahora nos centraremos en métodos específicos que sacan provecho del carácter booleano de las variables lógicas.
+
+Antes de intentar definir formalmente la Lógica Proposicional, es conveniente presentar un contexto más general e intentar responder qué es la **Lógica**.
+
+!!!def:# Lógica: De más general a más particular
+   La **Lógica** es la rama del conocimiento que se encarga de estudiar las formas en que se pueden inferir verdades de una forma válida. 
+   
+   La **Lógica Matemática** añade el formalismo necesario por medio de un lenguaje adecuado y de métodos precisos para dar las condiciones de validez universal. 
+   
+   En este sentido, se pueden dar diversos formalismos para afrontar el problema de la inferencia válida:
+   * La **Lógica Proposicional** tiene su origen en la Grecia antigua: poco después de la silogística de Aristóteles, los estoicos estudiaron ya cómo combinar afirmaciones con conectivas, aunque su forma actual llegó en el siglo XIX, con Boole y Frege.
+   * Pese a su indudable utilidad, debido a las limitaciones que presentaba (y de las que hablaremos más adelante) los matemáticos la ampliaron para dotarla de mayor capacidad expresiva, lo que se formalizaría en la **Lógica de Primer Orden** (y en la multitud de variantes y extensiones que aparecieron posteriormente).
+
+Todos los sistemas lógicos intentan, de una u otra forma, resolver el problema de:
+
+!!!note
+   *Dada una base de conocimientos que se suponen ciertos, podemos confirmar que una afirmación es necesariamente cierta*. 
+
+De forma coloquial:
+
+!!!note
+   Cuándo podemos decir que una afirmación concreta se deduce de los hechos observados (o supuestos). 
+
+Normalmente, los sistemas lógicos se enfrentan a este problema definiendo:
+
+1. De qué forma se pueden representar los hechos y afirmaciones; es decir, proporcionando un **lenguaje formal de representación**.
+2. Qué entendemos por **afirmación cierta**.
+3. Qué **reglas** podemos utilizar para garantizar la corrección de las deducciones que obtenemos.
+
+!!!side:#
+   Podríamos decir que la Lógica fue el primer intento formal de automatizar actos considerados inteligentes de manera general.
+Si consideramos que extraer conclusiones (inferir)  a partir de hechos observados, se considera un rasgo inteligente, el papel de la Lógica se convierte en fundamental para los objetivos de la IA $^#$.
+
+
+## Lógica Proposicional
+
+Comencemos, pues, por la variante más simple (y más conocida) detallando cómo se definen concretamente cada uno de estos puntos. Siempre que podamos y tenga sentido, daremos también una implementación en Julia de los elementos que vayamos viendo, para que el alumno pueda ver cómo se pueden implementar y usar para resolver problemas reales.
+
+![Mapa conceptual de la Lógica Proposicional: su sintaxis, su semántica y los problemas de inferencia que veremos](img/mapa_logica_proposicional.png width=100%)
+
+### Sintaxis y Semántica
+
+!!!def:# Lógica Proposicional
+   En el caso de la **Lógica Proposicional** (**LP**, a partir de ahora), las expresiones que podemos escribir con su lenguaje pueden tener dos posibles valoraciones o evaluaciones: **verdad** o **mentira** (que, habitualmente, notaremos respectivamente por $V|F$, $T|F$, o $1|0$), y permiten usar los siguientes símbolos para poder expresar las afirmaciones del mundo:
+   
+   1. Un conjunto infinito (pero numerable) de símbolos, que llamaremos **variables proposicionales**: $p$, $q$, $r$, $s$, ..., $p_1$, $p_2$,...
+   2. Una serie de conectivas que permiten combinar esos símbolos de forma adecuada: $\neg$, $\vee$, $\wedge$, $\rightarrow$ y $\leftrightarrow$, que se corresponden, respectivamente, con la **negación** (*no*...), **disyunción** (...*o*...), **conjunción** (...*y*...), **implicación** (*si ... entonces...*), y **doble implicación** (...*si y sólo si*...). 
+   3. Un par de **símbolos auxiliares**, $($ y $)$, para facilitar la escritura de las expresiones.
+
+!!!side:#
+     Julia no tiene un operador predefinido para la doble implicación, pero `~` (que normalmente es la negación bit a bit, de un argumento) también se puede usar de forma infija con dos argumentos, así que lo sobrecargamos para escribir `p ~ q`.
+
+!!!code:# Julia
+   <details>
+   Hacemos uso de un **Tipo Abstracto de Datos** que contenga todos los tipos de fórmulas que admite LP. El resto de la sintaxis se puede definir de forma natural a partir de estos tipos, y se pueden sobrecargar los operadores para que su uso sea más intuitivo $^#$.
+   
+   Los diversos elementos se definen como estructuras que heredan de un tipo abstracto `FormulaPL`, y tienen los campos necesarios para poder almacenar la información que los define: el nombre (`name`), en el caso de las variables, el operando (`operand`) que se niega, en caso del operador negación, o los dos operandos que intervienen, izquierdo (`left`) y derecho (`right`), para el resto de conectivas binarias:
+   ~~~~Julia linenumbers
+   # Tipos abstractos para las fórmulas
+   abstract type FormulaPL end
+
+   # Tipos concretos
+   struct Var_PL <: FormulaPL
+      name::String        # se representan como cadenas de texto
+   end
+
+   struct Neg_PL <: FormulaPL
+      operand::FormulaPL
+   end
+
+   struct And_PL <: FormulaPL
+      left::FormulaPL
+      right::FormulaPL
+   end
+
+   struct Or_PL <: FormulaPL
+      left::FormulaPL
+      right::FormulaPL
+   end
+
+   struct Imp_PL <: FormulaPL
+      left::FormulaPL
+      right::FormulaPL
+   end
+
+   struct Iff_PL <: FormulaPL
+      left::FormulaPL
+      right::FormulaPL
+   end
+
+   # Sobrecarga de operadores para crear fórmulas de forma natural
+   Base.:!(f::FormulaPL) = Neg_PL(f)                       #       !f ≡ ¬f
+   Base.:-(f::FormulaPL) = Neg_PL(f)                       #       -f ≡ ¬f
+   Base.:&(f1::FormulaPL, f2::FormulaPL) = And_PL(f1, f2)  # f1 & f2  ≡ f1 ∧ f2
+   Base.:|(f1::FormulaPL, f2::FormulaPL) = Or_PL(f1, f2)   # f1 | f2  ≡ f1 ∨ f2
+   Base.:>(f1::FormulaPL, f2::FormulaPL) = Imp_PL(f1, f2)  # f1 > f2  ≡ f1 → f2
+   Base.:~(f1::FormulaPL, f2::FormulaPL) = Iff_PL(f1, f2)  # f1 ~ f2  ≡ f1 ↔ f2
+   ~~~~
+   La forma más habitual de usar una función en un lenguaje de programación es de forma prefija (por ejemplo, `And_PL(p, q)`), pero en Julia podemos definir los operadores de forma infija (como `(p & q)`) haciendo uso de la sobrecarga de algunos operadores predefinidos, lo que hace que la sintaxis sea más natural y similar a la que usamos en el lenguaje natural.
+
+   Además de estas definiciones, en la librería asociada hay definidas algunas otras funciones adicionales que permiten declarar cuáles van a ser los símbolos que usaremos como variables (`vars`, que deben ser declarados antes de poder usarse), representar las fórmulas (una representación más similar a la que usamos en el formalismo matemático), definir de forma rápida las fórmulas escribiéndolas directamente, sin declarar antes las variables, con la macro `@formula` (por ejemplo, `@formula (p & q) > !r`), extraer las variables que usa una fórmula (`vars_of`), hacer conjunción/disyunción de una colección de fórmulas, etc. 
+   
+   Un ejemplo de uso de estas funciones sería (estos bloques, y los demás ejemplos de uso del capítulo, se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html); el primero carga la librería del capítulo):
+
+   ~~~~ Julia live
+   include("PL.jl")             # la librería del capítulo: Julia/IALib/PL.jl
+   using .PropositionalLogic    # (es un módulo: así usamos sus funciones directamente)
+
+   # Declarar variables
+   p, q, r = vars(:p, :q, :r)
+
+   # Ejemplo 1: Crear y mostrar fórmulas
+   f1 = p & q
+   ~~~~
+
+   ~~~~ Julia live
+   f2 = p | q
+   ~~~~
+
+   ~~~~ Julia live
+   f3 = p > q
+   ~~~~
+
+   ~~~~ Julia live
+   f4 = p ~ q
+   ~~~~
+
+   ~~~~ Julia live
+   f5 = !(p & q)
+   ~~~~
+
+   ~~~~ Julia live
+   f6 = -(p & q)
+   ~~~~
+   </details>
+
+
+Intuitivamente, las variables proposicionales representan afirmaciones atómicas (que no se pueden descomponer en afirmaciones más pequeñas) y que pueden ser verdad o mentira, y las conectivas son operadores que permiten construir expresiones más complejas a partir de expresiones más simples. 
+
+!!!ejemplo:#
+   Si seguimos la norma de establecer una variable proposicional para cada afirmación atómica, podemos formalizar la siguiente información sencillamente:
+
+   <center>_Si la Reina Roja está furiosa, entonces el Conejo Blanco está desconcertado o Alicia no será coronada reina._</center>
+
+   Tomamos:
+   * $p$ : La Reina Roja está furiosa
+   * $q$ : El Conejo Blanco está desconcertado
+   * $r$ : Alicia será coronada reina
+
+   Y la afirmación anterior se puede formalizar como la fórmula:
+   $$p→(q∨¬r)$$
+
+Al igual que en cualquier otro lenguaje, no se admite como correcta cualquier combinación de símbolos, y llamaremos **fórmulas** solamente a aquellas expresiones que sí sean correctas en el sistema.
+
+!!!ejemplo:#
+   Por ejemplo: $(p → q) ∨ (¬q ∧ r)$ es una fórmula correcta, mientras que $p ¬ ∧ q$ no lo es.
+
+!!!code:# Julia
+   <details>
+   Si intentas definir esta fórmula incorrecta en Julia, `f = p ! & q`, el parseador te dará un error de sintaxis, ya que no es una expresión válida (recuerda que `p` y `q` deben haber sido declaradas como variables previamente).
+   ~~~~Julia
+   f = p ! & q
+   ~~~~Julia output
+   ERROR: ParseError:
+   # Error @ REPL[3]:1:6
+   f = p ! & q
+   #    └────┘ ── extra tokens after end of expression
+   ~~~~
+   </details>
+
+Se puede dar una definición formal de qué es una fórmula (es decir, una expresión que está correctamente escrita) y qué no lo es, pero con la idea intuitiva (y la formalización dada en Julia) es suficiente para esta introducción acelerada. Basta tener en cuenta que una expresión es una fórmula si se puede construir usando correctamente las conectivas anteriores junto con las variables proposicionales, es decir, hacemos uso de una definición constructiva, no por _extensionalidad_.
+
+De igual forma, podemos definir formalmente cuándo una fórmula es una **subfórmula** de otra, pero no presentaremos la definición formal y haremos uso del concepto de subfórmula de manera intuitiva.
+
+El significado de las conectivas es el esperado en el lenguaje natural, aunque para determinar sin lugar a dudas su significado es habitual dar las **Tablas de Verdad** de las conectivas en función del valor de las variables (o subfórmulas) que intervienen (observa que, realmente, las conectivas son funciones que transforman valores booleanos en valores booleanos):
+
+| $p$  | $q$  | $\neg\ p$ | $\neg\ q$ | $p\land q$ | $p\lor q$ | $p\rightarrow q$ | $p\leftrightarrow q$ |
+| ---- | ---- | --------- | --------- | ---------- | --------- | ---------------- | -------------------- |
+| $1$  | $1$  | $0$       | $0$       | $1$        | $1$       | $1$              | $1$                  |
+| $1$  | $0$  | $0$       | $1$       | $0$        | $1$       | $0$              | $0$                  |
+| $0$  | $1$  | $1$       | $0$       | $0$        | $1$       | $1$              | $0$                  |
+| $0$  | $0$  | $1$       | $1$       | $0$        | $0$       | $1$              | $1$                  |
+
+Las variables proposicionales no tienen un valor fijo, sino que, como su nombre indica, son variables que pueden tomar cualquiera de los dos valores posibles. Cuando tenemos una fórmula y prefijamos los valores de las variables que intervienen en ella, decimos que tenemos una **valoración** o **asignación**. A partir de los valores prefijados de las variables, y aplicando de forma iterada las reglas de las tablas de verdad anteriores sobre la construcción de una fórmula, se puede obtener el valor de verdad (o **evaluación**) de cualquier fórmula compuesta. Así pues, cualquier fórmula también puede verse como una *función* de las variables proposicionales que intervienen. 
+
+!!!ejemplo:#
+   Por ejemplo, si la valoración $v$ asigna $v(p)=v(q)=1,\ v(r)=v(s)=0$, entonces el valor en $F = ¬(¬(p ∨ q) ∨ (¬ r ∨ s))$ es $v(F)=0$, ya que: 
+   
+   <center>![](img/arbol_valor_verdad.png width=40%)</center>
+
+!!!code: Pruébalo: la evaluación, sobre el árbol de formación
+   La fórmula del ejemplo anterior dibujada como su **árbol de formación** (cada nodo es una subfórmula y lleva su conectiva principal) y coloreada según su valor bajo la valoración $v$: verde si vale $1$ y rojo si vale $0$. Se lee de abajo arriba, igual que el cálculo del ejemplo: las hojas las fija la valoración y cada conectiva se calcula a partir de sus hijos. Cambia los valores de `v` (o la fórmula `F`) y observa cómo se propagan los colores hasta la raíz.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+   p, q, r, s = vars(:p, :q, :r, :s)
+
+   F = !(!(p | q) | (!r | s))
+   v = Valuation(p => true, q => true, r => false, s => false)
+
+   color_verdad(g) = v(g) ? :green : :red   # v, como función
+   dibujar_arbol(F, subformulas_inmediatas; etiqueta = conectiva_principal,
+                 color = color_verdad, max_profundidad = 20,
+                 titulo = "v(F) = $(Int(v(F)))   (verde = 1, rojo = 0)")
+   ~~~~
+
+Cuando representamos la tabla de los posibles valores que puede tomar la fórmula en función de todos los posibles valores de sus variables proposicionales, decimos que hemos construido su **Tabla de Verdad**.
+
+!!!code:# Julia
+   <details>
+   En Julia podemos implementar de forma sencilla una función que evalúe una fórmula a partir de una asignación de valores a las variables. 
+   
+   A continuación mostramos una forma que hace uso de llamadas recursivas hasta el caso base de las variables (lo que se llama **recursión estructural**). 
+   
+   Muchos de los operadores booleanos están ya definidos en Julia (negación, conjunción y disyunción), y basta tener en cuenta que: $(p → q)$ se consigue con $(¬p ∨ q)$; y $(p ↔ q)$ es equivalente a que $p$ y $q$ tengan el mismo valor.
+
+   Una asignación la vamos a representar como un _Diccionario_ que asigna a cada variable su valor booleano:
+   ~~~~Julia linenumbers
+   const Valuation = Dict{Var_PL, Bool}
+
+   # Función para evaluar una fórmula dada una valoración
+   function evaluate(f::FormulaPL, val::Valuation)
+      if isa(f, Var_PL)
+         return get(val, f, false)  # false por defecto para variables no asignadas
+      elseif isa(f, Neg_PL)
+         return !evaluate(f.operand, val)
+      elseif isa(f, And_PL)
+         return evaluate(f.left, val) && evaluate(f.right, val)
+      elseif isa(f, Or_PL)
+         return evaluate(f.left, val) || evaluate(f.right, val)
+      elseif isa(f, Imp_PL)
+         return !evaluate(f.left, val) || evaluate(f.right, val)  # φ → ψ ≡ ¬φ ∨ ψ
+      elseif isa(f, Iff_PL)
+         return evaluate(f.left, val) == evaluate(f.right, val)   # φ ↔ ψ ≡ (φ → ψ) ∧ (ψ → φ)
+      else
+         return false  # Caso por defecto (no debería alcanzarse)
+      end
+   end
+   ~~~~
+
+   A partir de esta función de Julia, es sencillo crear otra, `truth_table`,  que genere la tabla de verdad de una fórmula dada, mostrando los valores de las variables y el resultado de la evaluación de la fórmula para cada combinación posible de valores. 
+   
+   Usando el _multiple dispatch_ de Julia, podemos definir la función `truth_table` para que acepte tanto una sola fórmula como un conjunto de fórmulas, generando la tabla de verdad correspondiente en cada caso:
+
+   ~~~~ Julia live
+   truth_table([p > q, q > r, p > r])
+   ~~~~
+   </details>
+
+!!!note
+   A pesar de que la Lógica Proposicional presenta claras limitaciones expresivas y no puede reflejar fielmente muchas de las afirmaciones que sí podemos hacer con sistemas un poco más ricos, suele ser más que suficiente para muchísimos problemas de la vida real, por lo que sigue siendo útil en campos como el de la Inteligencia Artificial. 
+   
+   Además, muchos de los métodos que se utilizan en lógicas más potentes (como la **Lógica de Primer Orden**, la **Lógica Modal**, la **Lógica Difusa**, etc.) son extensiones de los métodos existentes para la Lógica Proposicional, por lo que su estudio en profundidad está más que justificado y es de máxima utilidad.
+
+#### Representación en Lógica Proposicional
+
+Con los elementos anteriores podemos representar formalmente toda la información de un contexto y, de esta forma, facilitar la verificación de las deducciones que se puedan hacer con ella. Veamos algunos ejemplos:
+
+!!!ejemplo:#
+   Supongamos que queremos formalizar la siguiente información (de Platón):
+
+   <center>_Si los verdaderos amigos tienen todo en común, entonces tú no puedes ser más rico que tu compañero si dices que sois verdaderos amigos._</center>
+
+   El primer paso es decidir cuáles son las afirmaciones atómicas, que podremos representar por medio de variables proposicionales. Recordemos que una afirmación atómica es una unidad que no se puede descomponer y que puede tener asignado un valor booleano. Así, unidades como _amigos_ es atómico, pero no tiene un valor de verdad posible, mientras que _tú no puedes ser más rico que tu compañero si dices que sois verdaderos amigos_ sí puede tener un valor de verdad pero no es atómico. 
+   
+   Aunque la elección puede estar sometida a cierta subjetividad, hay situaciones en las que queda claro cómo asignar unidades informativas con las variables proposicionales. Por ejemplo: 
+
+   * $p$ : _Los verdaderos amigos tienen todo en común_
+   * $q$ : _Puedes ser más rico que tu compañero_
+   * $r$ : _Dices que tú y tu compañero sois verdaderos amigos_
+   
+   Serían asignaciones racionales que son atómicas y evaluables, y con las que la afirmación de Platón quedaría reflejada por la fórmula compuesta: 
+   $$p→(r→¬q)$$
+
+También podemos formalizar razonamientos completos, formados por varias afirmaciones (que se convertirán en fórmulas) y una conclusión.
+
+!!!ejemplo:#
+   Por ejemplo, supongamos el siguiente razonamiento: 
+
+   _Si continúa la investigación, surgirán nuevas evidencias. Si surgen nuevas evidencias, entonces varios dirigentes se verán implicados. Si varios dirigentes están implicados, los periódicos dejarán de hablar del caso. Si la continuación de la investigación implica que los periódicos dejen de hablar del caso, entonces, el surgimiento de nuevas evidencias implica que la investigación continúa. La investigación no continúa. Por tanto, no surgirán nuevas evidencias._
+
+   Siguiendo una elección similar a la del ejemplo anterior, podríamos llegar a la conclusión tomando como variables proposicionales:
+
+   * $p$ : Continúa la investigación
+   * $q$ : Surgen nuevas evidencias
+   * $r$ : Varios dirigentes se verán implicados
+   * $s$ : Los periódicos dejarán de hablar del caso.
+
+   De donde podríamos extraer las hipótesis siguientes:
+
+   $$\{p → q, q → r, r → s, (p → s) → (q → p), ¬p\}$$
+   
+   y la conclusión: $¬q$.
+
+!!!code:# Julia
+   <details>
+   La formalización de este razonamiento en Julia sería:
+   ~~~~ Julia
+   p, q, r, s = vars(:p, :q, :r, :s)
+
+   premisas = [
+      p > q, 
+      q > r,
+      r > s,
+      (p > s) > (q > p),
+      !p
+   ]
+
+   conclusion = !q
+   ~~~~
+   </details>
+
+!!!side:#
+   A pesar de la aparición de modelos especializados en la manipulación del lenguaje (como los LLM), no tenemos la certeza de que esta tarea la hagan de forma completamente correcta en todos los casos (y si la representación no es la correcta, las deducciones obtenidas no son confiables).
+En estos casos, la diferenciación entre **hipótesis** y **conclusión**, entre **atómico** o **compuesto**, se deja clara gracias al uso en lenguaje natural de expresiones como _Por tanto..._, _entonces_, etc. pero la riqueza del lenguaje natural humano hace que tengamos multitud de formas de reordenar la información y no se sigue siempre un patrón fijo ni en las conclusiones ni en las expresiones que se traducirán en fórmulas por medio de las conectivas lógicas. Esta es una de las dificultades que tenemos para automatizar la representación en problemas de IA $^#$.
+
+!!!att
+     Puedes encontrar muchos ejemplos de formalización en LP en [este enlace](https://www.cs.us.es/cursos/liti-2023/FormalizacionLP.md.html).
+
+### Deducción
+
+Tras definir el lenguaje que usaremos para formalizar las afirmaciones, y fijado lo que entendemos por su significado (de verdad o falsedad), es el momento de formalizar qué entendemos por **inferir correctamente**:
+
+!!!side:#
+     Es decir, si existe una valoración, $v$, tal que $v(F)=1$.
+!!!def:# Satisfactibilidad
+   Dada $F$ una fórmula proposicional, algunas definiciones previas y fundamentales para el tratamiento de la inferencia son:
+   * Dada una valoración, $v$, diremos que $F$ es **verdadera** en $v$, o que $v$ es **modelo** de $F$, si $v(F)=1$, y lo notaremos $v\models F$. En caso contrario, cuando $v(F)=0$, escribiremos $v\not\models F$ y diremos que $v$ es **contramodelo** de $F$.
+   * Decimos que $F$ es **válida** o una **Tautología** si es verdadera sea cual sea la valoración considerada. Como no depende de valoraciones, se puede escribir $\models F$ (sin hacer mención a las valoraciones).
+   * Decimos que es **Insatisfactible** (o una **Contradicción**) cuando nunca es verdadera, y decimos que es **Satisfactible** si es verdadera al menos una vez $^#$.
+
+!!!ejemplo:#
+   Por ejemplo:
+   1. La fórmula $p\vee \neg p$ es una tautología: sea cual sea el valor de $p$, la fórmula es cierta.
+   2. La fórmula $p\rightarrow q$ es satisfactible porque existen valoraciones que la hacen verdadera (por ejemplo, $v(p)=0$, $v(q)=1$ hace que $v(p\rightarrow q)=1$), pero no es tautología porque no lo hacen todas (por ejemplo, $v(p)=1$, $v(q)=0$ hace que $v(p\rightarrow q)=0$).
+
+!!!code:# Julia
+   <details>
+      Con las utilidades que tenemos definidas en Julia basta calcular las tablas de verdad de los ejemplos anteriores para verificar que son tautologías, satisfactibles o insatisfactibles. Por ejemplo:
+      ~~~~ Julia live
+      truth_table(p | !p)
+      ~~~~
+
+      ~~~~ Julia live
+      truth_table(p > q)
+      ~~~~
+      Y de forma similar a como construimos la función `truth_table`, podemos definir una función que calcule todos los modelos de una fórmula, devolviendo la colección de valoraciones que hacen verdadera la fórmula:
+      ~~~~Julia linenumbers
+      function models(f::FormulaPL)::Vector{Valuation}
+         # El orden de las variables se hereda del orden alfabético de sus nombres.
+         # Por eso hemos sobrecargado isless para el tipo Var_PL para que compare por 
+         # nombre.
+         vars = sort(collect(vars_of(f)))
+         n = length(vars)
+         
+         results = []
+         
+         # Generar todas las combinaciones posibles
+         for i in 0:(2^n - 1)
+            val = Valuation()   # Asignación de valores para las variables
+            binary = string(i, base=2, pad=n)   # Genera una cadena binaria de n bits
+            
+            for (j, var) in enumerate(vars)     # Asignar valores a las variables leyendo la cadena binaria
+                  val[var] = binary[j] == '1'
+            end
+            
+            result = evaluate(f, val)    # Evaluar la fórmula con la asignación actual
+            if result
+                  push!(results, val)              # Guardar la asignación si la fórmula es verdadera
+            end
+         end
+         
+         return results  # Devolver las valoraciones que hacen verdadera la fórmula
+      end
+      ~~~~
+      En el ejemplo anterior:
+      ~~~~ Julia live
+      models(p | !p)
+      ~~~~
+   </details>
+
+Los mismos conceptos se pueden aplicar a conjuntos de fórmulas, y no solo a fórmulas aisladas: un conjunto de fórmulas es satisfactible si existe una valoración que hace **verdaderas a todas las fórmulas del conjunto simultáneamente**.
+
+!!!note: Un método automático: la tabla de verdad
+   Además, **tenemos un método automático para saber si una fórmula es satisfactible**, **tautología** o **insatisfactible**: basta hacer la tabla de verdad de la fórmula y verificar si en el resultado hay alguna fila con $1$, si todas son $1$, o si todas son $0$ (respectivamente). 
+
+!!!code:# Julia
+   <details>
+   Es fácil crear una función que verifique si una fórmula es satisfactible, tautología o insatisfactible a partir de su tabla de verdad (mirando cómo se comporta en todas las posibles valoraciones). 
+   
+   A continuación se muestra un ejemplo de cómo se podría implementar esto en Julia, haciendo uso de la relación que existen entre estos conceptos (nos basamos en la detección de tautologías, que sigue un patrón similar al de las tablas de verdad):
+   ~~~~Julia linenumbers
+   # Función para verificar si una fórmula es tautología
+   function TAUT(f::FormulaPL)
+      vars = collect(vars_of(f))
+      n = length(vars)
+      
+      for i in 0:(2^n - 1)
+         val = Valuation()
+         binary = string(i, base=2, pad=n)
+         
+         for (j, var) in enumerate(vars)
+               val[var] = binary[j] == '1'
+         end
+         
+         if !evaluate(f, val)
+               return false
+         end
+      end
+      return true
+   end
+
+   # Función para verificar si una fórmula es contradicción
+   function UNSAT(f::FormulaPL)
+      return TAUT(-f)
+   end
+
+   # Función para verificar si una fórmula es satisfactible
+   function SAT(f::FormulaPL)
+      return !UNSAT(f)
+   end
+   ~~~~
+
+   Estas funciones son más eficientes que la generación de la tabla de verdad completa, ya que no necesitan imprimir todas las combinaciones posibles, sino que solo comprueban si hay al menos una valoración que hace verdadera la fórmula (en el caso de la satisfactibilidad).
+
+   Lo que permite hacer comprobaciones directas:
+   ~~~~ Julia live
+   # Verificar tautología, contradicción, satisfactibilidad
+
+   f_taut = p | -p
+   f_cont = p & -p
+   f_sat  = p & q
+
+   println("¿Es '$f_taut' tautología? $(TAUT(f_taut))")
+   ~~~~
+
+   ~~~~ Julia live
+   println("¿Es '$f_cont' contradicción? $(UNSAT(f_cont))")
+   ~~~~
+
+   ~~~~ Julia live
+   println("¿Es '$f_sat' satisfactible? $(SAT(f_sat))")
+   ~~~~
+   </details>
+
+
+!!!side:#
+   Solo crear las filas de la tabla requiere una cantidad exponencial de pasos.
+El problema evidente es que es un proceso muy laborioso hacer la tabla de verdad de la fórmula cuando el número de variables que intervienen es alto (algo que ocurre en los problemas del mundo real que son interesantes), ya que si tenemos $n$ variables en la fórmula, necesitaremos una tabla de verdad con $2^n$ casos distintos $^#$.
+
+Aunque no profundizaremos mucho en este análisis sobre la complejidad, es obligatorio decir aquí que el problema de saber si una fórmula es satisfactible (conocido como el **Problema SAT**) cae dentro de los que se denominan problemas **NP**, esencialmente, aquellos problemas en los que, si alguien nos da una posible solución, podemos *verificar* en tiempo polinomial si es correcta (en SAT basta evaluar la fórmula con la valoración propuesta), aunque encontrarla pueda ser mucho más costoso. Pero este, aparentemente, sencillo problema no solo es NP, sino que además es **NP-completo** [@cook1971], lo que significa que está entre los más complejos de los problemas NP: no se conoce ningún algoritmo polinomial para resolverlo (los que se conocen son **intratables** desde un punto de vista práctico cuando el tamaño del problema, el tamaño de la fórmula en este caso, es grande), y si tuviéramos una solución *polinomial* para él automáticamente tendríamos una solución polinomial para el resto de problemas NP.
+
+!!!note:Problema P $\stackrel{?}{=}$ NP
+   No estamos diciendo que los problemas como **SAT** no tengan una solución más eficiente, sino que, ahora mismo, no se conoce una solución eficiente, solo soluciones ineficientes, y es un problema abierto saber si realmente es así o no. La disyuntiva de saber si existe o no una solución buena (suele considerarse buena si el tiempo que tarda es polinomial en el tamaño de la entrada, y los problemas que son así se dice que forman la clase **P**) se conoce como el (famoso) **Problema P $\stackrel{?}{=}$ NP**.
+   
+   Aunque la impresión general es que no existen esas soluciones buenas para este tipo de problemas (es decir, la suposición general es que **P $\subsetneq$ NP**), todavía nadie ha sido capaz de probarlo y, de hecho, está considerado como uno de los problemas abiertos fundamentales del conocimiento humano. 
+   
+   Por ello, las soluciones que veremos más adelante relacionadas con **SAT** conseguirán facilitar la solución en algunos casos, pero nunca serán suficientemente buenas en todos los casos.
+
+Ahora ya podemos decir qué entendemos por consecuencia lógica que, como veremos, y la intuición dice, está íntimamente relacionado con la idea de implicación:
+
+!!!def:# Consecuencia Lógica
+   *Diremos que una fórmula, $F$, es **consecuencia lógica** de un conjunto finito de fórmulas, $U=\{F_1,⋯,F_n\}$, y lo  notaremos por $U\models F$, si se verifica que la fórmula $F_1 ∧ ⋯ ∧ F_n → F$ es una tautología.*
+
+!!!note: Consecuencia Lógica y Reducción al Absurdo
+   Como hemos dicho, la idea fundamental es la intuición de que la consecuencia lógica se relaciona, obviamente, con la implicación. Pero además, se puede probar (aunque no lo haremos) que *la definición anterior es equivalente a decir que el conjunto $\{F_1,⋯,F_n,¬F\}$ es insatisfactible* (no se pueden verificar todas las fórmulas simultáneamente), que viene a reflejar el método habitual de probar que algo es consecuencia lógica por medio de la **reducción al absurdo** (si suponemos lo contrario a lo que queremos probar, llegamos a una contradicción y, por tanto, lo que queríamos probar debe ser cierto, ya que solo tiene esas dos opciones).
+
+!!!code:# Julia
+   <details>
+   Para comprobar si una fórmula es consecuencia lógica de un conjunto de fórmulas, podemos implementar una función que verifique si se da la reducción al absurdo. A continuación se muestra un ejemplo de cómo se podría implementar esto en Julia:
+   ~~~~Julia linenumbers
+   # Función para verificar consecuencia lógica por reducción al absurdo
+   #       Γ ⊨ φ si y solo si Γ ∪ {¬φ} es insatisfactible
+
+   function LC(Γ::Vector{<:FormulaPL}, φ::FormulaPL)
+      return UNSAT(⋀([Γ...,!φ]))              # [Γ..., !φ] es la unión de Γ y ¬φ
+   end
+   ~~~~
+   Que se puede usar directamente teniendo en cuenta que el conjunto de premisas es una lista de fórmulas y la conclusión es una fórmula única. Por ejemplo:
+   ~~~~ Julia live
+   # Probemos que el Modus Ponens es una consecuencia lógica
+   Γ = [p > q, p]
+   φ = q
+   println("¿Se sigue '$φ' de las premisas {$(join(Γ, ", "))}? $(LC(Γ, φ))")
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: la consecuencia lógica, en la tabla de verdad
+   La tabla de verdad de $\{p\to q,\ q\to r\}$ y de $p\to r$ dibujada (cada fila es una valoración; verde = $1$, rojo = $0$), que la librería devuelve como datos con `tabla_verdad`. Que $p\to r$ sea consecuencia lógica de las otras dos significa que **en todas las filas en las que las premisas están en verde, la conclusión también lo está**; las filas en las que alguna premisa es falsa no importan. Cambia la conclusión (por ejemplo, por `r > p` o por `q`) y busca la fila que lo impide: es un **contramodelo**.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (ya cargado si has ejecutado el bloque anterior de Vis)
+
+   premisas_ej = [p > q, q > r]
+   conclusion_ej = p > r
+
+   cabecera, T = tabla_verdad([premisas_ej..., conclusion_ej])   # textos y matriz de 0/1
+   M = vcat(permutedims(cabecera), Int.(T))                        # la primera fila, los nombres
+   color_casilla(x) = x isa AbstractString ? :gray70 : (x == 1 ? :green : :red)
+
+   println("¿Es consecuencia lógica? ", LC(premisas_ej, conclusion_ej))
+   dibujar_tablero(M; color = color_casilla, tam_texto = 9, ancho = 90 * length(cabecera),
+                   titulo = "Premisas y conclusión")
+   ~~~~
+
+!!!side:#
+   Recuerda que, de todas formas, estos problemas son tan difíciles como SAT, que es NP-completo, por lo que no podemos tener la esperanza de conseguir métodos eficientes para resolverlos en todos los casos, pero sí que podemos conseguir métodos que sean eficientes en muchos casos prácticos.
+Al reducir la consecuencia lógica a comprobar una tautología o una satisfactibilidad, los métodos que tengamos para resolver estos otros problemas podrán ser aplicados directamente para poder resolver el problema de la inferencia. Por tanto, **ya tenemos un método para resolver el problema de la inferencia: tablas de verdad**, pero es un método demasiado primitivo e ineficiente para dar respuesta a muchos problemas interesantes, así que en lo que sigue nos centraremos en buscar algún otro método más elegante y, sobre todo, que proporcione un mayor control para adaptarnos a las características particulares de la fórmula $^#$.
+
+### Fórmulas Equivalentes
+
+Aunque una fórmula es una expresión rígida, es evidente que hay formas equivalentes de escribir las fórmulas (por ejemplo, las fórmulas $(p\wedge q)$ y $(q \wedge p)$ las interpretamos como la _misma_ fórmula), pero hay que expresar formalmente qué entendemos por ser **equivalentes**:
+
+!!!def:# Fórmulas equivalentes
+     Dos fórmulas, $F_1$ y $F_2$ se dicen **equivalentes** ($F_1 ≡ F_2$) si tienen la misma tabla de verdad o, lo que es lo mismo, si la fórmula $F_1 ↔ F_2$ es una tautología.
+
+!!!code:# Julia
+   <details>
+   Gracias a las funciones que hemos definido anteriormente, la implementación en Julia de un verificador de la equivalencia es directa:
+   ~~~~Julia linenumbers
+   # Función para verificar equivalencia lógica
+   function EQUIV(f1::FormulaPL, f2::FormulaPL)
+      return TAUT(f1 ~ f2)
+   end
+   ~~~~
+   Que se puede usar directamente sobre fórmulas:
+   ~~~~ Julia live
+   f_demorgan1 = !(p & q)
+   f_demorgan2 = !p | !q
+   println("¿Son equivalentes '$(f_demorgan1)' y '$(f_demorgan2)'? $(EQUIV(f_demorgan1, f_demorgan2))")
+   ~~~~
+   </details>
+
+Hay muchas reglas que permiten cambiar la expresión de una fórmula para obtener expresiones equivalentes, entre ellas:
+
+1. $F_1 ∧ F_2 ≡ F_2 ∧ F_1$
+1. $F_1 ∨ F_2 ≡ F_2 ∨ F_1$
+2. $F_1 → F_2 ≡ ¬ F_1 ∨ F_2$
+2. $F_1 ↔ F_2 ≡ (F_1 → F_2) ∧ (F_2 → F_1)$
+2. $¬(F_1 ∧ F_2) ≡ ¬F_1 ∨ ¬F_2$
+2. $¬(F_1 ∨ F_2) ≡ ¬F_1 ∧ ¬F_2$
+2. ...
+
+Las equivalencias permiten trabajar con versiones de las _mismas_ fórmulas que pueden ser más adecuadas para ser manipuladas con algoritmos específicos, como veremos a continuación.
+
+!!!side:#
+   Observa cómo todas ellas se calculan haciendo uso de **recursión en la estructura** de la fórmula. Es decir, se definen para las fórmulas más básicas (las variables) y luego se describe cómo afecta cada conectiva al resultado de cada una de las fórmulas componentes. Así se pueden aplicar de forma iterativa a fórmulas más complejas que se construyen a partir de las más simples.
+
+!!!code:# Julia
+   <details>
+   Algunas de estas equivalencias se pueden implementar directamente en Julia para simplificar fórmulas. A continuación mostramos las que usaremos para operaciones posteriores $^#$: las leyes de De Morgan, la eliminación de implicaciones y bicondicionales, el movimiento de negaciones hacia adentro, y las leyes distributivas.
+   ~~~~Julia linenumbers
+   # Función auxiliar para aplicar leyes de De Morgan
+   function demorgan(f::Neg_PL)
+      operand = f.operand
+      if isa(operand, And_PL)
+         return (!(operand.left) | !(operand.right))
+      elseif isa(operand, Or_PL)
+         return (!(operand.left) & !(operand.right))
+      else
+         return f
+      end
+   end
+
+   # Función para eliminar implicaciones y bicondicionales
+   function remove_imp(f::Var_PL)
+      return f
+   end
+
+   function remove_imp(f::Neg_PL)
+      return !(remove_imp(f.operand))
+   end
+
+   function remove_imp(f::And_PL)
+      return (remove_imp(f.left) & remove_imp(f.right))
+   end
+
+   function remove_imp(f::Or_PL)
+      return (remove_imp(f.left) | remove_imp(f.right))
+   end
+
+   function remove_imp(f::Imp_PL)
+      # p → q ≡ ¬p ∨ q
+      return (!(remove_imp(f.left)) | remove_imp(f.right))
+   end
+
+   function remove_imp(f::Iff_PL)
+      # p ↔ q ≡ (p → q) ∧ (q → p) ≡ (¬p ∨ q) ∧ (¬q ∨ p)
+      left_imp = (!(remove_imp(f.left)) | remove_imp(f.right))
+      right_imp = (!(remove_imp(f.right)) | remove_imp(f.left))
+      return (left_imp & right_imp)
+   end
+
+   # Función para mover negaciones hacia adentro (Forma Normal Negativa)
+   function move_!_in(f::Var_PL)
+      return f
+   end
+
+   function move_!_in(f::Neg_PL)
+      f_in = f.operand
+      if isa(f_in, Var_PL)
+         return f
+      elseif isa(f_in, Neg_PL)
+         # Doble negación
+         return move_!_in(f_in.operand)
+      elseif isa(f_in, And_PL)
+         # ¬(p ∧ q) ≡ ¬p ∨ ¬q
+         return (move_!_in(!(f_in.left)) | move_!_in(!(f_in.right)))
+      elseif isa(f_in, Or_PL)
+         # ¬(p ∨ q) ≡ ¬p ∧ ¬q
+         return (move_!_in(!(f_in.left)) & move_!_in(!(f_in.right)))
+      else
+         # ¬(φ → ψ) o ¬(φ ↔ ψ): eliminar → y ↔ y seguir introduciendo la negación
+         return move_!_in(!(remove_imp(f_in)))
+      end
+   end
+
+   function move_!_in(f::And_PL)
+      return (move_!_in(f.left) & move_!_in(f.right))
+   end
+
+   function move_!_in(f::Or_PL)
+      return (move_!_in(f.left) | move_!_in(f.right))
+   end
+
+   function move_!_in(f::Imp_PL)
+      return move_!_in(remove_imp(f))
+   end
+
+   function move_!_in(f::Iff_PL)
+      return move_!_in(remove_imp(f))
+   end
+
+   # Función para distribuir las disyunciones sobre las conjunciones (para FNC)
+   function dist_and_or(f::FormulaPL)
+      if isa(f, Var_PL) || isa(f, Neg_PL)
+         return f
+      elseif isa(f, And_PL)
+         left = dist_and_or(f.left)
+         right = dist_and_or(f.right)
+         return (left & right)
+      elseif isa(f, Or_PL)
+         left = dist_and_or(f.left)
+         right = dist_and_or(f.right)
+         
+         # Si uno de los operandos es una conjunción, distribuir
+         if isa(left, And_PL)
+               # (p ∧ q) ∨ r ≡ (p ∨ r) ∧ (q ∨ r)
+               return (dist_and_or(left.left | right) & dist_and_or(left.right | right))
+         elseif isa(right, And_PL)
+               # p ∨ (q ∧ r) ≡ (p ∨ q) ∧ (p ∨ r)
+               return (dist_and_or(left | right.left) & dist_and_or(left | right.right))
+         else
+               return (left | right)
+         end
+      elseif isa(f, Imp_PL) || isa(f, Iff_PL)
+         # Primero eliminar implicaciones y luego distribuir
+         return dist_and_or(remove_imp(f))
+      end
+   end
+
+   # Función para distribuir las conjunciones sobre las disyunciones (para FND)
+   function dist_or_and(f::FormulaPL)
+      if isa(f, Var_PL) || isa(f, Neg_PL)
+         return f
+      elseif isa(f, Or_PL)
+         left = dist_or_and(f.left)
+         right = dist_or_and(f.right)
+         return (left | right)
+      elseif isa(f, And_PL)
+         left = dist_or_and(f.left)
+         right = dist_or_and(f.right)
+         
+         # Si uno de los operandos es una disyunción, distribuir
+         if isa(left, Or_PL)
+               # (p ∨ q) ∧ r ≡ (p ∧ r) ∨ (q ∧ r)
+               return (dist_or_and(left.left & right) | dist_or_and(left.right & right))
+         elseif isa(right, Or_PL)
+               # p ∧ (q ∨ r) ≡ (p ∧ q) ∨ (p ∧ r)
+               return (dist_or_and(left & right.left) | dist_or_and(left & right.right))
+         else
+               return (left & right)
+         end
+      elseif isa(f, Imp_PL) || isa(f, Iff_PL)
+         # Primero eliminar implicaciones y luego distribuir
+         return dist_or_and(remove_imp(f))
+      end
+   end
+   ~~~~
+   Estas equivalencias, junto con un pequeño programa de control para ir ejecutando transformaciones sucesivas, puede simplificar drásticamente la complejidad de algunas fórmulas:
+   ~~~~Julia
+   # Ejemplo de simplificación de una fórmula
+   simplify(p & (q > p))
+   ~~~~Julia output
+   p
+   ~~~~
+   Aunque, por reducir la complejidad del libro, no podrás encontrar estas funciones de simplificación genéricas en la librería que se ofrece, que solo incluye las transformaciones y equivalencias que permiten generar las formas normales.
+   </details>
+
+### Formas Normales
+
+Las transformaciones por equivalencia permiten, por ejemplo, obtener representaciones estándares de las fórmulas que se pueden usar para aplicar algoritmos específicos, como el algoritmo **DPLL** que veremos a continuación.
+
+Con el fin de simplificar la notación de estas representaciones introducimos el concepto de **literal**: 
+
+!!!def:# Literal
+   Un **literal** es una variable proposicional o la negación de una variable proposicional.
+   
+!!!ejemplo:#
+   Por ejemplo, son literales: $p$, $¬p$, $q$, $¬q$, ...
+   
+!!!note
+   En general, si tenemos que $L$ es un literal, notaremos por $L^c$ al **literal complementario** (es decir, si $L=p$, entonces $L^c=¬p$, pero si $L=¬p$, entonces $L^c= p$).
+
+!!!def:# Formas Normales
+   Una fórmula se dice que está en **Forma Normal Conjuntiva** (**FNC**) si está escrita como conjunción de disyunciones de literales, es decir: $$F = (L_{11} ∨ ⋯ ∨ L_{1n_1}) ∧ (L_{21} ∨ ⋯ ∨ L_{2n_2}) ∧ ⋯ ∧ (L_{m1} ∨ ⋯ ∨ L_{mn_m})$$
+   donde los $L_{ij}$ son literales.
+
+   Una fórmula se dice que está en **Forma Normal Disyuntiva** (**FND**) si está escrita como disyunción de conjunciones de literales, es decir: $$F = (L_{11} ∧ ⋯ ∧ L_{1n_1}) ∨ (L_{21} ∧ ⋯ ∧ L_{2n_2}) ∨ ⋯ ∨ (L_{m1} ∧ ⋯ ∧ L_{mn_m})$$
+   donde los $L_{ij}$ son literales.
+
+!!!ejemplo:#
+   Por ejemplo: 
+   $$(p ∨ q ∨ ¬r) ∧ (¬p ∨ ¬q) ∧ (q ∨ r)$$
+   está en escrita en Forma Normal Conjuntiva.
+
+Lo interesante es que se puede probar que cualquier fórmula se puede convertir en otra equivalente expresada en FNC y FND (las dos formas son posibles, siempre), por lo que los métodos que veremos que hacen uso de una forma normal concreta se pueden aplicar a cualquier fórmula, siempre y cuando se transforme previamente a este formato.
+
+!!!def:# Leyes de Transformación
+   Las leyes habituales que permiten transformar una fórmula cualquiera en una equivalente en **FNC** o **FND** son (los pasos 1 a 3 son comunes para llegar a ambas formas, pero el paso 4 es diferente dependiendo de la forma que queramos obtener):
+   * **Paso 1**: Eliminar los bicondicionales usando la equivalencia:$$A ↔ B ≡ (A → B) ∧ (B → A)$$
+   * **Paso 2**: Eliminar los condicionales usando la equivalencia: $$A → B ≡ ¬A ∨ B$$
+   * **Paso 3**: Interiorizar las negaciones usando las equivalencias: $$¬(A ∧ B) ≡ ¬A ∨ ¬B$$ $$¬(A ∨ B) ≡ ¬A ∧ ¬B$$ $$¬¬A ≡ A$$
+   * **Paso 4a (para FNC)**: Interiorizar las disyunciones usando la equivalencia: $$A ∨ (B ∧ C) ≡ (A ∨ B) ∧ (A ∨ C)$$
+   * **Paso 4b (para FND)**: Interiorizar las conjunciones usando la equivalencia: $$A ∧ (B ∨ C) ≡ (A ∧ B) ∨ (A ∧ C)$$
+
+
+!!!code:# Julia
+   <details>
+   Gracias a las transformaciones definidas anteriormente, la implementación en Julia es una traducción inmediata de las Leyes de Transformación anteriores:
+   ~~~~Julia linenumbers
+   # Función para convertir a Forma Normal Conjuntiva (CNF)
+   function to_CNF(f::FormulaPL)
+      # Paso 1 y 2: Eliminar implicaciones y bicondicionales
+      step1 = remove_imp(f)
+      
+      # Paso 3: Mover negaciones hacia adentro
+      step2 = move_!_in(step1)
+      
+      # Paso 4a: Distribuir ∨ sobre ∧
+      step3 = dist_and_or(step2)
+      
+      return step3
+   end
+
+   # Función para convertir a Forma Normal Disyuntiva (DNF)
+   function to_DNF(f::FormulaPL)
+      # Paso 1 y 2: Eliminar implicaciones y bicondicionales
+      step1 = remove_imp(f)
+      
+      # Paso 3: Mover negaciones hacia adentro
+      step2 = move_!_in(step1)
+      
+      # Paso 4b: Distribuir ∧ sobre ∨
+      step3 = dist_or_and(step2)
+      
+      return step3
+   end
+   ~~~~
+   Que se puede probar directamente con una fórmula. Por ejemplo:
+   ~~~~ Julia live
+   f = (p > q) & (q > r)
+   println("Fórmula original: $f")
+   ~~~~
+
+   ~~~~ Julia live
+   println("CNF: $(to_CNF(f))")
+   ~~~~
+
+   ~~~~ Julia live
+   println("DNF: $(to_DNF(f))")
+   ~~~~
+   </details>
+
+#### Cláusulas
+
+!!!side:#
+   En realidad, la FNC y la Forma Clausal no son exactamente lo mismo, ya que la FNC es una forma normal que usa la representación por medio de conectivas (es decir, conjunción de disyunciones) mientras que la Forma Clausal usa una representación conjuntista. Esta diferencia es claramente visible en su tratamiento en Julia. Sin embargo, en muchos contextos se usa indistintamente para referirse a la misma idea.
+En lo que sigue vamos a usar la FNC de la fórmula (es decir, que suponemos que la fórmula se ha expresado equivalentemente como una conjunción de disyunciones). Como hemos visto que siempre es posible, podemos considerar que estamos trabajando con un conjunto de $m$ disyunciones, y cada disyunción, que llamamos **cláusula**, es un conjunto de literales. Por esta razón, es común llamar también **Forma Clausal** a la FNC, que pasa a ser representada y manipulada como un conjunto de cláusulas, es decir, un conjunto de conjuntos de literales $^#$:
+
+$$F = \left\{\{L_{11},⋯, L_{1n_1}\},\ \{L_{21},⋯,L_{2n_2}\},⋯,\{L_{m1},⋯,L_{mn_m}\}\right\} $$
+
+Además, esta misma representación vale para fórmulas individuales o para conjuntos de fórmulas que deben ser simultáneamente satisfechas, en ambos casos pueden ser representados uniformemente como conjuntos de conjuntos de literales.
+
+!!!code:# Julia
+   <details>
+   En Julia, las estructuras para representar literales y cláusulas, las funciones para calcular formas clausales (usando FNC) se podrían dar como:
+
+   ~~~~Julia linenumbers
+   # Tipo para representar literales en DPLL
+   struct Literal
+      variable::Var_PL
+      positive::Bool
+   end
+
+   # Tipo para representar cláusulas (disyunción de literales)
+   struct Clause
+      literals::Set{Literal}
+   end
+
+   # Función para convertir una fórmula a Forma Clausal (vía CNF)
+   function to_CF(f::FormulaPL)
+      f_cnf = to_CNF(f)
+      CF1 = clauses_of(f_cnf)     # una cláusula por cada disyunción de la FNC
+      CF2 = clean_CF(CF1)         # se eliminan las tautologías
+      return CF2
+   end
+
+   function clauses_of(f::FormulaPL)
+      ... devuelve las cláusulas de f
+   end
+
+   # Una cláusula que contiene un literal y su negado (p ∨ ¬p ∨ ...) es una
+   # tautología: se satisface siempre, así que no aporta nada y se elimina
+   function clean_CF(Cs::Vector{Clause})
+      return [C for C in Cs if !is_tautology(C)]
+   end
+
+   ~~~~
+
+   Lo que  nos permite calcular directamente la forma clausal de una fórmula:
+   ~~~~ Julia live
+   f = to_CF((p ~ q) ~ (q | p))     # un vector de cláusulas
+   foreach(println, f)              # una cláusula por línea
+   ~~~~
+
+   Especialmente interesante es la función `apply_val`, que permite aplicar un valor a una de las variables de un conjunto de cláusulas, eliminando aquellas cláusulas que se satisfacen con esta asignación y simplificando las restantes (eliminando el literal contrario de las cláusulas que no se satisfacen):
+
+   ~~~~Julia linenumbers
+   # Función para aplicar una asignación a un conjunto de cláusulas
+   function apply_val(Cs::Vector{Clause}, var::Var_PL, value::Bool)
+      new_Cs = Clause[]
+      
+      for C in Cs
+         new_Ls = Set{Literal}()
+         C_sat = false
+         
+         for L in C.literals
+               if L.variable == var
+                  # Si el literal coincide con la asignación, la cláusula se satisface
+                  if L.positive == value
+                     C_sat = true
+                     break
+                  end
+                  # Si no coincide, el literal se hace falso y se elimina
+               else
+                  # Mantener literales de otras variables
+                  push!(new_Ls, L)
+               end
+         end
+         
+         # Si la cláusula no se satisfizo completamente, agregar la versión simplificada
+         if !C_sat
+               push!(new_Cs, Clause(new_Ls))
+         end
+      end
+      
+      return new_Cs
+   end
+   ~~~~
+   De esta forma, podemos manipular la forma clausal de una fórmula y aplicar asignaciones de valores a las variables, lo que es esencial para el algoritmo DPLL que veremos a continuación:
+   ~~~~ Julia live
+   f = to_CF((p ~ q) ~ (q | p))
+   foreach(println, apply_val(f, p, true))     # las cláusulas que quedan con p = 1
+   ~~~~
+   </details>
+
+### DPLL
+
+!!!side:#
+   En cierta forma, este algoritmo es como el método habitual para resolver un sudoku, si tenemos ya algunos números seguros, su conocimiento se propaga a través del sudoku y nos permite asegurar más posiciones, y si llegamos a un callejón sin salida lo más normal es hacer suposiciones acerca de alguna de las casillas sin fijar, valorando cómo evoluciona el puzzle para cada uno de sus posibles valores.
+
+   Además, veremos en un capítulo posterior que DPLL es, esencialmente, un caso particular de uno de los métodos que se pueden seguir para la resolución general de Problemas de Satisfacción de Restricciones.
+**DPLL** es un algoritmo para decidir la satisfactibilidad de una fórmula (o conjunto de fórmulas) a partir de su forma clausal. Fue propuesto en 1960 por Davis y Putnam [@davis1960], y posteriormente refinado en 1962 por Davis, Logemann y Loveland [@davis1962] (de ahí el nombre completo del algoritmo, DPLL). Este algoritmo es la base de la mayoría de los algoritmos actuales que resuelven el problema SAT y que se usan en entornos profesionales $^#$.
+
+!!!def:# DPLL
+   El **algoritmo DPLL** consta de dos partes bien diferenciadas que se van alternando en caso de necesidad. En cualquier momento de la ejecución del algoritmo, $S$ denota el conjunto de cláusulas actual:
+   
+   1. **Propagación de unidades**, simplifica el conjunto de cláusulas sobre el que se trabaja. Si existe alguna cláusula unitaria, se elige una de ellas, $\{L\}\in S$, y se aplican consecutivamente las dos reglas siguientes (y se repite mientras queden cláusulas unitarias):
+      1. **Subsunción unitaria**. Se eliminan todas las cláusulas que contengan el literal $L$ (incluida la propia cláusula $\{L\}$).
+      2. **Resolución unidad**. Se elimina el literal complementario, $L^c$, de todas las cláusulas en las que éste aparezca (el resto de la cláusula permanece).
+      3. El resto de cláusulas, en las que no aparece $L$ ni $L^c$, se dejan igual.
+   2. **División**, si no hay unidades que propagar en $S$, se elige un literal $L$ que aparezca en una de las cláusulas que permanecen y se consideran por separado los conjuntos de cláusulas: $S∪ \{L\}$ y $S∪ \{L^c\}$. A continuación aplicamos recursivamente el procedimiento a ambos conjuntos (que ya tienen las cláusulas unitarias que acabamos de introducir y, por tanto, en ambas ramas se podrá aplicar el paso de **Propagación de unidades** anterior).
+
+   **Importante**. Si hay unidades, es obligatorio hacer el paso 1. En caso contrario, se aplica el paso 2.
+
+El algoritmo va ramificando el proceso y **cada rama puede dar lugar a una solución distinta** al problema de la satisfactibilidad (o puede indicar que con esa combinación de valores no hay solución):
+
+1. Si en una rama aparece una contradicción (una cláusula unitaria, $\{L\}$, y su cláusula unitaria complementaria, $\{L^c\}$, de forma simultánea), esa rama no proporciona una solución, pero podría haber otra rama que sí lo hiciera. En realidad, la ejecución del paso 1 del algoritmo hace que una de las cláusulas unitarias se vacíe, quedando la cláusula vacía (☐), lo que indica que esa rama no proporciona una solución. 
+2. Si en una rama no aparece una contradicción, esa rama proporciona una valoración que hace satisfactible la forma clausal original. 
+3. Si todas las ramas son contradictorias, la forma clausal original es una contradicción. 
+4. Además, si consideramos **todas las posibles ramas** que genera el algoritmo (solo con los dos pasos anteriores), **obtenemos todos los posibles modelos** de la fórmula. Ten en cuenta que cada rama exitosa da una valoración *parcial* (las variables que no se han llegado a asignar pueden tomar cualquier valor), que puede representar varios modelos. Esto deja de ser cierto si se añaden reglas que descartan ramas, como la del literal puro que usa la implementación de más abajo.
+5. Pero si solo deseamos saber si es satisfactible (y un modelo que la satisfaga), basta parar en la primera rama que proporcione una solución.
+
+!!!ejemplo:#
+   Veamos un ejemplo gráfico de cómo aplicar este algoritmo:
+   
+   ![](img/dpll_arbol_completo.png width="60%")
+   
+   En el ejemplo anterior, la rama derecha proporciona un modelo ($p=0,\ q=0,\ r=1$), por lo que la fórmula es satisfactible; mientras que las ramas izquierdas llegan a contradicción (ya que requieren que sean simultáneamente ciertas $r$ y $¬r$, que generan en el paso siguiente una cláusula vacía) y no pueden proporcionar modelos. 
+   
+   Como al menos una rama proporciona modelos, la fórmula original es satisfactible. Si ninguna rama proporcionara modelos (es decir, si en todas las ramas llegáramos a una contradicción), entonces la fórmula sería insatisfactible. Como la fórmula tiene $3$ variables, podría llegar a tener $2^3=8$ modelos distintos, pero solo tiene $1$, por lo que no es tautología (porque las otras 7 valoraciones no son modelos).
+
+!!!code:# Julia
+   <details>
+   La implementación que hemos desarrollado en Julia sigue los pasos descritos, pero se añade una optimización menor que puede eliminar muchos pasos: si aparece un literal puro (un literal cuyo complementario no aparece en ninguna cláusula), podemos hacerlo verdadero y eliminar todas las cláusulas que lo contienen: como su complementario no aparece en ninguna, las demás cláusulas no cambian y no se pierde la satisfactibilidad.
+   
+   Observa que la función principal de DPLL es recursiva, y no solo recibe como entrada el conjunto de cláusulas, sino también un diccionario que representa la asignación actual de valores a las variables. Este diccionario (inicialmente vacío) se va actualizando a medida que se van aplicando los pasos de DPLL y obteniendo las asignaciones de valores a las variables.
+   
+   Hemos añadido también funciones auxiliares que hacen uso de esta función principal pero pasan primero una fórmula a su forma clausal y luego aplican el algoritmo DPLL para verificar la satisfactibilidad de la fórmula:
+
+   ~~~~Julia linenumbers
+   # Función para encontrar cláusulas unitarias (cláusulas con un solo literal)
+   function unit_clauses(Cs::Vector{Clause})
+      return [first(C.literals) for C in Cs if length(C.literals) == 1]
+   end
+
+   # Función para encontrar literales puros (aparecen solo en forma positiva o negativa)
+   function pure_literals(Cs::Vector{Clause})
+      pos_vars = Set{Var_PL}()
+      neg_vars = Set{Var_PL}()
+
+      # pos_vars = [L.variable for C in Cs for L in C.literals if L.positive]
+      # neg_vars = [L.variable for C in Cs for L in C.literals if !L.positive]
+      # Literales positivos puros: pos_vars - neg_vars
+      # Literales negativos puros: neg_vars - pos_vars
+      
+      for C in Cs
+         for L in C.literals
+               if L.positive
+                  push!(pos_vars, L.variable)
+               else
+                  push!(neg_vars, L.variable)
+               end
+         end
+      end
+      
+      pure_Ls = Literal[]
+      vars = union(pos_vars, neg_vars)
+      
+      for var in vars
+         if var in pos_vars && !(var in neg_vars)
+               push!(pure_Ls, Literal(var, true))
+         elseif var in neg_vars && !(var in pos_vars)
+               push!(pure_Ls, Literal(var, false))
+         end
+      end
+      
+      return pure_Ls
+   end
+
+   # Función principal del algoritmo DPLL
+   #    es recursiva, así que debe manejar los casos base y la propagación de 
+   #       literales unitarios y puros.
+
+   function DPLL(Cs::Vector{Clause}, val::Valuation = Valuation())
+      # Caso base: si no hay cláusulas, la fórmula es satisfactible, con la valoración actual
+      if isempty(Cs)
+         return true, val
+      end
+      
+      # Si hay una cláusula vacía, la fórmula es insatisfactible. No hay valoración que la satisfaga.
+      for C in Cs
+         if isempty(C.literals)
+               return false, Dict{Var_PL, Bool}()
+         end
+      end
+      
+      # Propagación de literales unitarios
+      for L in unit_clauses(Cs)
+         new_val = copy(val)
+         new_val[L.variable] = L.positive
+         new_Cs = apply_val(Cs, L.variable, L.positive)
+         return DPLL(new_Cs, new_val)
+      end
+      
+      # Eliminación de literales puros
+      pure_Ls = pure_literals(Cs)
+      for L in pure_Ls
+         new_val = copy(val)
+         new_val[L.variable] = L.positive
+         new_Cs = apply_val(Cs, L.variable, L.positive)
+         return DPLL(new_Cs, new_val)
+      end
+
+      # Si no hay literales unitarios ni puros, procedemos a la división
+      
+      # Backtracking: elegir una variable y probar ambos valores
+      vars = vars_of(Cs)
+      unassigned_vars = setdiff(vars, keys(val))
+      
+      if isempty(unassigned_vars)
+         return true, val
+      end
+      
+      # Elegir una variable no asignada: la primera en orden alfabético (así el árbol es
+      #  siempre el mismo). Aquí se puede implementar una heurística más avanzada si se desea
+      chosen_var = minimum(unassigned_vars)
+      
+      # Probar con valor true
+      new_val_true = copy(val)
+      new_val_true[chosen_var] = true
+      new_Cs_true = apply_val(Cs, chosen_var, true)
+      satisfiable_true, result_val = DPLL(new_Cs_true, new_val_true)
+      
+      if satisfiable_true
+         return true, result_val
+      end
+      
+      # Probar con valor false
+      new_val_false = copy(val)
+      new_val_false[chosen_var] = false
+      new_Cs_false = apply_val(Cs, chosen_var, false)
+      return DPLL(new_Cs_false, new_val_false)
+   end
+
+   # Función para resolver y obtener la valoración satisfactoria, mostrando el resultado.
+   #   (Función auxiliar de este capítulo: no está en PL.jl. Allí, DPLL(f) devuelve
+   #    directamente (satisfactible, valoración) y DPLL_SAT(f) solo el booleano.)
+   function DPLL_solve(f::FormulaPL)
+      try
+         Cs = to_CF(f)
+         satisfiable, val = DPLL(Cs)
+         
+         if satisfiable
+               println("La fórmula '$f' es SATISFACTIBLE")
+               println("Modelo:")
+               for (var, value) in sort(collect(val))
+                  println("  $var = $(value ? "V" : "F")")
+               end
+               return true, val
+         else
+               println("La fórmula '$f' es INSATISFACTIBLE")
+               return false, Dict{Var_PL, Bool}()
+         end
+      catch e
+         println("Error al procesar la fórmula: $e")
+         return false, Dict{Var_PL, Bool}()
+      end
+   end
+   ~~~~
+
+   Que se puede probar directamente con una fórmula. Con la librería, `DPLL(f)` pasa la fórmula a forma clausal y devuelve el par (satisfactible, valoración). Por ejemplo:
+
+   ~~~~ Julia live
+   # Fórmula satisfactible
+   f1 = (p | q) & (!p | r) & (!q | !r)
+   DPLL(f1)
+   ~~~~
+
+   El modelo encontrado no tiene por qué ser el único: esta fórmula tiene dos, $p=0,\ q=1,\ r=0$ y $p=1,\ q=0,\ r=1$, y se obtiene uno u otro según la variable que se elija en cada división (la librería elige la primera en orden alfabético; con otro criterio podría salir el otro modelo). Las variables que no aparezcan en el modelo pueden tomar cualquier valor.
+
+   ~~~~ Julia live
+   # Fórmula insatisfactible
+   f2 = (p > q) & p & !q
+   DPLL(f2)
+   ~~~~
+
+   En la librería de prácticas (`PL.jl`), `DPLL` admite además un argumento opcional `nodo` con el que va guardando cada paso que da (propagación de un literal unitario o puro, o cada valor probado en la división) como un nodo de un árbol. La función `arbol_DPLL(Cs)` devuelve ese árbol de búsqueda junto con la respuesta, y en `Logica.jl` se dibuja para ver dónde se propaga, dónde se divide y dónde hay vuelta atrás.
+   </details>
+
+!!!code: Pruébalo: el árbol de búsqueda de DPLL
+   El conjunto de cláusulas $S$ del ejemplo gráfico anterior, resuelto con el `DPLL` de la librería, que guarda cada paso con `arbol_DPLL`. En cada nodo, las cláusulas que quedan; en cada arista, la asignación que se ha hecho (y si viene de un literal unitario o puro, o de una división); en verde, la rama que acaba sin cláusulas (SAT), y en rojo las que llegan a la cláusula vacía ☐. Aquí el árbol coincide con el del ejemplo: también divide primero por $p$ y después por $q$ y, como el único modelo está en la última rama, recorre todas. Con otras fórmulas no tiene por qué coincidir, porque la implementación divide siempre por la primera variable en orden alfabético de las que quedan, usa también literales puros y se detiene en la primera rama satisfactible. Prueba con otras fórmulas: una insatisfactible como `(p | q) & (p | -q) & (-p | q) & (-p | -q)`, o añade cláusulas a `S`.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+   p, q, r = vars(:p, :q, :r)
+
+   S = (p | q | r) & (-p | q | r) & (p | -q) & (p | r) & (-p | -q | r) & (-p | q | -r) & (-p | -q | -r)
+   raiz, sat, val = arbol_DPLL(to_CF(S))     # el árbol de búsqueda, la respuesta y el modelo
+   println("¿Satisfactible? $sat   Modelo: $val")
+
+   # En cada nodo, las cláusulas que quedan (una por línea), o su estado final
+   function etiqueta_DPLL(nodo)
+       nodo.estado == :sat   && return "SAT"
+       nodo.estado == :unsat && return "☐\nUNSAT"
+       length(nodo.clausulas) > 7 && return "$(length(nodo.clausulas)) cláusulas"
+       return join(string.(nodo.clausulas), "\n")
+   end
+   color_DPLL(nodo) = nodo.estado == :sat ? :green : (nodo.estado == :unsat ? :red : :aliceblue)
+
+   figura = dibujar_arbol(raiz, n -> n.hijos; etiqueta = etiqueta_DPLL, color = color_DPLL,
+                          etiqueta_arista = (padre, hijo) -> hijo.paso,
+                          max_profundidad = 30, tam_texto = 8,
+                          titulo = "Árbol de DPLL: $(sat ? "satisfactible" : "insatisfactible")")
+   # Más alto por nivel, para que las cajas no tapen el texto de las aristas
+   niveles(n) = 1 + maximum(niveles.(n.hijos); init = 0)
+   hojas(n) = isempty(n.hijos) ? 1 : sum(hojas.(n.hijos))
+   plot!(figura, size = (max(420, 220 * hojas(raiz)), 150 * niveles(raiz) + 60))
+   ~~~~
+
+
+#### DPLL e Inferencia
+
+Como hemos visto que el problema de la inferencia se puede reducir a una verificación de satisfactibilidad, podemos usar DPLL para resolver el problema de inferencia:
+
+!!!note:Aplicación a la Consecuencia Lógica
+   En resumen, si queremos resolver el problema de saber si una cierta fórmula es consecuencia lógica (la podemos deducir/inferir) de un conjunto de fórmulas (hipótesis), formalmente, $\{F_1,\dots,F_n\}\models F$, los pasos a seguir serían:
+   1. Convertimos el problema en **verificar si $\{F_1,\dots,F_n,\neg F\}$ es satisfactible o no**, es decir, si somos capaces de encontrar un modelo que verifique todas esas fórmulas simultáneamente o no.
+   2. **Pasamos cada una de esas fórmulas a forma clausal** (FNC). Se hace por separado para cada fórmula y después se considera el conjunto de todas las cláusulas obtenidas por todas las fórmulas: $\{C_1,\dots,C_m\}$ (da lo mismo que pasar a forma clausal la conjunción de todas ellas, que es lo que hacen los bloques de código de más abajo).
+   3. **Aplicamos DPLL** al conjunto de cláusulas obtenido.
+   4. **Si encontramos un modelo** (una da las ramas de **DPLL** proporciona una solución), **entonces la consecuencia lógica NO es cierta**, $F$ no se deduce de $\{F_1,\dots,F_n\}$ (no significa que $F$ no sea cierta, sino que no es consecuencia de las demás).
+   5. **Si no encontramos un modelo** (todas las ramas de **DPLL** llegan a una contradicción), **entonces la consecuencia lógica SÍ es cierta**, es decir, que $F$ sí se deduce de las demás.
+
+!!!code:# Julia
+   <details>
+   A continuación se muestra una función que implementa el proceso de inferencia lógica usando DPLL, siguiendo los pasos descritos:
+   ~~~~Julia linenumbers
+   # Función para verificar consecuencia lógica usando DPLL
+   # Γ ⊨ φ si y solo si Γ ∪ {¬φ} es insatisfactible
+   #   (Versión explicada, que muestra cada paso. La de PL.jl, DPLL_LC(Γ, φ),
+   #    hace lo mismo sin imprimir nada y solo devuelve true o false.)
+
+   function DPLL_LC(Γ::Vector{<:FormulaPL}, φ::FormulaPL)
+      println("=== VERIFICACIÓN DE CONSECUENCIA LÓGICA CON DPLL ===")
+      println("Premisas:")
+      for (i, F) in enumerate(Γ)
+         println("  F$i: $F")
+      end
+      println("Conclusión: $φ")
+      println()
+      
+      # Crear la fórmula Γ ∧ ¬φ
+      # Donde Γ es la conjunción de todas las premisas
+      # y φ es la conclusión
+      
+      # Si no hay premisas, verificar si la conclusión es una tautología
+      if isempty(Γ)
+         println("No hay premisas. Verificando si la conclusión es una tautología...")
+         SAT = DPLL_SAT(!(φ))
+         is_consequence = !SAT
+         
+         println("¬($φ) es $(SAT ? "satisfactible" : "insatisfactible")")
+         println("Por tanto, $φ $(is_consequence ? "ES" : "NO ES") una tautología")
+         return is_consequence
+      end
+         
+      # Crear Γ ∧ ¬φ
+      test_formula = ⋀(Γ) & !(φ)
+      println("Fórmula a verificar: $test_formula")
+      println()
+      
+      # Usar DPLL para verificar si Γ ∧ ¬φ es satisfactible
+      println("Aplicando DPLL para verificar satisfactibilidad...")
+      try
+         Cs = to_CF(test_formula)
+         println("Cláusulas en FNC:")
+         for (i, C) in enumerate(Cs)
+               println("  C$i: $C")
+         end
+         println()
+         
+         satisfiable, val = DPLL(Cs)
+         
+         if satisfiable
+               println("La fórmula Γ ∧ ¬φ es SATISFACTIBLE")
+               println("Contraejemplo encontrado:")
+               for (var, value) in sort(collect(val))
+                  println("  $var = $(value ? "V" : "F")")
+               end
+               println()
+               println("RESULTADO: $φ NO ES consecuencia lógica de las premisas")
+               return false
+         else
+               println("La fórmula Γ ∧ ¬φ es INSATISFACTIBLE")
+               println()
+               println("RESULTADO: $φ ES consecuencia lógica de las premisas")
+               return true
+         end
+         
+      catch e
+         println("Error al procesar con DPLL: $e")
+         println("Intentando con método directo...")
+         return LC(Γ, φ)
+      end
+   end
+
+   # Función auxiliar para casos simples con sintaxis más conveniente
+   function DPLL_LC(F::FormulaPL, φ::FormulaPL)
+      return DPLL_LC([F], φ)
+   end
+   ~~~~
+   Que podemos usar de forma similar a como usamos la función `LC` que vimos en el caso de las tablas de verdad. Con la librería, en la que `DPLL_LC` solo devuelve `true` o `false`, podemos reproducir los mismos pasos a mano. Por ejemplo:
+   ~~~~ Julia live
+   # Crear variables
+   p, q, r = vars("p", "q", "r")
+
+   # Definir premisas
+   Γ = [
+      p > q,          # p → q
+      q > r,          # q → r
+      p               # p
+      ]
+
+   # Definir conclusión
+   φ = r      # Por tanto r
+
+   # Los pasos: cláusulas de Γ ∪ {¬φ} y DPLL sobre ellas
+   Cs = to_CF(⋀(Γ) & !φ)
+   println("Cláusulas en FNC: ", join(string.(Cs), ", "))
+   satisfactible, val = DPLL(Cs)
+   println(satisfactible ? "Γ ∪ {¬φ} es SATISFACTIBLE (contraejemplo: $val): φ NO es consecuencia" :
+                           "Γ ∪ {¬φ} es INSATISFACTIBLE: φ SÍ es consecuencia")
+
+   # Verificar consecuencia lógica (todo lo anterior, en una llamada)
+   DPLL_LC(Γ, φ)
+   ~~~~
+   </details>
+
+!!!note:Sobre la automatización
+   Aunque en general los procesos que se siguen para obtener nuevos resultados matemáticos no son automatizables (es decir, no se pueden programar en una máquina), hemos visto que el caso de la LP sí lo es.
+   
+   Ya vimos que el método más directo, y más incómodo, es construyendo una tabla de verdad (de tamaño exponencial). Pero hemos visto ahora otro algoritmo, DPLL, que es fácilmente implementable (apenas usando algunas estructuras de listas o similares) y que es más recomendable para disponer de una implementación práctica. 
+
+   A pesar de todo, no debemos olvidar que el problema que está detrás es **SAT**, un problema **NP**-completo, y, por tanto, no debemos poner nuestras esperanzas en conseguir algoritmos que rebajen el problema de la inferencia (ni siquiera en LP) y que lo conviertan en un problema tratable para todos los casos: nos conformamos con obtener métodos que sean suficientemente buenos como para poder atacar problemas con un gran número de variables en muchos casos.
+
+### Otros métodos de inferencia
+
+DPLL no es el único método para decidir la consecuencia lógica. Veamos, sin entrar en detalles, otros dos que han tenido mucha importancia en la historia de la IA.
+
+#### Resolución
+
+!!!def:# Regla de Resolución
+   De dos cláusulas que contienen un literal y su complementario se deduce la cláusula formada por todos los demás literales de ambas:
+   $$\frac{A \vee p \quad , \quad B \vee \neg p}{A \vee B}$$
+   donde $A$ y $B$ son disyunciones de literales (posiblemente vacías). La cláusula obtenida se llama **resolvente**.
+
+Es fácil comprobar que es una regla correcta: si $p$ es cierta, la segunda cláusula obliga a que lo sea $B$, y si $p$ es falsa, la primera obliga a que lo sea $A$. La **resolución unidad** que usa DPLL es el caso particular en que una de las dos cláusulas es unitaria. Para decidir si $\{F_1,\dots,F_n\}\models F$ se sigue el mismo esquema que con DPLL: se pasa $\{F_1,\dots,F_n,\neg F\}$ a forma clausal y se aplica la regla de resolución repetidamente; si en algún momento se obtiene la **cláusula vacía** ($\square$, la resolvente de $p$ y $\neg p$), el conjunto es insatisfactible y la consecuencia lógica es cierta. Este método (**refutación por resolución**) es **completo**: si la consecuencia es cierta, siempre se acaba obteniendo la cláusula vacía.
+
+!!!ejemplo:#
+   En el ejemplo de la sección anterior, de las cláusulas $\{\neg p \vee q,\ \neg q \vee r,\ p,\ \neg r\}$ se obtienen, por resolución:
+   * de $p$ y $\neg p \vee q$: la resolvente $q$;
+   * de $q$ y $\neg q \vee r$: la resolvente $r$;
+   * de $r$ y $\neg r$: la cláusula vacía $\square$.
+
+   Por tanto, $r$ es consecuencia lógica de $\{p \to q,\ q \to r,\ p\}$.
+
+La resolución se extiende a la Lógica de Primer Orden [@robinson1965] añadiendo un mecanismo, la **unificación**, que busca los valores de las variables que hacen iguales dos literales. Es la base de los demostradores automáticos de teoremas y del lenguaje de programación lógica **Prolog**, que veremos en el capítulo [Lógica de Primer Orden](../Logica_Primer_Orden/index.html).
+
+#### Cláusulas de Horn y encadenamiento
+
+En muchas aplicaciones el conocimiento se expresa de forma natural mediante **reglas** del tipo *si se cumplen estas condiciones, entonces se cumple esta conclusión*. Estas reglas corresponden a un tipo particular de cláusulas:
+
+!!!def:# Cláusula de Horn
+   Una **cláusula de Horn** [@horn1951] es una cláusula con, como mucho, un literal positivo. Las que tienen exactamente uno se pueden escribir como **reglas** o como **hechos**:
+   $$\neg p_1 \vee \dots \vee \neg p_n \vee q \;\equiv\; (p_1 \wedge \dots \wedge p_n) \to q \qquad\qquad q \quad \text{(un hecho: una regla sin premisas)}$$
+
+Con una base de conocimiento formada por reglas y hechos, la inferencia es mucho más sencilla (y eficiente: se puede hacer en tiempo lineal en el tamaño de la base) que en el caso general, y se puede hacer de dos formas:
+
+* **Encadenamiento hacia delante** (*guiado por los datos*): se parte de los hechos conocidos y se aplica cualquier regla cuyas premisas sean todas conocidas, añadiendo su conclusión como un hecho nuevo, hasta que se deduce el objetivo o no se puede deducir nada más. Es el método de muchos **sistemas expertos**, que reaccionan a los datos que reciben.
+* **Encadenamiento hacia atrás** (*guiado por el objetivo*): se parte del objetivo que se quiere demostrar y se buscan reglas que lo tengan como conclusión; sus premisas pasan a ser nuevos objetivos, y así sucesivamente hasta llegar a hechos conocidos. Solo explora lo relevante para el objetivo, y es el método que usa **Prolog**.
+
+!!!code:# Julia
+   <details>
+   Un ejemplo clásico de sistema experto que identifica animales. Representamos cada regla por sus premisas y su conclusión (las variables proposicionales son símbolos de Julia):
+
+   ~~~~ Julia live
+   # Una regla de Horn: si se cumplen TODAS las premisas, se cumple la conclusión
+   struct Regla
+       premisas::Vector{Symbol}
+       conclusion::Symbol
+   end
+
+   # Encadenamiento hacia delante: de los hechos a las conclusiones
+   function encadenamiento_adelante(reglas, hechos, objetivo)
+       conocidos = Set(hechos)
+       cambio = true
+       while cambio                       # mientras se deduzca algo nuevo...
+           cambio = false
+           for r in reglas
+               if !(r.conclusion in conocidos) && all(p in conocidos for p in r.premisas)
+                   push!(conocidos, r.conclusion)       # ...se dispara la regla
+                   println("  ", join(r.premisas, " ∧ "), " → ", r.conclusion)
+                   cambio = true
+               end
+           end
+       end
+       return objetivo in conocidos
+   end
+
+   # Encadenamiento hacia atrás: del objetivo a los hechos (sin reglas circulares)
+   function encadenamiento_atras(reglas, hechos, objetivo; nivel = 0)
+       println("  "^nivel, "¿", objetivo, "?")
+       if objetivo in hechos
+           return true
+       end
+       for r in reglas
+           if r.conclusion == objetivo &&
+              all(encadenamiento_atras(reglas, hechos, p; nivel = nivel + 1) for p in r.premisas)
+               return true
+           end
+       end
+       return false
+   end
+
+   reglas = [Regla([:tiene_pelo], :mamifero),
+             Regla([:da_leche], :mamifero),
+             Regla([:mamifero, :come_carne], :carnivoro),
+             Regla([:carnivoro, :color_leonado, :manchas_oscuras], :guepardo),
+             Regla([:carnivoro, :color_leonado, :rayas_negras], :tigre)]
+   hechos = [:tiene_pelo, :come_carne, :color_leonado, :rayas_negras];
+   ~~~~
+
+   ~~~~ Julia live
+   encadenamiento_adelante(reglas, hechos, :tigre)
+   ~~~~
+
+   ~~~~ Julia live
+   encadenamiento_atras(reglas, hechos, :tigre)
+   ~~~~
+
+   Hacia delante, se disparan todas las reglas posibles hasta que ya no se deduce nada nuevo; hacia atrás, solo se consideran las reglas que concluyen el objetivo (la del guepardo ni se mira). Este código no forma parte de `PL.jl`: es solo una ilustración (en el capítulo de [Lógica de Primer Orden](../Logica_Primer_Orden/index.html) lo generalizamos con variables, con la librería `LPO.jl`) (prueba a cambiar los hechos, por ejemplo `:da_leche` en lugar de `:tiene_pelo`, o el objetivo, por ejemplo `:guepardo`).
+   </details>
+
+!!!note
+   El precio de esta eficiencia es la expresividad: con cláusulas de Horn no se pueden expresar disyunciones en las conclusiones (*si llueve, entonces cojo el paraguas o me quedo en casa*). Para el caso general, hace falta un método completo como DPLL o la resolución.
+
+## Lógica de Primer Orden
+
+Pese a sus virtudes, la Lógica Proposicional no es apropiada para expresar ciertos tipos de conocimiento. Una afirmación tan sencilla como *algunas máquinas son inteligentes* solo puede representarse con una variable proposicional, que no deja ver su estructura ni relacionarla con *las máquinas son inteligentes* o con *esta máquina es inteligente*. La LP no puede hablar de **objetos** ni de sus **propiedades** y **relaciones**, ni decir que algo se cumple para **todos** los objetos o para **alguno**.
+
+La **Lógica de Primer Orden** (o **de Predicados**) añade precisamente eso: constantes, funciones, predicados, variables y cuantificadores. Su sintaxis y su semántica, la **unificación** y los métodos de razonamiento automático que se construyen sobre ella (la **programación lógica**, con un pequeño Prolog escrito en Julia, y la **resolución**) se desarrollan en el capítulo [Lógica de Primer Orden](../Logica_Primer_Orden/index.html).
+
+## Agentes Lógicos
+
+
+Después de haber explorado ligeramente los fundamentos de la Lógica Proposicional (y de asomarnos a la de Primer Orden, que desarrollaremos en el capítulo siguiente), es momento de dar el siguiente paso: aplicar estos conocimientos formales a la construcción de sistemas inteligentes capaces de razonar y actuar en el mundo real.
+
+Los **agentes lógicos** representan una aproximación fundamental en la IA donde el conocimiento se representa explícitamente mediante fórmulas lógicas, y el comportamiento inteligente emerge a través de procesos de inferencia rigurosos. A diferencia de otros paradigmas en IA que pueden operar como **cajas negras**, los agentes basados en lógica ofrecen transparencia en su razonamiento y permiten incorporar conocimiento declarativo de manera directa y comprensible.
+
+Un agente lógico mantiene una **Base de Conocimiento** (**KB**, por sus siglas en inglés) que contiene su comprensión del mundo, expresada en algún lenguaje lógico formal (más comúnmente en LPO que en LP). Esta base de conocimiento no es estática; evoluciona continuamente a medida que el agente percibe nuevos estímulos del entorno, infiere nuevas conclusiones, y actualiza sus creencias. El proceso de **inferencia** (empleando algoritmos como DPLL o la resolución, si la KB está en LP, o la resolución con unificación, si está en LPO) permite al agente derivar nuevo conocimiento implícito a partir del conocimiento explícito almacenado, que va enriqueciendo su conocimiento del mundo almacenándolo en su KB (que puede ser tratado como un fichero histórico de fórmulas del lenguaje).
+
+```diagram
+.-----------------------------.                  .--------------------.
+|           AGENTE            |   percepciones   |                    |
+|          sensores           |<-----------------+                    |
+|              |              |                  |                    |
+|              v              |                  |                    |
+|  .-----------------------.  |                  |      ENTORNO       |
+|  | Base de conocimiento  |  |                  |                    |
+|  +-----------------------+  |                  |                    |
+|  |      Inferencia       |  |                  |                    |
+|  '-----------+-----------'  |                  |                    |
+|              |              |     acciones     |                    |
+|              v              +----------------->|                    |
+|          actuadores         |                  |                    |
+'-----------------------------'                  '--------------------'
+```
+
+La arquitectura de un agente lógico suele incluir varios componentes interrelacionados: 
+* un módulo de **percepción**, que traduce las observaciones sensoriales a representaciones lógicas, 
+* un **motor de inferencia**, que aplica las reglas de deducción para derivar nuevas conclusiones, 
+* un mecanismo de **actualización de creencias**, que mantiene la consistencia de la base de conocimiento, y 
+* un sistema de **selección de acciones**, que determina qué hacer basándose en los objetivos y el conocimiento disponible.
+   
+Esta aproximación presenta ventajas significativas: el conocimiento representado se puede consultar y modificar, el razonamiento es explicable paso a paso, y es posible incorporar fácilmente conocimiento experto del dominio. 
+
+Sin embargo, también enfrenta desafíos importantes que son consecuencia de problemas fundamentales: 
+
+* la complejidad computacional de la inferencia lógica, que ya comentamos en el caso de LP y que se agrava en LPO,
+
+* el problema del **marco**: cómo representar lo que **no cambia** cuando el agente realiza una acción sin tener que enumerar uno a uno todos los hechos que la acción no modifica (y, en su versión más amplia, cómo decidir qué información es relevante y cuál puede ignorarse). El sistema debe hacerlo sin atascarse en detalles irrelevantes ni pasar por alto consecuencias obvias.
+
+* la gestión de la **incertidumbre** y **conocimiento incompleto**, y 
+
+* la necesidad de **razonamiento no monótono** cuando las conclusiones previas deben revisarse ante nueva evidencia. El razonamiento no monótono [@reiter1980; @mccarthy1980] es un tipo de razonamiento donde las conclusiones previas pueden ser retractadas o invalidadas cuando se obtiene nueva información, a diferencia del razonamiento clásico (monótono) donde agregar nuevas premisas nunca elimina conclusiones que ya se habían derivado. También puede ocurrir cuando el entorno es dinámico y cambia con el tiempo, lo que requiere que el agente revise sus creencias y decisiones basándose en la información más reciente.
+
+Nuestro objetivo es implantar agentes que se puedan considerar como entidades que poseen un conocimiento de su mundo, y que también son capaces de razonar sobre las posibles acciones que pueden realizar. Los agentes lógicos pueden aceptar objetivos bien definidos y deben desarrollar un buen desempeño a partir de la información pertinente que se les proporcione o aprendiendo nuevos conocimientos acerca del ambiente por medio de sensores y observación. Estos agentes necesitan conocer muchas cosas: el estado actual del mundo, cómo inferir propiedades del mundo que no resulten evidentes a partir de percepciones, cómo evoluciona el mundo con el paso del tiempo, cuál es su objetivo, y qué tipo de acciones se emprenden dependiendo de las circunstancias. 
+
+La importancia del conocimiento del mundo en este tipo de agentes hace que los agentes lógicos se consideren **agentes basados en el conocimiento**, y que su desempeño dependa de la calidad y cantidad de conocimiento que posean.
+
+Un agente basado en el conocimiento trabaja normalmente en 3 niveles bien diferenciados:
+
+1. El **nivel de conocimiento**, o **nivel epistemológico**, es el más abstracto. Contiene lo que sabe el agente, y debe permitir un conocimiento dinámico que se actualiza por nuevas interacciones y observaciones del mundo, por lo que depende del funcionamiento correcto del procesamiento de información y consulta.
+
+2. El **nivel lógico** es donde el conocimiento se codifica mediante representaciones en algún tipo de lenguaje formal (por ejemplo, LP o LPO, pero veremos otras a lo largo del libro).
+
+3. El **nivel de implementación** es el que realiza la arquitectura del agente y donde se encuentran las representaciones físicas de las representaciones correspondientes al nivel lógico (por ejemplo, por medio de un lenguaje de programación como Julia). Como iremos viendo a lo largo del libro, la implementación elegida puede ser determinante para el desempeño eficiente del agente, aunque es irrelevante en el nivel lógico y en el nivel del conocimiento.
+
+En el resto del libro nos centraremos en el **nivel lógico** y en el **nivel de implementación**, y dejaremos el nivel de conocimiento para un curso más avanzado. En particular, nos centraremos en la representación del conocimiento y en los métodos de inferencia que permiten a un agente derivar conclusiones a partir de su base de conocimiento.
+
+
+### Un ejemplo: el mundo de Wumpus
+
+El ejemplo clásico de agente lógico (que procede de {@russell2020}) es el **mundo de Wumpus**, inspirado en un videojuego de los años 70. Un agente explora una cueva de $4 \times 4$ casillas, empezando en la casilla $(1,1)$, para encontrar el **oro**. En algunas casillas hay **pozos** en los que el agente caería, y en una de ellas vive el **Wumpus**, un monstruo que devora a quien entre en su casilla. El agente no ve la cueva: solo percibe lo que hay en la casilla en la que está:
+
+![Un posible mundo de Wumpus](img/mundo_wumpus.png width=40% align=left)
+
+* una **brisa**, si alguna casilla adyacente (no en diagonal) tiene un pozo;
+* una **peste**, si el Wumpus está en una casilla adyacente;
+* un **brillo**, si el oro está en su casilla.
+
+El entorno es parcialmente observable, así que el agente tiene que **razonar** para decidir qué casillas son seguras. Su conocimiento del mundo se puede expresar en LP con variables como $P_{x,y}$ (*hay un pozo en $(x,y)$*) y $B_{x,y}$ (*hay brisa en $(x,y)$*), y fórmulas que describen las reglas del juego:
+$$B_{1,1} \leftrightarrow (P_{1,2} \vee P_{2,1}) \qquad B_{2,1} \leftrightarrow (P_{1,1} \vee P_{2,2} \vee P_{3,1}) \qquad \dots$$
+
+Al empezar, el agente sabe que en su casilla no hay pozo ($\neg P_{1,1}$) y, como no percibe brisa, añade $\neg B_{1,1}$ a su KB. De la primera fórmula se deduce entonces $\neg P_{1,2} \wedge \neg P_{2,1}$: las dos casillas vecinas no tienen pozo. Si avanza a $(2,1)$ y allí percibe brisa ($B_{2,1}$), sabe que hay un pozo en $(2,2)$ o en $(3,1)$, pero todavía no en cuál, y lo prudente es explorar otra casilla segura. Cada una de estas deducciones es una consulta de consecuencia lógica, $KB \models \neg P_{x,y}$, que el agente puede resolver con DPLL tras cada percepción.
+
+!!!ejercicio:#
+   Formaliza en LP, con las funciones de `PL.jl`, las reglas de las brisas para las casillas $(1,1)$, $(1,2)$ y $(2,1)$, añade las percepciones $\neg B_{1,1}$ y $B_{2,1}$ (y que la casilla inicial no tiene pozo, $\neg P_{1,1}$), y comprueba con `LC` qué casillas puede asegurar el agente que no tienen pozo. (Pista: las variables se crean con `Var_PL("P12")`, y la doble implicación se escribe `~`.)
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en infografías](../../Compl/Infografias/index.html#logica_proposicional).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="benari2012,huth2004,biere2021,russell2020"></div>

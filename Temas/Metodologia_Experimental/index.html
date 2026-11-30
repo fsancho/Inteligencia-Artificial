@@ -1,0 +1,343 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Metodología Experimental
+
+Una gran parte de la Inteligencia Artificial es **experimental**. Que A* encuentre el camino óptimo con una heurística admisible se demuestra; pero cuánto ahorra una heurística frente a otra, si un templado simulado da mejores rutas que un algoritmo genético o si un clasificador acierta más que otro en un problema concreto, se **mide**. Y medir bien es más difícil de lo que parece. A lo largo del libro hemos comparado muchas cosas («el algoritmo genético encuentra el óptimo en $3$ de $5$ semillas», «$26$ de $30$ semillas mejoran al podar el árbol»), casi siempre con pocas repeticiones y sin decir cuánto nos podemos fiar del resultado. Este capítulo da las herramientas para hacerlo con rigor [@cohen1995]: cómo diseñar un experimento, cómo describir sus resultados, cuánta incertidumbre tienen y cómo decidir si una diferencia es real o fruto del azar.
+
+Todo se programa en la librería [`Experimentos.jl`](../../Julia/IALib/Experimentos.jl), en Julia puro y sin paquetes de estadística: los intervalos y las pruebas que usaremos se pueden entender, y programar, con poco más que contar y barajar.
+
+## Un resultado es una variable aleatoria
+
+Cuando un algoritmo usa el azar, cada ejecución da un resultado distinto. Pero incluso un algoritmo determinista, como kNN, da resultados distintos según **con qué datos** se entrena y se evalúa. Las fuentes de variación de un experimento son muchas:
+
+* la **semilla** de un algoritmo aleatorio (templado simulado, algoritmo genético, inicialización de una red neuronal, K-medias...);
+* la **partición** de los datos en entrenamiento y prueba;
+* la **instancia** concreta del problema (qué puzzle, qué mapa, qué conjunto de datos);
+* y el propio **instrumento de medida**: el tiempo que tarda un programa cambia de una ejecución a otra.
+
+Un resultado concreto es, por tanto, **una muestra** de una variable aleatoria. Una sola muestra dice muy poco, y comparar dos algoritmos con una ejecución de cada uno es como decidir qué dado está cargado tirando cada uno una vez.
+
+!!!code: Pruébalo: el mismo clasificador, cien particiones distintas
+   El clasificador 7-NN en el conjunto de vinos ($178$ ejemplos, $13$ medidas químicas, $3$ variedades), con $100$ particiones al azar en $125$ ejemplos de entrenamiento y $53$ de prueba. Las medidas se normalizan con la media y la desviación típica **del entrenamiento** (veremos por qué al final del capítulo). Las funciones `datos`, `acierto` y `normalizar_con` se usan en el resto de bloques.
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")          # cargar_datos, leer_dataset
+   include("ML_Basicos.jl")        # knn, svm_multiclase
+   include("Experimentos.jl")      # (y Vis.jl)
+   using Random, Statistics
+
+   # Algunos conjuntos de datos del libro, como una matriz X (un ejemplo por fila) y sus etiquetas y
+   function datos(nombre)
+       nombre == "iris"  && return ((X, y, _) = cargar_datos("iris"); (Matrix{Float64}(X), y))
+       nombre == "wine"  && return ((X, y, _) = cargar_datos("wine"; objetivo = :Class); (Matrix{Float64}(X), y))
+       df = nombre == "sonar" ? leer_dataset("sonar.csv") : nombre == "crabs" ? leer_dataset("crabs.csv") :
+            nombre == "pima"  ? leer_dataset("pima-indians-diabetes.txt"; header = false) : leer_dataset("blob.csv")[1:600, :]
+       nombre == "sonar" && return (Matrix{Float64}(df[:, 1:end-1]), df[:, end])
+       nombre == "crabs" && return (Matrix{Float64}(df[:, [:FL, :RW, :CL, :CW, :BD]]), string.(df.sp, df.sex))
+       nombre == "pima"  && return (Matrix{Float64}(df[:, 1:8]), df[:, 9])
+       return (Matrix{Float64}(df[:, 2:3]), df[:, 4])        # blob: 4 grupos en el plano
+   end
+
+   # Normalizar el entrenamiento y la prueba con la media y la desviación del ENTRENAMIENTO
+   function normalizar_con(Xtr, Xte)
+       μ, σ = mean(Xtr; dims = 1), std(Xtr; dims = 1) .+ 1e-12
+       return (Xtr .- μ) ./ σ, (Xte .- μ) ./ σ
+   end
+   # El acierto de un clasificador (Xtr, ytr, Xte) -> predicciones, con unos índices de entrenamiento y prueba
+   acierto(clasificador, X, y) = (tr, te) -> begin
+       A, B = normalizar_con(X[tr, :], X[te, :])
+       mean(clasificador(A, y[tr], B) .== y[te])
+   end
+
+   X_vino, y_vino = datos("wine")
+   siete_nn(Xtr, ytr, Xte) = knn(7, Xtr, ytr, Xte)
+   aciertos = repetir(1:100) do semilla
+       orden = randperm(MersenneTwister(semilla), length(y_vino))
+       acierto(siete_nn, X_vino, y_vino)(orden[1:125], orden[126:end])
+   end
+   mostrar_estadisticos(["7-NN en vinos" => aciertos])
+   dibujar_cajas(["7-NN en vinos" => aciertos]; ylabel = "acierto en la prueba", titulo = "Cien particiones al azar")
+   ~~~~
+
+   El **mismo** clasificador con los **mismos** datos acierta entre el $88{,}7\,\%$ y el $100\,\%$, según qué ejemplos hayan caído en la prueba. Si probáramos otro clasificador con una sola partición y acertara un $2\,\%$ más, no sabríamos si es mejor o si ha tenido más suerte.
+
+## Diseñar un experimento
+
+Antes de ejecutar nada conviene decidir, y escribir, qué se quiere averiguar y cómo. Un experimento bien diseñado responde a una pregunta concreta; uno mal diseñado da números que parecen decir algo y no dicen nada.
+
+!!!def:# Las decisiones de un experimento
+   1. **La pregunta**: «¿da el algoritmo genético rutas más cortas que el templado simulado en problemas del viajante de $50$ ciudades?», no «¿qué algoritmo es mejor?».
+   2. **Las variables**: lo que cambiamos (el algoritmo, un parámetro: la variable **independiente**), lo que medimos (la longitud de la ruta, el acierto, el tiempo: la variable **dependiente**) y lo que mantenemos fijo.
+   3. **La métrica** y cómo se agrega: la media, la mediana, el peor caso...
+   4. **El presupuesto**: cada algoritmo debe recibir los mismos recursos, medidos de forma justa. Para comparar algoritmos de búsqueda, el mismo número de **evaluaciones** de la función objetivo, mejor que el mismo número de iteraciones (una iteración de un algoritmo genético evalúa toda una población) o el mismo tiempo (que depende de lo bien programado que esté cada uno).
+   5. **Las instancias y las repeticiones**: en qué problemas, con cuántas semillas o particiones. Y, siempre que se pueda, **las mismas para todos los algoritmos** (un diseño **emparejado**: veremos que da mucha más información).
+   6. **La separación entre ajustar y evaluar**: los parámetros de cada algoritmo se ajustan con unos datos o unas instancias, y se evalúan con **otros**.
+
+El último punto merece una advertencia aparte. Cada vez que miramos los resultados y cambiamos algo (otro parámetro, otra métrica, quitar una instancia «rara»), estamos ajustando el experimento a los datos, igual que un modelo sobreajustado. Si se prueban suficientes variantes, alguna saldrá bien por azar. Por eso la pregunta, la métrica y el análisis se deciden **antes** de ver los resultados, y lo que se explora después se presenta como exploración.
+
+## Describir los resultados
+
+Con varias repeticiones, el primer paso es **describir** la muestra:
+
+* La **media** es el resumen más usado, pero un solo valor extremo la mueve mucho. La **mediana** (el valor central) es más robusta.
+* La **desviación típica** mide cuánto varían los resultados alrededor de la media; los **cuartiles** $q_1$ y $q_3$ dejan por debajo el $25\,\%$ y el $75\,\%$ de los valores, y entre ellos está la mitad central.
+* El **mínimo** y el **máximo** importan cuando lo que interesa es el peor caso (un robot que falla una vez de cada cien puede ser inaceptable aunque su media sea excelente).
+
+Un **diagrama de cajas** lo resume en un dibujo: la caja va de $q_1$ a $q_3$, la línea gruesa es la mediana, los bigotes llegan hasta los valores más extremos que no están demasiado lejos de la caja, y los que quedan más allá (**atípicos**) se dibujan aparte. En los algoritmos que mejoran poco a poco una solución (búsqueda local, algoritmos genéticos, entrenamiento de redes), además del resultado final interesa **cómo** se llega a él: las **curvas de convergencia** de varias ejecuciones, con la mediana y una banda que indique cuánto varían.
+
+!!!code: Pruébalo: dos configuraciones de un algoritmo genético
+   El algoritmo genético de [Búsqueda por Optimización](../Optimizacion/index.html) en un problema del viajante de $30$ ciudades al azar, con una probabilidad de mutación baja ($0{,}05$) y alta ($0{,}5$), $12$ semillas cada una. `dibujar_bandas` dibuja la mediana de la mejor longitud en cada generación y una banda entre los percentiles $10$ y $90$.
+
+   ~~~~ Julia live
+   include("Opt.jl")                          # algoritmo_genetico, cruce_orden, mutacion_inversion
+   ciudades = rand(MersenneTwister(5), 30, 2)
+   D = [sqrt(sum((ciudades[i, :] .- ciudades[j, :]) .^ 2)) for i in 1:30, j in 1:30]
+   longitud(ruta) = sum(D[ruta[i], ruta[mod1(i + 1, 30)]] for i in 1:30)
+
+   # La mejor longitud de cada generación, con una probabilidad de mutación y una semilla
+   function mejores_ag(p_mutacion, semilla)
+       _, _, historial = algoritmo_genetico(longitud, () -> randperm(30), cruce_orden, mutacion_inversion;
+                                            tamaño = 40, generaciones = 120, p_mutacion, semilla)
+       return historial.mejor
+   end
+   baja = reduce(vcat, [mejores_ag(0.05, s)' for s in 1:12])       # una fila por semilla
+   alta = reduce(vcat, [mejores_ag(0.5, s)' for s in 1:12])
+   mostrar_estadisticos(["mutación 0,05" => baja[:, end], "mutación 0,5" => alta[:, end]])
+   juntar(dibujar_bandas(["mutación 0,05" => baja, "mutación 0,5" => alta]; xlabel = "generación", ylabel = "longitud"),
+          dibujar_cajas(["mutación 0,05" => baja[:, end], "mutación 0,5" => alta[:, end]]; ylabel = "longitud final"))
+   ~~~~
+
+   Con mutación baja, la población pierde diversidad enseguida y cada ejecución se queda en una ruta distinta: la banda es ancha y los resultados finales varían mucho. Con mutación alta, las ejecuciones siguen mejorando más tiempo y acaban en rutas más cortas y más parecidas entre sí. La banda dice algo que la media no dice: **lo fiable** que es cada configuración.
+
+## Cuánta incertidumbre: intervalos de confianza
+
+La media de $n$ repeticiones es una **estimación** de la media «verdadera» (la que obtendríamos con infinitas repeticiones). Si repitiéramos todo el experimento, saldría otra media. Cuánto variaría lo mide el **error estándar**,
+$$EE = \frac{s}{\sqrt{n}},$$
+con $s$ la desviación típica de las repeticiones. Lo importante es la raíz: para reducir el error a la mitad hacen falta **cuatro** veces más repeticiones.
+
+!!!def:# Intervalo de confianza
+   Un **intervalo de confianza** del $95\,\%$ es un intervalo calculado a partir de la muestra con un procedimiento que, si se repitiera el experimento muchas veces, contendría el valor verdadero en el $95\,\%$ de los casos. Para la media, con la distribución $t$ de Student de $n - 1$ grados de libertad:
+   $$\bar x \pm t_{0{,}975,\,n-1}\, \frac{s}{\sqrt n}$$
+   ($t_{0{,}975,\,n-1}$ vale $2{,}26$ con $n = 10$ y se acerca a $1{,}96$ cuando $n$ crece).
+
+Este intervalo supone que la media de las repeticiones se distribuye de forma aproximadamente normal, algo que se cumple con muestras no muy pequeñas. Hay una alternativa que no supone nada y sirve para **cualquier** estadístico (la mediana, un percentil, la diferencia entre dos algoritmos): el **bootstrap** [@efron1993]. La idea es tratar la muestra como si fuera la población: se sacan de ella, **con reemplazamiento**, muchas muestras del mismo tamaño, se calcula el estadístico en cada una y se toman los percentiles $2{,}5$ y $97{,}5$ de todos esos valores. Es el mismo remuestreo que usarán los bosques aleatorios del capítulo de [Árboles de Decisión](../Arboles_de_Decision/index.html), con otro fin.
+
+Cuando el resultado es una **proporción** (el acierto en un conjunto de prueba de $n$ ejemplos, la fracción de ejecuciones que encuentran el óptimo), su incertidumbre se calcula con el **intervalo de Wilson** [@wilson1927], que funciona bien también con pocos datos o con proporciones cerca de $0$ o de $1$.
+
+!!!code: Pruébalo: intervalos para el clasificador de vinos
+   Los intervalos de la media del acierto de las $100$ particiones del primer bloque, con la $t$ y con el bootstrap. Después, el intervalo de Wilson para **una sola** partición, en la que se aciertan $50$ de $53$ ejemplos. Y cuántas repeticiones harían falta para conocer la media con la mitad de margen, $\pm 0{,}0025$.
+
+   ~~~~ Julia live
+   redondear(par) = round.(par; digits = 3)
+   println("Media ", round(mean(aciertos); digits = 3), ", error estándar ", round(error_estandar(aciertos); digits = 4))
+   println("Intervalo (t) de la media:          ", redondear(intervalo_media(aciertos)))
+   println("Intervalo bootstrap de la media:    ", redondear(intervalo_bootstrap(aciertos)))
+   println("Una partición, 50 de 53 (Wilson):   ", redondear(intervalo_proporcion(50, 53)))
+   println("Repeticiones para un margen de ±0,0025: ", repeticiones_necesarias(std(aciertos), 0.0025))
+   ~~~~
+
+   Con $100$ particiones, la media del acierto se conoce con un margen de medio punto: el intervalo va del $95{,}1\,\%$ al $96{,}1\,\%$, y el de la $t$ y el del bootstrap casi coinciden. En cambio, con una sola partición de $53$ ejemplos, un $94{,}3\,\%$ de acierto es compatible con cualquier valor entre el $84\,\%$ y el $98\,\%$: casi todo lo que hemos visto en el diagrama de cajas. Reducir ese margen a la mitad, $\pm 0{,}0025$, pediría unas $400$ repeticiones: cuatro veces más, por la raíz del error estándar.
+
+## Comparar dos algoritmos
+
+Para decidir si un algoritmo es mejor que otro, se usa el razonamiento de una **prueba de hipótesis**: se supone que los dos son **igual de buenos** (la hipótesis nula) y se calcula lo probable que sería, en ese caso, observar una diferencia al menos tan grande como la observada.
+
+!!!def:# p-valor
+   El **p-valor** es la probabilidad de obtener, **si la hipótesis nula fuera cierta**, un resultado al menos tan extremo como el observado. Si es pequeño (por convenio, menor que $0{,}05$), la diferencia sería muy rara por puro azar, y se dice que es **estadísticamente significativa**.
+
+El p-valor se malinterpreta muy a menudo [@wasserstein2016]. **No** es la probabilidad de que la hipótesis nula sea cierta, ni la de que el resultado se deba al azar. Un p-valor grande **no** demuestra que los algoritmos sean iguales: puede que no haya suficientes datos para ver la diferencia. Y un p-valor pequeño no dice que la diferencia sea **importante**: con suficientes repeticiones, una diferencia diminuta da un p-valor pequeñísimo. Por eso, junto al p-valor, hay que dar el **tamaño del efecto**: cuánto mejor es uno que otro.
+
+### Emparejar
+
+Si los dos algoritmos se ejecutan en **las mismas** instancias, semillas o particiones, los resultados forman **parejas**, y conviene compararlos pareja a pareja. La razón es que gran parte de la variación de los resultados se debe a la instancia (hay particiones fáciles y difíciles para cualquier clasificador), y al comparar dentro de cada pareja esa variación se cancela. Dos algoritmos cuyos resultados se solapan por completo pueden ser claramente distintos si uno gana en casi todas las parejas.
+
+Dos pruebas sencillas para datos emparejados:
+
+* La **prueba de los signos**: se cuenta en cuántas parejas gana cada uno (sin los empates). Si fueran igual de buenos, cada uno ganaría la mitad de las veces, como al tirar una moneda, y la binomial dice lo raro que es un reparto tan desigual como el observado. Solo usa quién gana, no por cuánto.
+* La **prueba de permutación** (o de aleatorización): si los algoritmos fueran igual de buenos, dentro de cada pareja daría igual qué resultado es de cuál. Se intercambian al azar los dos resultados de cada pareja, muchas veces, y se cuenta en qué proporción de las veces la diferencia de medias es tan grande como la observada.
+
+!!!alg:# Prueba de permutación emparejada
+   1. Calcular la diferencia de medias observada, $\Delta = \overline{a - b}$.
+   2. Repetir $B$ veces: cambiar al azar el signo de cada diferencia $a_i - b_i$ (es decir, intercambiar $a_i$ y $b_i$ con probabilidad $1/2$) y calcular la media de las diferencias.
+   3. El p-valor es la proporción de esas medias que son, en valor absoluto, al menos tan grandes como $|\Delta|$.
+
+La prueba de permutación no supone ninguna distribución: la construye barajando. Es la misma idea que la **importancia por permutación**, que veremos en el capítulo de [Explicabilidad y Equidad](../Explicabilidad_Equidad/index.html): romper una relación barajando y ver cuánto cambia el resultado.
+
+!!!code: Pruébalo: 1-NN frente a 7-NN, por parejas y por separado
+   Los dos clasificadores en el conjunto de vinos, evaluados en **las mismas** $30$ particiones: una validación cruzada de $5$ pliegues repetida $6$ veces (`validacion_repetida`, con la misma semilla para los dos). Se compara con las pruebas emparejadas y con una prueba de permutación que **ignora** las parejas.
+
+   ~~~~ Julia live
+   uno_nn(Xtr, ytr, Xte) = knn(1, Xtr, ytr, Xte)
+   a = vec(validacion_repetida(acierto(uno_nn, X_vino, y_vino), length(y_vino); k = 5, repeticiones = 6))
+   b = vec(validacion_repetida(acierto(siete_nn, X_vino, y_vino), length(y_vino); k = 5, repeticiones = 6))
+   mostrar_estadisticos(["1-NN" => a, "7-NN" => b])
+   signos = prueba_signos(a, b)
+   println("Signos: gana 1-NN en ", signos.gana_a, ", gana 7-NN en ", signos.gana_b, ", empates ", signos.empates,
+           ";  p = ", round(signos.p; digits = 4))
+   println("Permutación emparejada:    p = ", round(prueba_permutacion(a, b).p; digits = 4))
+   println("Permutación sin emparejar: p = ", round(prueba_permutacion(a, b; emparejada = false).p; digits = 4))
+   println("Tamaño del efecto: d = ", round(tamano_efecto(a, b); digits = 2),
+           ";  P(gana 1-NN) = ", round(prob_superioridad(a, b); digits = 2))
+   juntar(dibujar_cajas(["1-NN" => a, "7-NN" => b]; ylabel = "acierto"),
+          dibujar_emparejados(a, b; nombres = ("1-NN", "7-NN"), ylabel = "acierto"))
+   ~~~~
+
+   Las cajas se solapan casi por completo, y la prueba que ignora las parejas no ve nada ($p = 0{,}15$). Pero en el dibujo de la derecha, donde cada línea une los dos resultados de una misma partición, casi todas las que no son horizontales suben: en las particiones en que hay diferencia, 7-NN gana $13$ veces y 1-NN solo $3$. Las pruebas emparejadas sí detectan la diferencia ($p = 0{,}02$ y $p = 0{,}01$). El tamaño del efecto es moderado: una diferencia media de algo más de un punto de acierto.
+
+!!!warn: Una precaución con la validación cruzada
+   Los pliegues de una validación cruzada (y más aún los de una repetida) no son independientes: sus conjuntos de entrenamiento comparten la mayoría de los ejemplos. Las pruebas de este capítulo suponen que las parejas lo son, así que con pliegues dan p-valores **algo optimistas** [@dietterich1998; @nadeau2003]. Sirven para ver si una diferencia es consistente en esos datos, pero no para afirmar que un clasificador es mejor **en general**. Para eso hay que compararlos en **varios** conjuntos de datos, como en la sección siguiente.
+
+## Comparar varios algoritmos
+
+### Comparaciones múltiples
+
+Con tres algoritmos hay tres parejas que comparar; con cinco, diez. Y cuantas más pruebas se hacen, más fácil es que alguna salga significativa por azar: con $20$ pruebas al nivel $0{,}05$ entre algoritmos idénticos, cabe esperar una «diferencia» que no existe. La **corrección de Holm** [@holm1979] lo evita: se ordenan los p-valores de menor a mayor y el $i$-ésimo se multiplica por $m - i + 1$ (con $m$ el número de pruebas), sin que los ajustados dejen de crecer. Así, la probabilidad de declarar **alguna** diferencia falsa sigue siendo como mucho $0{,}05$.
+
+### Varios algoritmos en varios problemas
+
+Para afirmar que un clasificador es mejor que otro en general, la unidad de comparación no es la partición, sino el **conjunto de datos** [@demsar2006]: se evalúan todos en varios conjuntos, y se comparan sus **rangos**. En cada conjunto se ordenan los algoritmos (el mejor tiene rango $1$) y se promedian los rangos. Los rangos tienen una ventaja: no dependen de la escala de cada conjunto (un punto de acierto en un problema fácil no vale lo mismo que en uno difícil).
+
+La **prueba de Friedman** responde a la pregunta «¿hay **alguna** diferencia entre los algoritmos?»: si todos fueran iguales, en cada conjunto cualquier orden sería igual de probable, y los rangos medios estarían todos cerca del rango central. `prueba_friedman` calcula su p-valor por permutación, barajando los rangos dentro de cada conjunto. Solo si hay alguna diferencia tiene sentido buscar cuáles son, pareja a pareja y con la corrección de Holm.
+
+!!!code: Pruébalo: cuatro clasificadores en seis conjuntos de datos
+   1-NN, 7-NN, el clasificador del **centroide más cercano** (cada clase se resume en la media de sus ejemplos, y se asigna la clase de la media más cercana) y una SVM lineal, en seis conjuntos de datos del libro. Cada acierto es la media de una validación cruzada de $5$ pliegues. Es el bloque más lento del capítulo.
+
+   ~~~~ Julia live
+   function centroide(Xtr, ytr, Xte)
+       clases = unique(ytr)
+       medias = [vec(mean(Xtr[ytr .== c, :]; dims = 1)) for c in clases]
+       return [clases[argmin([sum((x .- m) .^ 2) for m in medias])] for x in eachrow(Xte)]
+   end
+   svm_lineal(Xtr, ytr, Xte) = (m = svm_multiclase(Xtr, ytr; C = 1.0); [svm_predecir(m, collect(x)) for x in eachrow(Xte)])
+   clasificadores = ["1-NN" => uno_nn, "7-NN" => siete_nn, "centroide" => centroide, "SVM lineal" => svm_lineal]
+   conjuntos = ["iris", "wine", "sonar", "crabs", "pima", "blob"]
+
+   tabla = zeros(length(conjuntos), length(clasificadores))       # una fila por conjunto, una columna por clasificador
+   for (f, nombre) in enumerate(conjuntos)
+       X, y = datos(nombre)
+       for (c, (_, clasificador)) in enumerate(clasificadores)
+           tabla[f, c] = mean(validacion_repetida(acierto(clasificador, X, y), length(y); k = 5, repeticiones = 1))
+       end
+   end
+   println(rpad("", 8), join(rpad.(first.(clasificadores), 12)))
+   for (f, nombre) in enumerate(conjuntos)
+       println(rpad(nombre, 8), join(rpad.(round.(tabla[f, :]; digits = 3), 12)))
+   end
+   friedman = prueba_friedman(tabla)
+   println("Rangos medios: ", round.(friedman.rangos; digits = 2), ";  Friedman: p = ", round(friedman.p; digits = 3))
+   # Por parejas, con la prueba de los signos sobre los seis conjuntos y la corrección de Holm
+   parejas = [(i, j) for i in 1:4 for j in i+1:4]
+   p = [prueba_signos(tabla[:, i], tabla[:, j]).p for (i, j) in parejas]
+   for ((i, j), pv, ph) in zip(parejas, p, correccion_holm(p))
+       println(rpad(first(clasificadores[i]) * " frente a " * first(clasificadores[j]), 30),
+               "p = ", round(pv; digits = 3), ",  con Holm: ", round(ph; digits = 3))
+   end
+   ~~~~
+
+   Cada clasificador gana en algún conjunto: la SVM lineal en wine, crabs y pima, 1-NN en sonar, 7-NN en iris y, empatados, 7-NN y el centroide en blob; y el centroide se hunde en crabs, cuyas cuatro clases no se separan por su media. Los rangos medios son parecidos, la prueba de Friedman no encuentra ninguna diferencia ($p = 0{,}53$) y, con la corrección de Holm, ninguna pareja se acerca a la significación (con solo seis conjuntos, la prueba de los signos no puede bajar de $p = 0{,}03$ aunque un clasificador gane en todos). Con seis conjuntos de datos, **no se puede afirmar que ninguno de los cuatro sea mejor en general**: lo que hay es que cada uno se adapta mejor a unos problemas que a otros. Es una conclusión menos llamativa que «la SVM es la mejor», pero es la que permiten los datos.
+
+## Lo propio del aprendizaje automático
+
+### Un solo conjunto de prueba
+
+A veces solo hay un conjunto de prueba y dos clasificadores entrenados. Como los dos se evalúan con los mismos ejemplos, la comparación también es emparejada, y la **prueba de McNemar** se fija solo en los ejemplos en los que **discrepan**: los que acierta uno y falla el otro. Si fueran igual de buenos, esos ejemplos se repartirían a medias, así que es una prueba de los signos sobre ellos [@dietterich1998].
+
+!!!code: Pruébalo: McNemar en los cangrejos
+   El conjunto `crabs` ($200$ cangrejos de dos especies y dos sexos, cinco medidas): una sola partición en $140$ ejemplos de entrenamiento y $60$ de prueba, 7-NN frente a la SVM lineal.
+
+   ~~~~ Julia live
+   X_c, y_c = datos("crabs")
+   orden = randperm(MersenneTwister(1), length(y_c))
+   tr, te = orden[1:140], orden[141:end]
+   A, B = normalizar_con(X_c[tr, :], X_c[te, :])
+   pred_knn, pred_svm = siete_nn(A, y_c[tr], B), svm_lineal(A, y_c[tr], B)
+   println("Acierto: 7-NN ", round(mean(pred_knn .== y_c[te]); digits = 3), ", SVM lineal ", round(mean(pred_svm .== y_c[te]); digits = 3))
+   println(prueba_mcnemar(y_c[te], pred_knn, pred_svm))
+   ~~~~
+
+   La SVM acierta $14$ ejemplos que 7-NN falla, y 7-NN no acierta ninguno que la SVM falle: si fueran igual de buenos, un reparto $0$ a $14$ tendría una probabilidad de $0{,}0001$.
+
+### Elegir los hiperparámetros sin hacer trampa
+
+Casi todos los modelos tienen **hiperparámetros** que elegir: el $k$ de kNN, la $C$ de una SVM, la profundidad de un árbol. Lo habitual es probar varios valores con una validación cruzada y quedarse con el mejor. Pero si después se informa del acierto de **ese** mejor valor en **esa misma** validación, el resultado es **optimista**: se ha elegido el que mejor ha funcionado en esos datos, que incluye el que mejor ha aprovechado el azar de esos pliegues.
+
+La solución es la **validación cruzada anidada**: en cada pliegue **externo**, el hiperparámetro se elige con una validación cruzada **interna** que solo usa los datos de entrenamiento de ese pliegue; después se evalúa en el pliegue externo, que no ha intervenido en la elección. El resultado estima el acierto de **todo el procedimiento** (elegir $k$ y entrenar), que es lo que usaremos con datos nuevos.
+
+!!!code: Pruébalo: elegir el k de kNN en datos sin ninguna relación
+   Para ver el sesgo sin que lo tape un efecto real, un problema en el que no hay nada que aprender: $80$ ejemplos con $10$ características al azar y etiquetas $0$ o $1$ también al azar. Cualquier clasificador honesto acierta, en promedio, el $50\,\%$. Se prueba $k = 1, 3, \ldots, 29$.
+
+   ~~~~ Julia live
+   for semilla in 1:3
+       rng = MersenneTwister(semilla)
+       X_r, y_r = randn(rng, 80, 10), rand(rng, [0, 1], 80)
+       evaluar_k(tr, te, k) = mean(knn(k, X_r[tr, :], y_r[tr], X_r[te, :]) .== y_r[te])
+       ks = collect(1:2:29)
+       medias = [mean(validacion_repetida((tr, te) -> evaluar_k(tr, te, k), 80; k = 5, repeticiones = 1, semilla)) for k in ks]
+       anidada = validacion_anidada(evaluar_k, 80, ks; semilla)
+       println("Datos ", semilla, ":  el mejor k (", ks[argmax(medias)], ") en la misma validación: ",
+               round(maximum(medias); digits = 3), "  |  validación anidada: ", round(mean(anidada.resultados); digits = 3))
+   end
+   ~~~~
+
+   Elegir el mejor $k$ y dar su acierto en la misma validación «acierta» entre el $54\,\%$ y el $57\,\%$ en un problema que no tiene nada que aprender: es lo que se gana eligiendo, entre $15$ valores, el que mejor ha caído. La validación anidada da entre el $46\,\%$ y el $50\,\%$, lo que corresponde a adivinar.
+
+### Fugas de datos
+
+Hay una **fuga de datos** (*data leakage*) cuando información de los datos de prueba se cuela, de algún modo, en el entrenamiento. Las fugas producen estimaciones optimistas, a veces de forma espectacular, y son difíciles de ver porque el código funciona y los números parecen razonables. Las más comunes son:
+
+* **Preparar los datos con todos los ejemplos** antes de partirlos: normalizar con la media de todos, rellenar los valores que faltan con la media de todos o, sobre todo, **elegir las características** mirando todos los datos. Todo eso debe hacerse con el entrenamiento de cada partición (por eso, en este capítulo, `normalizar_con` usa la media del entrenamiento).
+* **Ejemplos repetidos o casi repetidos** a los dos lados (la misma persona en dos visitas, fotos consecutivas de un vídeo).
+* **Características que no estarán disponibles** al usar el modelo, porque se miden después de lo que se quiere predecir.
+
+!!!code: Pruébalo: elegir características antes de la validación
+   El ejemplo clásico [@hastie2009, sec. 7.10.2]: $60$ ejemplos con $2\,000$ características al azar y etiquetas al azar. Se eligen las $20$ características más correlacionadas con la etiqueta y se evalúa 5-NN con validación cruzada. **Mal**: se eligen con todos los datos y después se valida. **Bien**: se eligen dentro de cada pliegue, solo con su entrenamiento.
+
+   ~~~~ Julia live
+   rng = MersenneTwister(1)
+   n, p = 60, 2000
+   X_ruido, y_ruido = randn(rng, n, p), rand(rng, [0, 1], n)
+   las_mejores(filas) = sortperm([abs(cor(X_ruido[filas, j], y_ruido[filas])) for j in 1:p]; rev = true)[1:20]
+
+   elegidas_con_todo = las_mejores(1:n)                       # FUGA: mira también los ejemplos de prueba
+   mal(tr, te) = mean(knn(5, X_ruido[tr, elegidas_con_todo], y_ruido[tr], X_ruido[te, elegidas_con_todo]) .== y_ruido[te])
+   bien(tr, te) = (sel = las_mejores(tr); mean(knn(5, X_ruido[tr, sel], y_ruido[tr], X_ruido[te, sel]) .== y_ruido[te]))
+   println("Eligiendo con todos los datos: ", round(mean(validacion_repetida(mal, n; k = 5, repeticiones = 5)); digits = 3))
+   println("Eligiendo en cada pliegue:     ", round(mean(validacion_repetida(bien, n; k = 5, repeticiones = 5)); digits = 3))
+   ~~~~
+
+   Con la fuga, el clasificador parece acertar el $91\,\%$ en datos que son puro ruido: entre $2\,000$ características al azar, siempre hay alguna que, **en esos $60$ ejemplos**, se parece a la etiqueta, y al elegirla con todos los datos los ejemplos de prueba ya han «votado» a favor de que funcione. Eligiendo dentro de cada pliegue, el acierto vuelve a estar cerca del $50\,\%$ de adivinar.
+
+## Medir tiempos y reproducir
+
+El tiempo de ejecución es una métrica traicionera:
+
+* En Julia, la **primera** llamada a una función incluye su **compilación**, que puede tardar mucho más que la ejecución. Hay que medir después de una primera llamada que no se cuenta.
+* El tiempo varía de una ejecución a otra por causas ajenas (otros programas, la temperatura del procesador, la memoria caché). Conviene repetir y dar la **mediana**, menos sensible a las ejecuciones lentas ocasionales. `medir_tiempo` hace las dos cosas.
+* El tiempo depende del ordenador y de lo bien programado que esté cada algoritmo. Por eso muchas veces es mejor contar **operaciones**: estados expandidos, evaluaciones de la función objetivo, como hacíamos en [Espacios de Estados](../Espacios_de_Estados/index.html).
+
+!!!code: Pruébalo: la primera vez no cuenta
+   Una función nueva que ordena $100\,000$ números y se queda con los $10$ mayores, medida la primera vez y como la mediana de cinco ejecuciones tras compilarla.
+
+   ~~~~ Julia live
+   diez_mayores(v) = sort(v; rev = true)[1:10]
+   numeros = rand(MersenneTwister(1), 100_000)
+   primera = @elapsed diez_mayores(numeros)
+   despues = medir_tiempo(() -> diez_mayores(numeros))
+   println("Primera llamada: ", round(1000primera; digits = 2), " ms;  mediana después: ", round(1000despues; digits = 2), " ms")
+   ~~~~
+
+   La primera llamada tarda decenas de veces más que las siguientes (el número exacto depende del ordenador): casi todo es compilación.
+
+Por último, un experimento debe poder **repetirse**. Eso pide fijar y apuntar las **semillas** (todos los bloques de este libro lo hacen), conservar las **versiones** exactas de los paquetes (en Julia, el fichero `Manifest.toml` del entorno) y guardar el código y los datos tal como se usaron. Un resultado que solo se puede obtener una vez, en un ordenador concreto, no es un resultado: es una anécdota.
+
+!!!note: Una lista para revisar un experimento
+   * ¿Está clara la pregunta, y se decidió la métrica antes de ver los resultados?
+   * ¿Reciben todos los algoritmos el mismo presupuesto, medido de forma justa?
+   * ¿Hay repeticiones suficientes, con las mismas semillas o instancias para todos?
+   * ¿Se dan intervalos de confianza, y no solo medias?
+   * ¿Se compara por parejas cuando se puede, y se corrigen las comparaciones múltiples?
+   * ¿Se han separado el ajuste y la evaluación, sin fugas de datos?
+   * ¿Se podría repetir el experimento con lo que se ha guardado?
+
+## Referencias
+
+<div class="referencias" data-lecturas="cohen1995,demsar2006,efron1993"></div>

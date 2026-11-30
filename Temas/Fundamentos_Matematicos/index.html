@@ -1,0 +1,257 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Fundamentos Matemáticos
+
+Este apéndice reúne la matemática que usa el libro: álgebra lineal, cálculo y probabilidad. No es un curso (cada tema daría para un libro entero), sino un lugar de **consulta**: lo justo para entender los capítulos, con un ejemplo en Julia de cada idea y una indicación de dónde se usa. Se puede leer de principio a fin o venir aquí cuando un capítulo dé algo por sabido. Para profundizar, el libro abierto de Deisenroth, Faisal y Ong [@deisenroth2020] cubre todo esto (y bastante más) pensando en el aprendizaje automático.
+
+Los bloques de código solo usan Julia y sus bibliotecas estándar (`LinearAlgebra`, `Statistics`, `Random`), y `Plots` para las figuras.
+
+## Notación
+
+| Símbolo | Significado | Ejemplo |
+|---|---|---|
+| $\sum_{i=1}^{n} x_i$ | suma de $x_1, \dots, x_n$ | $\sum_{i=1}^{3} i = 6$ |
+| $\prod_{i=1}^{n} x_i$ | producto de $x_1, \dots, x_n$ | $\prod_{i=1}^{3} i = 6$ |
+| $\arg\max_x f(x)$ | el valor de $x$ en el que $f$ es máxima (no el máximo) | $\arg\max_{x \in \{1,2,3\}} -(x-2)^2 = 2$ |
+| $\mathbf{x}$, $x_i$ | un vector (en negrita) y su componente $i$ | $\mathbf{x} = (3, 4)$, $x_2 = 4$ |
+| $\mathbf{x}^T$, $A^T$ | traspuesta (filas por columnas) | $\mathbf{x}^T \mathbf{y} = \sum_i x_i y_i$ |
+| $\|\mathbf{x}\|$ | norma (longitud) de un vector | $\|(3, 4)\| = 5$ |
+| $f'(x)$, $\frac{\partial f}{\partial x_i}$, $\nabla f$ | derivada, derivada parcial y gradiente | $\nabla (x^2 + y^2) = (2x, 2y)$ |
+| $P(A \mid B)$ | probabilidad de $A$ sabiendo $B$ | |
+| $E[X]$, $\mathrm{Var}(X)$ | esperanza y varianza de una variable aleatoria | $E[\text{dado}] = 3{,}5$ |
+| $\log x$ | logaritmo natural (en base $e$); $\log_2 x$, en base $2$ | $\log e = 1$, $\log_2 8 = 3$ |
+
+## Álgebra lineal
+
+### Vectores
+
+Un **vector** de $\mathbb{R}^n$ es una lista de $n$ números. En el libro aparecen por todas partes: un ejemplo de un conjunto de datos (sus $n$ características), una imagen de MNIST ($784$ píxeles), el embedding de una palabra, la creencia de un POMDP. Se suman componente a componente y se multiplican por un número (un **escalar**) multiplicando cada componente.
+
+!!!def:# Producto escalar, norma y distancia
+   El **producto escalar** de $\mathbf{u}, \mathbf{v} \in \mathbb{R}^n$ es $\mathbf{u} \cdot \mathbf{v} = \mathbf{u}^T \mathbf{v} = \sum_{i=1}^{n} u_i v_i$. La **norma** (euclídea) es $\|\mathbf{u}\| = \sqrt{\mathbf{u} \cdot \mathbf{u}}$, y la **distancia** entre dos vectores, $\|\mathbf{u} - \mathbf{v}\|$. El producto escalar mide a la vez longitudes y ángulos:
+   $$\mathbf{u} \cdot \mathbf{v} = \|\mathbf{u}\|\, \|\mathbf{v}\| \cos \theta,$$
+   donde $\theta$ es el ángulo que forman. Por eso $\cos \theta = \frac{\mathbf{u} \cdot \mathbf{v}}{\|\mathbf{u}\|\, \|\mathbf{v}\|}$, la **similitud del coseno**, vale $1$ si apuntan en la misma dirección, $0$ si son perpendiculares y $-1$ si son opuestos.
+
+La distancia euclídea es la de kNN y K-medias; la similitud del coseno compara embeddings y documentos en la recuperación de los agentes LLM; y el producto escalar es lo que calcula una neurona ($\mathbf{w} \cdot \mathbf{x} + b$) y lo que compara una consulta con una clave en la atención de los Transformers.
+
+!!!code: Pruébalo: producto escalar, norma y coseno
+   ~~~~ Julia live repl
+   using LinearAlgebra
+   u = [3.0, 4.0]; v = [4.0, 3.0]; w = [-4.0, 3.0];
+   dot(u, v)                    # 3·4 + 4·3
+   norm(u)                      # √(3² + 4²)
+   norm(u - v)                  # la distancia entre u y v
+   dot(u, v) / (norm(u) * norm(v))    # coseno: casi la misma dirección
+   dot(u, w)                    # 0: perpendiculares
+   acosd(dot(u, v) / (norm(u) * norm(v)))   # el ángulo, en grados
+   ~~~~
+
+### Matrices
+
+Una **matriz** $A$ de $m \times n$ es una tabla de números con $m$ filas y $n$ columnas; $a_{ij}$ es el número de la fila $i$ y la columna $j$. En el libro, la más frecuente es la **matriz de datos** $X$: una fila por ejemplo y una columna por característica. El **producto** de una matriz $A$ ($m \times n$) por otra $B$ ($n \times p$) es la matriz $m \times p$ cuyo elemento $(i, j)$ es el producto escalar de la fila $i$ de $A$ por la columna $j$ de $B$:
+$$(AB)_{ij} = \sum_{k=1}^{n} a_{ik}\, b_{kj}.$$
+No es conmutativo ($AB$ y $BA$ suelen ser distintas, o una de ellas ni siquiera existe). Un caso especial es el producto de una matriz por un vector, $A\mathbf{x}$, que es una **combinación lineal** de las columnas de $A$ con los coeficientes de $\mathbf{x}$; es lo que hace cada capa de una red neuronal: $\mathbf{z} = W \mathbf{a} + \mathbf{b}$.
+
+La **traspuesta** $A^T$ intercambia filas y columnas. La **identidad** $I$ es la matriz cuadrada con unos en la diagonal y ceros fuera: $AI = IA = A$. La **inversa** de una matriz cuadrada $A$, si existe, es la matriz $A^{-1}$ con $AA^{-1} = A^{-1}A = I$, y sirve para resolver **sistemas de ecuaciones lineales**: si $A\mathbf{x} = \mathbf{b}$, entonces $\mathbf{x} = A^{-1}\mathbf{b}$. En la práctica nunca se calcula la inversa para eso: en Julia se escribe `A \ b`, que resuelve el sistema de forma más rápida y precisa. Así se obtienen, por ejemplo, los pesos de la regresión lineal con la ecuación normal, $(X^T X)\, \mathbf{w} = X^T \mathbf{y}$.
+
+!!!code: Pruébalo: producto, traspuesta y sistemas
+   ~~~~ Julia live repl
+   A = [2.0 1.0; 1.0 3.0]
+   x = [1.0, 2.0];
+   A * x                        # = 1·(columna 1) + 2·(columna 2)
+   B = [0.0 1.0; 1.0 0.0];
+   A * B == B * A               # el producto de matrices no es conmutativo
+   A'                           # la traspuesta (A es simétrica: A' == A)
+   b = [5.0, 10.0];
+   A \ b                        # resuelve A x = b
+   A * (A \ b)                  # comprobación: vuelve a dar b
+   inv(A) * A                   # la inversa por A da la identidad (salvo redondeos)
+   ~~~~
+
+### Autovalores y autovectores
+
+Al multiplicar una matriz cuadrada por un vector, en general el vector cambia de dirección. Los que no cambian son especiales:
+
+!!!def:# Autovalor y autovector
+   Un vector $\mathbf{v} \neq \mathbf{0}$ es un **autovector** de la matriz cuadrada $A$, con **autovalor** $\lambda$, si $A\mathbf{v} = \lambda \mathbf{v}$: la matriz solo lo estira (o lo encoge, o le da la vuelta) por un factor $\lambda$. Una matriz **simétrica** de $n \times n$ tiene $n$ autovalores reales y $n$ autovectores perpendiculares entre sí.
+
+Aparecen en dos sitios del libro. En el [Análisis de Componentes Principales](../Reduccion_Dimensionalidad/index.html), las direcciones principales de unos datos son los autovectores de su matriz de covarianza, y cada autovalor es la varianza de los datos en esa dirección. Y la [distribución estacionaria](../Razonamiento_Probabilistico/index.html) de una cadena de Markov es un autovector de autovalor $1$ de su matriz de transición: una distribución que la cadena deja igual.
+
+!!!code: Pruébalo: los autovectores de una covarianza son las direcciones de los datos
+   $500$ puntos de una gaussiana con covarianza $\Sigma$ y los dos autovectores de $\Sigma$, cada uno con una longitud de dos veces la raíz de su autovalor (dos desviaciones típicas en esa dirección).
+
+   ~~~~ Julia live
+   using LinearAlgebra, Random, Statistics, Plots
+   Σ = [2.0 1.2; 1.2 1.0]
+   valores, vectores = eigen(Σ)              # autovalores (de menor a mayor) y autovectores (por columnas)
+   println("Autovalores: ", round.(valores, digits = 3))
+   println("Σ v = λ v: ", Σ * vectores[:, 2] ≈ valores[2] * vectores[:, 2])
+
+   Random.seed!(1)
+   L = cholesky(Σ).L                         # L L' = Σ: transforma puntos de N(0, I) en puntos de N(0, Σ)
+   puntos = L * randn(2, 500)
+   println("Covarianza de los puntos: ", round.(cov(puntos'), digits = 2))
+   p = scatter(puntos[1, :], puntos[2, :], ms = 2, alpha = 0.4, label = "", aspect_ratio = :equal)
+   for k in 1:2
+       d = 2 * sqrt(valores[k]) * vectores[:, k]
+       plot!(p, [0, d[1]], [0, d[2]], lw = 3, arrow = true, label = "autovector $k (λ = $(round(valores[k], digits = 2)))")
+   end
+   p
+   ~~~~
+
+El autovector de mayor autovalor apunta en la dirección en que los datos se extienden más: es la primera componente principal.
+
+## Cálculo
+
+### Derivadas y regla de la cadena
+
+La **derivada** de una función $f$ en un punto $x$ es la pendiente de la recta que mejor la aproxima cerca de él:
+$$f'(x) = \lim_{h \to 0} \frac{f(x + h) - f(x)}{h}.$$
+Si $f'(x) > 0$, la función crece en ese punto; si $f'(x) < 0$, decrece; y en un mínimo o un máximo (sin bordes), $f'(x) = 0$. Las derivadas de las funciones básicas se conocen ($x^n \mapsto n x^{n-1}$, $e^x \mapsto e^x$, $\log x \mapsto 1/x$, $\sin x \mapsto \cos x$), y las de las funciones compuestas se obtienen con la **regla de la cadena**:
+$$\big(f(g(x))\big)' = f'(g(x))\, g'(x).$$
+Esta regla, aplicada de forma sistemática a un programa entero, es la [diferenciación automática](../Diferenciacion_Automatica/index.html), y aplicada capa a capa a una red neuronal, la retropropagación. Por ejemplo, la sigmoide $\sigma(x) = \frac{1}{1 + e^{-x}}$, la activación de la regresión logística y de muchas redes, tiene una derivada muy cómoda: $\sigma'(x) = \sigma(x)\,(1 - \sigma(x))$.
+
+!!!code: Pruébalo: la derivada como pendiente
+   La definición con un $h$ pequeño (las **diferencias finitas**) da una aproximación de la derivada; aquí se compara con la fórmula de la sigmoide.
+
+   ~~~~ Julia live repl
+   σ(x) = 1 / (1 + exp(-x))
+   derivada_aprox(f, x; h = 1e-6) = (f(x + h) - f(x)) / h;
+   derivada_aprox(σ, 0.5)
+   σ(0.5) * (1 - σ(0.5))        # la fórmula exacta
+   derivada_aprox(x -> x^3, 2.0)     # 3 · 2² = 12
+   ~~~~
+
+### Derivadas parciales y gradiente
+
+Una función de varias variables, $f(x_1, \dots, x_n)$, tiene una **derivada parcial** respecto de cada una: $\frac{\partial f}{\partial x_i}$ es la derivada de $f$ como función de $x_i$, con las demás fijas. El vector que las reúne es el **gradiente**:
+$$\nabla f = \left(\frac{\partial f}{\partial x_1}, \dots, \frac{\partial f}{\partial x_n}\right).$$
+El gradiente apunta en la dirección en que $f$ **crece más deprisa**, y su longitud dice cuánto. Por eso, para minimizar una función, se dan pasos en la dirección **contraria**: es el **descenso del gradiente**, $\mathbf{x} \leftarrow \mathbf{x} - \eta\, \nabla f(\mathbf{x})$, con una tasa de aprendizaje $\eta$, la base de la [búsqueda por optimización](../Optimizacion/index.html) continua y de casi todo el aprendizaje automático. En un mínimo, el gradiente es $\mathbf{0}$.
+
+!!!code: Pruébalo: bajar por el gradiente
+   $f(x, y) = (x - 1)^2 + 2(y + 0{,}5)^2$ tiene su mínimo en $(1, -0{,}5)$ y gradiente $\nabla f = \big(2(x - 1),\ 4(y + 0{,}5)\big)$. Partiendo de $(-1{,}5;\ 1{,}5)$, $25$ pasos con $\eta = 0{,}1$.
+
+   ~~~~ Julia live
+   using Plots
+   f(x, y) = (x - 1)^2 + 2 * (y + 0.5)^2
+   ∇f(x, y) = [2 * (x - 1), 4 * (y + 0.5)]
+   punto = [-1.5, 1.5]
+   camino = [copy(punto)]
+   for paso in 1:25
+       punto .-= 0.1 .* ∇f(punto...)
+       push!(camino, copy(punto))
+   end
+   println("Tras 25 pasos: ", round.(punto, digits = 4), ",  f = ", round(f(punto...), digits = 6))
+   xs, ys = range(-2, 2.5, length = 100), range(-1.5, 2, length = 100)
+   contour(xs, ys, f, levels = 20, aspect_ratio = :equal, colorbar = false)
+   plot!(first.(camino), last.(camino), marker = :circle, ms = 3, lw = 2, label = "descenso del gradiente")
+   ~~~~
+
+El camino es perpendicular a las curvas de nivel en cada punto, y da pasos más largos donde la pendiente es mayor. Como la función es más empinada en $y$ que en $x$, la coordenada $y$ llega antes a su sitio.
+
+### Exponencial y logaritmo
+
+La **exponencial** $e^x$ es siempre positiva y crece muy deprisa; el **logaritmo** $\log x$ es su inversa ($\log e^x = x$) y crece muy despacio. Su propiedad más útil en el libro es que convierte productos en sumas:
+$$\log (a\, b) = \log a + \log b, \qquad \log \prod_{i} p_i = \sum_{i} \log p_i.$$
+La probabilidad de muchos sucesos independientes es un producto de números menores que $1$, que se hace tan pequeño que el ordenador lo redondea a $0$. Su logaritmo, en cambio, es una suma corriente, y como el logaritmo es creciente, maximizar una probabilidad y maximizar su logaritmo dan el mismo resultado. Por eso Naive Bayes, Viterbi o la verosimilitud de un modelo se calculan en logaritmos, y la **entropía cruzada** de las redes es menos el logaritmo de la probabilidad que el modelo da a la respuesta correcta.
+
+La exponencial convierte cualquier número en uno positivo, y la función **softmax** la usa para convertir un vector de puntuaciones en una distribución de probabilidad: $\text{softmax}(\mathbf{z})_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$.
+
+!!!code: Pruébalo: productos que desaparecen y sumas que no
+   ~~~~ Julia live repl
+   p = fill(0.1, 400);          # 400 sucesos independientes de probabilidad 0,1
+   prod(p)                      # 10⁻⁴⁰⁰: demasiado pequeño, se redondea a 0
+   sum(log.(p))                 # su logaritmo es un número corriente
+   softmax(z) = exp.(z) ./ sum(exp.(z));
+   softmax([2.0, 1.0, 0.1])     # puntuaciones → probabilidades que suman 1
+   ~~~~
+
+## Probabilidad y estadística
+
+### Probabilidad, probabilidad condicionada y regla de Bayes
+
+Una **probabilidad** asigna a cada suceso un número entre $0$ y $1$, de forma que el suceso seguro vale $1$ y la probabilidad de la unión de sucesos incompatibles es la suma de sus probabilidades. La **probabilidad condicionada** de $A$ sabiendo $B$ es
+$$P(A \mid B) = \frac{P(A \cap B)}{P(B)},$$
+y de ella sale la **regla de Bayes**, que permite invertir la condición: $P(A \mid B) = \frac{P(B \mid A)\, P(A)}{P(B)}$. Dos sucesos son **independientes** si $P(A \cap B) = P(A)\, P(B)$, es decir, si saber uno no cambia la probabilidad del otro. Todo esto se desarrolla en el capítulo de [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html), con las redes bayesianas que lo organizan.
+
+### Variables aleatorias, esperanza y varianza
+
+Una **variable aleatoria** $X$ es un número que depende del azar: el resultado de un dado, el tiempo que tarda un algoritmo aleatorio, el acierto de un clasificador en una partición al azar. Su **esperanza** (o media) es el valor medio que tomaría si se repitiera el experimento muchas veces, y su **varianza**, cuánto se aparta de ella en promedio:
+$$E[X] = \sum_x x\, P(X = x), \qquad \mathrm{Var}(X) = E\big[(X - E[X])^2\big].$$
+La raíz de la varianza es la **desviación típica**, $\sigma$, que se mide en las mismas unidades que $X$. Para un dado, $E[X] = \frac{1 + 2 + \dots + 6}{6} = 3{,}5$ y $\mathrm{Var}(X) = \frac{35}{12} \approx 2{,}92$. La esperanza es lo que maximiza un agente racional (la utilidad esperada) y lo que estiman el aprendizaje por refuerzo y MCTS a base de repetir.
+
+Las **distribuciones** más frecuentes en el libro son la de **Bernoulli** (un experimento con dos resultados: $1$ con probabilidad $p$), la **binomial** (el número de éxitos en $n$ experimentos de Bernoulli independientes; por ejemplo, cuántos de $n$ ejemplos de prueba acierta un clasificador), la **uniforme** (todos los valores igual de probables) y la **normal** o gaussiana $N(\mu, \sigma^2)$, con densidad
+$$f(x) = \frac{1}{\sigma \sqrt{2\pi}}\, e^{-\frac{(x - \mu)^2}{2\sigma^2}},$$
+la campana que aparece en las mezclas gaussianas, en la detección de anomalías y en los intervalos de confianza.
+
+### La ley de los grandes números y el teorema central del límite
+
+Dos resultados explican por qué funciona repetir un experimento aleatorio para estimar algo, que es lo que hacen el muestreo de las redes bayesianas, MCTS, el aprendizaje por refuerzo y la [metodología experimental](../Metodologia_Experimental/index.html):
+
+* La **ley de los grandes números**: la media de $n$ repeticiones independientes de $X$ se acerca a $E[X]$ al crecer $n$.
+* El **teorema central del límite**: esa media, además, se distribuye aproximadamente como una **normal** de media $E[X]$ y desviación típica $\sigma / \sqrt{n}$, sea cual sea la distribución de $X$. El error de la estimación baja como $1/\sqrt{n}$: para tener una cifra decimal más de precisión hacen falta $100$ veces más repeticiones.
+
+!!!code: Pruébalo: medias de dados
+   A la izquierda, la media de los primeros $n$ lanzamientos de un dado, que se acerca a $3{,}5$. A la derecha, la media de $30$ lanzamientos, repetida $5000$ veces: aunque un dado tiene distribución uniforme, sus medias forman una campana, la normal que predice el teorema, con desviación típica $\sqrt{35/12} / \sqrt{30} \approx 0{,}31$.
+
+   ~~~~ Julia live
+   using Random, Statistics, Plots
+   Random.seed!(3)
+   tiradas = rand(1:6, 2000)
+   medias = cumsum(tiradas) ./ (1:2000)
+   g1 = plot(medias, xscale = :log10, label = "media de las n primeras", xlabel = "n", ylims = (1, 6))
+   hline!(g1, [3.5], ls = :dash, label = "E[X] = 3,5")
+
+   medias30 = [mean(rand(1:6, 30)) for _ in 1:5000]
+   println("Media de las medias: ", round(mean(medias30), digits = 3), ";  desviación típica: ", round(std(medias30), digits = 3))
+   g2 = histogram(medias30, normalize = :pdf, bins = 40, label = "medias de 30 tiradas", alpha = 0.6)
+   σ30 = sqrt(35 / 12) / sqrt(30)
+   plot!(g2, x -> exp(-(x - 3.5)^2 / (2σ30^2)) / (σ30 * sqrt(2π)), 2.3, 4.7, lw = 2, label = "N(3,5; 0,31²)")
+   plot(g1, g2, layout = (1, 2), size = (800, 300))
+   ~~~~
+
+### Covarianza y correlación
+
+La **covarianza** de dos variables mide si tienden a estar a la vez por encima (o por debajo) de su media: $\mathrm{Cov}(X, Y) = E\big[(X - E[X])(Y - E[Y])\big]$. Dividida por las dos desviaciones típicas da la **correlación**, un número entre $-1$ y $1$ que mide cuánto se parece su relación a una recta. Con $d$ variables, las covarianzas de cada pareja forman la **matriz de covarianza**, simétrica, que es la que diagonaliza PCA. Dos advertencias que aparecen en el libro: una correlación $0$ no significa que las variables sean independientes (solo que su relación no es lineal), y una correlación alta no significa que una sea causa de la otra (es el tema del [razonamiento causal](../Razonamiento_Probabilistico/index.html)).
+
+!!!code: Pruébalo: correlación cero, dependencia total
+   ~~~~ Julia live repl
+   using Statistics
+   x = collect(-1:0.01:1);
+   cor(x, 2x .+ 1)              # una recta creciente: correlación 1
+   cor(x, -x)                   # una recta decreciente: -1
+   cor(x, x .^ 2)               # y = x² depende por completo de x, pero su correlación es 0
+   ~~~~
+
+### Entropía
+
+La **entropía** de una distribución mide su incertidumbre: cuánta información, en promedio, aporta conocer el resultado.
+$$H(P) = -\sum_x P(x) \log_2 P(x).$$
+Se mide en **bits**: una moneda equilibrada tiene $1$ bit de entropía, una moneda que siempre sale cara tiene $0$, y un dado equilibrado, $\log_2 6 \approx 2{,}58$. Es el criterio con el que los [árboles de decisión](../Arboles_de_Decision/index.html) eligen sus preguntas (las que más reducen la entropía de las clases), y la **entropía cruzada** $-\sum_x P(x) \log Q(x)$, que mide cuánto se equivoca una distribución $Q$ al describir una $P$, es la pérdida con la que se entrenan los clasificadores y los modelos de lenguaje.
+
+!!!code: Pruébalo: la entropía de una moneda
+   ~~~~ Julia live
+   using Plots
+   H(p) = p in (0, 1) ? 0.0 : -(p * log2(p) + (1 - p) * log2(1 - p))
+   println("H(0,5) = ", H(0.5), ";  H(0,9) = ", round(H(0.9), digits = 3), ";  H(1) = ", H(1.0))
+   plot(0:0.01:1, H.(0:0.01:1), lw = 2, label = "", xlabel = "P(cara)", ylabel = "entropía (bits)")
+   ~~~~
+
+La entropía es máxima, $1$ bit, cuando los dos resultados son igual de probables, y baja hasta $0$ cuando el resultado es seguro.
+
+## Dónde se usa cada cosa
+
+| Herramienta | Capítulos en que aparece |
+|---|---|
+| Vectores, producto escalar, distancias | [Modelos Básicos](../Modelos_Basicos/index.html) (kNN, SVM), [Clusterización](../Clustering/index.html), [Transformers](../Transformers/index.html) (atención), [Agentes basados en LLM](../Agentes_basados_en_LLM/index.html) (embeddings) |
+| Matrices y sistemas lineales | [Modelos Básicos](../Modelos_Basicos/index.html) (regresión lineal), [Redes Feed-Forward](../Redes_Feed_Forward/index.html), [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html) (evaluar una política) |
+| Autovalores y autovectores | [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html) (PCA), [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html) (distribución estacionaria) |
+| Derivadas, gradiente, regla de la cadena | [Búsqueda por Optimización](../Optimizacion/index.html), [Diferenciación Automática](../Diferenciacion_Automatica/index.html), [Redes Feed-Forward](../Redes_Feed_Forward/index.html) |
+| Exponencial y logaritmo | [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html) (Naive Bayes, Viterbi), [Fundamentos de ML](../Fundamentos_de_ML/index.html) (pérdida logística), [Transformers](../Transformers/index.html) (softmax, temperatura) |
+| Probabilidad, Bayes, independencia | [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html), [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html), [Adversarios e Incertidumbre](../Incertidumbre/index.html) |
+| Esperanza, grandes números, central del límite | [Adversarios e Incertidumbre](../Incertidumbre/index.html) (MCTS), [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html), [Metodología Experimental](../Metodologia_Experimental/index.html) |
+| Normal, covarianza | [Clusterización](../Clustering/index.html) (mezclas gaussianas), [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html), [Recomendación y Detección de Anomalías](../Recomendacion_Anomalias/index.html) |
+| Entropía | [Árboles de Decisión](../Arboles_de_Decision/index.html), [Redes Feed-Forward](../Redes_Feed_Forward/index.html) (entropía cruzada), [Transformers](../Transformers/index.html) (perplejidad) |
+
+## Referencias
+
+<div class="referencias" data-lecturas="deisenroth2020"></div>

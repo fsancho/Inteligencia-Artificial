@@ -1,0 +1,1624 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Espacios de Estados: Búsqueda y Planificación
+
+
+
+En este capítulo nos centraremos en otro de los posibles métodos de representación para formalizar problemas y sus posibles mecanismos de solución: los **espacios de estados** y los algoritmos de **búsqueda** para encontrar estados que resuelven problemas. Por ahora, nos restringiremos a lo que se denominan **búsquedas clásicas**, que presuponen algunas condiciones adicionales, como la certidumbre y el determinismo. Tras los algoritmos básicos (ciegos e informados, con $A^*$ a la cabeza), veremos cómo ir más allá de $A^*$ cuando la memoria o el tiempo no alcanzan (IDA\*, la búsqueda bidireccional y las bases de datos de patrones) y, al final del capítulo, daremos un primer paso fuera del determinismo con la **búsqueda AND-OR**, para acciones cuyo resultado no se conoce de antemano. En capítulos posteriores ampliaremos a otros tipos de búsquedas, como la **búsqueda con incertidumbre** y las **búsquedas locales**.
+
+En realidad, hay una diferencia fundamental entre este tipo de representación y los que hemos visto en capítulos anteriores. Frente a los métodos descriptivos vistos (lógica formal, o restricciones sobre un dominio específico), que son muy útiles para representar condiciones (normalmente) estáticas, presentamos aquí un marco más abstracto que añade a esas fotos fijas del sistema (**estados**) un mecanismo para describir cómo esas representaciones pueden variar bajo acciones (**transiciones**), que habrá que describir también. De esta forma, nos situamos ante una forma de representación útil para sistemas dinámicos (que cambian en el tiempo).
+
+Todos estos métodos de representación ofrecen herramientas para modelar los problemas de forma abierta y flexible, por lo que no es extraño hacer un uso conjunto de ellos. Por ejemplo, los algoritmos que construyen soluciones completas a partir de asignaciones parciales (booleanas, o con valores en los dominios de un CSP) pueden interpretarse como un espacio de estados  junto con las transformaciones que permiten añadir/eliminar/modificar/ampliar esas asignaciones.
+
+## Estados y transiciones
+
+Antes de entrar en formalismos, enfaticemos el hecho de que los métodos que veremos son dinámicos: a través de una sucesión de etapas, comenzando por una configuración inicial, se *construye* o *aproxima* una configuración final que, se espera, sea solución del problema. No es una idea nueva, en capítulos anteriores hemos visto aproximaciones parecidas para la Lógica (con DPLL, por ejemplo) y CSPs (con BT, por ejemplo).
+
+!!!def:# Estado
+   En este contexto, un **estado** es una *representación de los elementos que describen el problema en un momento dado, es decir, la configuración en que se encuentra, o se podría encontrar, el problema en cada instante de tiempo de un proceso dinámico de construcción o búsqueda*.
+
+!!!side:#
+   En un mundo ideal dispondríamos de una cantidad ilimitada de almacenamiento y con un acceso instantáneo... por desgracia, no funciona así el mundo real.
+![](img/grafo_espacio_estados.png width=20% align=left) Una cuestión principal del modelado es **qué debemos incluir en el estado**. Aunque a priori puede parecer una buena idea almacenar toda la información posible, pronto veremos que en problemas relativamente pequeños la cantidad de estados puede ser tan grande que la capacidad de almacenamiento computacional se nos puede agotar sin darnos la opción de resolver el problema $^#$. Este hecho entronca directamente con teorías matemáticas bien establecidas, como son la **Teoría de la Computabilidad** (**qué** es resoluble de forma automática) y la **Teoría de la Complejidad** (**cuántos** recursos necesitamos para resolver los problemas que sí son resolubles). 
+
+Por desgracia, no existen directrices generales que permitan dar una respuesta satisfactoria a la cuestión de qué incluir en el estado, pero podemos asegurar que:
+
+!!!att
+   Debe existir un equilibrio entre el ahorro de recursos de almacenamiento para la descripción del estado y la necesidad de tener suficiente información almacenada como para poder resolver el problema.
+
+Elegir qué almacenar, y cómo, es tan importante que se ha convertido en un eje central de la IA, recibiendo el nombre de **Representación del Conocimiento** (*Knowledge Representation*), y ha demostrado ser esencial para estudiar qué algoritmos y heurísticas concretas de resolución son o no eficientes a la hora de resolver problemas. Un buen algoritmo con una mala representación puede ser tan ineficiente como un mal algoritmo y, muchas veces, una buena representación es capaz de llevarnos a una solución del problema incluso usando algoritmos mediocres.
+
+!!!side:#
+     Se nos presentan dos interpretaciones: podemos entender las acciones como transformaciones entre estados (visión constructiva), o como movimientos que permiten desplazarnos de un estado a otro (visión de búsqueda).
+Junto a los estados, que en principio pueden tomar cualquier forma, hemos de proporcionar las acciones que permiten transformarlos entre sí $^#$:
+
+!!!side:#
+   Recordamos que $\cal{P}(X)$ representa las partes de $X$, es decir, el conjunto de los posibles subconjuntos de $X$, ya que desde un estado concreto podemos llegar a varios posibles estados aplicando distintas operaciones o reglas permitidas.
+!!!def:# Transiciones
+   Dado $X$, un espacio de estados, una **función de transición** es una aplicación, $T: X \rightarrow \cal{P}(X)$, que asocia a cada estado de $X$ el conjunto de posibles estados a los que puede acceder/transformarse, y que se denominan **estados sucesores** o **vecinos** $^#$. 
+
+En los distintos ejemplos que veremos se justificará cómo el problema y el método de resolución determinan el modelado más adecuado y su implementación, y veremos que hay una interrelación ineludible entre los estados y las transiciones, sobre todo cuando el modelado se implementa con un lenguaje de programación.
+
+
+## Espacios como Árboles y Grafos
+
+Cuando se analiza la estructura que confieren las transiciones al Espacio de Estados, los **grafos dirigidos** destacan como una buena representación uniforme independientemente de las características de los estados y las transiciones concretas: los estados  conforman los **nodos** del grafo, y dos nodos del grafo están conectados con una **arista** si la función de transición lleva uno en otro ($s_1 ⇝ s_2 \Leftrightarrow s_2\in T(s_1)$). 
+
+!!!note:
+   Será común que en muchas de las secciones posteriores hablemos indistintamente de **nodo/estado** y **arista/acción/transición**. Aunque habitualmente usaremos los términos asociados a la terminología de grafo para hablar del elemento que contiene información adicional al correspondiente elemento del problema y que está relacionada con el algoritmo que se está ejecutando (pudiendo contener información sobre la profundidad de ese nodo en el árbol que se está construyendo, el camino almacenado que permite llegar a él desde el inicio, etc).
+
+
+Por ello, recordaremos en esta sección algunos de los conceptos habituales en Teoría de Grafos y que usarán los algoritmos que veremos y sus implementaciones:
+
+![Un espacio de estados como grafo y su árbol de búsqueda desde $S$: los estados se repiten en el árbol porque cada nodo del árbol representa un camino completo del grafo](img/grafo_frente_arbol.png width="85%")
+
+!!!def:# Elementos de Teoría de Grafos
+   A partir de cualquiera de los estados podemos construir un **árbol enraizado** que comienza por ese estado (nivel $0$) y añade en cada nivel los estados que se pueden alcanzar desde los estados del nivel anterior (en consecuencia, puede contener estados repetidos). En este caso, la **profundidad** del árbol es el máximo nivel alcanzado, y el **factor de ramificación** del árbol es el máximo número de sucesores que puede tener un nodo del árbol. En un árbol, los sucesores inmediatos de un nodo se llaman **hijos**, y el predecesor de un nodo (que es único en el árbol), se llama **padre**.
+
+   ![](img/arbol_terminologia.png width=70%)
+
+   $\quad$
+
+![](./img/tres_en_raya_espacio.png width=300px align="right")Las transiciones aportan una **estructura interna** al espacio de estados, $X$, que lo convierte en un espacio conectado, donde tiene sentido plantearse si hay caminos que conecten nodos entre sí y, en caso afirmativo, intentar construir el camino más *deseable* (óptimo, desde algún punto de vista). Aunque a veces $T$ viene dado con el problema, muchas veces determinar el par $(X,T)$ es parte de la **representación del problema** y podemos definir espacios en los que cambia la representación del estado, las acciones aplicables, o ambas.
+
+![](img/arbol_en_grafo.gif align=left width=30%)Es importante no confundir el Espacio de Estados, $X$, con cualquiera de los árboles enraizados que se pueden construir a partir de uno de los estados de $X$. Si cambiamos la representación de los estados (y, quizás, las reglas que se pueden aplicar) cambiará el árbol asociado, pero el problema sigue siendo el mismo. Cambiando la representación de las transiciones, cambia la estructura de conectividad del espacio y los árboles asociados. 
+
+!!!att
+   La representación es fundamental para obtener soluciones más o menos eficientes, ya que los posibles caminos de búsqueda entre los nodos iniciales y los finales pueden cambiar completamente dependiendo del grafo/árbol que obtengamos.
+
+## Búsquedas en Espacios de Estados
+
+Si imaginamos un espacio de estados como un terreno en el que, partiendo de un punto concreto del mismo (**estado inicial**) y aplicando reglas válidas podemos ir saltando de un estado a otro, podemos identificar la resolución del problema (llegar hasta un **estado final** válido) con la **búsqueda de un camino** (que se traduce en la sucesión de reglas aplicadas) adecuado entre estados. Es por ello que, muy habitualmente, se habla del **Problema de Búsqueda en el Espacio de Estados**. 
+
+Pasemos, pues, a dar una definición formal de esta idea:
+
+!!!def:# Problema de Búsqueda Básico
+   Un **problema de Búsqueda Básico** es una $4$-tupla $(X,S,G,T)$, donde:
+   
+   - $X$ es un **conjunto de estados** (el que hemos estado llamando **Espacio de Estados**).
+   - $S \subseteq X$, es un conjunto no vacío de **estados iniciales** (puede haber muchos estados iniciales para el mismo problema).
+   - $G \subseteq X$, es un conjunto no vacío de **estados finales** (puede haber muchos estados finales válidos para el mismo problema).
+   - $T: X \rightarrow \cal{P}(X)$ es una **función de transición** (cada estado puede tener varios estados sucesores). 
+
+   El problema consiste en decidir si, desde los estados de $S$, se puede alcanzar algún estado de $G$ por medio de la aplicación sucesiva de $T$.
+
+!!!note:Metodología de Modelado y Resolución
+   Una vez fijado este marco inicial de representación, podemos dar los pasos generales necesarios para resolver un problema usando una metodología de búsqueda sobre un espacio de estados:
+   
+   1. **Dar una representación del problema**, es decir, definir un **espacio de estados** que refleje las características que sean necesarias para la resolución del problema. Como ya se ha indicado, esta elección no es única, y determinará en gran medida la facilidad o dificultad de resolver el problema. Esta representación determina también las acciones disponibles para moverse por este espacio y las estrategias que puedan aplicarse posteriormente.
+   2. Especificar uno, o más, **estados iniciales**. Muchas veces se plantea como un estado aleatorio que puede cambiar al inicio de la búsqueda.
+   3. Especificar uno, o más **estados finales** (objetivos o metas). A veces no se especifican propiamente los estados finales, sino alguna propiedad que han de cumplir para que se consideren soluciones del problema (al estilo de las restricciones de un CSP).
+   4. Definir las **acciones** disponibles, que conformarán la función de transición del sistema formal. Estas acciones determinan la estructura del espacio de estados, que es responsable, en gran medida, de la dificultad que nos encontremos posteriormente para realizar búsquedas en el espacio.
+   5. El problema se resuelve **usando las transiciones en combinación con una estrategia de control**. De nuevo, obsérvese que aquí no prefijamos ninguna estrategia de control específica y, como hemos comentado, puede venir condicionada por la representación elegida.
+   6. Dependiendo de la estrategia de control utilizada, o de las necesidades de la búsqueda, puede ser necesaria una **función de coste** que indique cuánto cuesta aplicar una acción determinada a un estado determinado. De esta forma, podemos asignar un coste global al camino completo que conecta un estado inicial con un estado final aplicando dicha estrategia, lo que permite comparar entre sí los distintos caminos que existen para resolver el problema.
+
+### Clasificación de Problemas
+
+El tipo de problemas que se puede resolver con esta representación es variado, dependiendo de los requerimientos adicionales (no excluyentes entre sí) que precisemos para dar una solución:
+   
+   * Si solo indicamos si existe un camino, pero no especificamos cuál, estamos resolviendo un **problema de decisión**.
+   * Si $G$ viene dado por un conjunto de propiedades que deben verificarse en los estados alcanzados, entonces el problema se podría ver como un **problema de satisfacción de restricciones (CSP)**.
+   * Si devolvemos un estado de $G$, no conocido explícitamente a priori, al que podemos llegar desde un estado inicial, estamos resolviendo un **problema de construcción/generación**.
+   * Si damos la secuencia de transiciones/acciones que lleva desde un elemento de $S$ hasta un elemento de $G$, estamos resolviendo un **problema de planificación**.
+   * Si entre los caminos/soluciones posibles se selecciona uno de ellos que verifique condiciones adicionales de optimalidad, el problema de búsqueda se reconoce como un **problema de optimización**.
+
+
+### Ejemplos de Modelización
+
+Vamos a dar algunos ejemplos de problemas que se pueden representar como Problemas de Búsqueda en Espacios de Estados y que admiten diversas aproximaciones tanto en los estados como en las transiciones. Debido a la cercanía existente entre las estructuras matemáticas formales y las que ofrece Julia, daremos directamente la implementación en Julia que, además, será compatible con la implementación de los algoritmos de búsqueda que veremos en las siguientes secciones, que permitirán una representación lo más flexible posible. Por ello, los estados podrán ser cualquier tipo de dato, y lo único importante es tener una función (`transicion`, `vecinos`, o similar) que calcule el conjunto de los estados hijos de un estado dado (normalmente, como una colección iterable).
+
+!!!ejemplo:# CSPs
+   Todos los CSPs se pueden representar como Espacios de Estados en los que los estados vienen dados por las asignaciones parciales, y las transiciones son cambios válidos entre asignaciones (por ejemplo, cambiar el valor de una de las variables asignadas, o asignar alguna variable no asignada).
+
+   Si las transiciones solo asignan la siguiente variable sin asignar con un valor que no viola ninguna restricción, el espacio es un árbol de asignaciones parciales, y el backtracking del capítulo de [Satisfacción de Restricciones](../Satisfaccion_de_Restricciones/index.html) es una búsqueda en profundidad (DFS) sobre él.
+
+
+!!!ejemplo:# Problema Básico
+   Usando solo las operaciones: 
+   - multiplicar por $3$, 
+   - sumar $7$, o 
+   - restar $2$, 
+
+   queremos encontrar una forma de alcanzar un número objetivo prefijado comenzando 
+   por un número inicial. Solo se permite trabajar con números positivos.
+
+!!!code:# Julia
+   <details>
+   Es un ejemplo sencillo, podemos definir todo lo que necesitamos (estados, sucesores) en un bloque.
+
+   Los estados son simplemente números por lo que no tenemos que definir una estructura específica para ellos (en casos más complejos veremos que hemos de preparar una estructura adecuada), y podemos declarar los vecinos por medio de la construcción explícita de los sucesores:
+
+   ~~~~ Julia live
+   vecinos(n) = n > 2 ? [3n, n+7, n-2] : [3n, n+7]
+   ~~~~
+
+   Tanto $S$ (estados iniciales) como $G$ (estados finales) vienen dados de forma explícita y son números únicos (no conjuntos), que podrán ser dados directamente en la llamada al proceso de búsqueda.
+
+   La única curiosidad es que es la función `vecinos` la que se encarga de decidir, en función del valor del estado (`n`) qué operaciones están permitidas (estos bloques se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html)):
+
+   ~~~~ Julia live
+   vecinos(4)
+   ~~~~
+
+   ~~~~ Julia live
+   vecinos(1)
+   ~~~~
+   </details>
+
+!!!ejemplo:# (Pseudo)Collatz
+   Un pequeño puzzle inspirado en la conjetura de Collatz: llegar hasta el $1$ usando las operaciones $n÷2$ (si es par) y $3n+1$ de forma iterada (la diferencia con la verdadera conjetura es que podremos usar la operación $3n+1$ para cualquier número, independientemente de que sea par o impar).
+
+!!!code:# Julia
+   <details>
+   Al igual que el anterior, es un ejemplo sencillo que permite definir todo lo que necesitamos (estados, sucesores) en un bloque. Los estados vuelven a ser  simplemente números enteros, por lo que no tenemos que definir una estructura específica para ellos, y la función de vecinos es
+   
+   ~~~~ Julia live
+   vecinos(n) = n % 2 == 0 ? [n ÷ 2, 3n + 1] : [3n + 1]
+   ~~~~
+
+   ~~~~ Julia live
+   vecinos(10), vecinos(11)
+   ~~~~
+
+   En este caso, $S$ (estados iniciales) está formado por un único número que se puede dar directamente en el inicio de la búsqueda, y $G=\{1\}$.
+   </details>
+
+
+!!!ejemplo:# Problema de las 2 Jarras
+   Se tienen dos jarras de agua, una de 3 litros y otra de 4 litros sin escala de medición. Se desea obtener 2 litros de agua en la jarra de 4 litros. Las operaciones válidas son: 
+   - llenar completamente cada una de las jarras, 
+   - vacíar completamente una de las jarras, 
+   - pasar agua de una jarra a otra (hasta que la primera se vacía o la segunda se   llena). 
+
+!!!code:# Julia
+   <details>
+   Los estados vendrán dados por un vector de componentes `s = [j1,j2]`, donde `j1` es el contenido de la Jarra 1, y `j2` el de la Jarra 2.
+
+   La función `sucesoresJarras` calcula los estados que resultan de las seis operaciones (algunas no cambian nada, como vaciar una jarra vacía, y pueden salir repetidos: el conjunto de cerrados de la búsqueda evita expandirlos otra vez). Observa cómo, en el caso de pasar agua entre jarras, la cantidad que se pasa (`trasvase`) depende claramente de las cantidades que haya en las jarras del estado padre:
+
+   ~~~~ Julia linenumbers live
+   function sucesoresJarras(s)
+      res = [
+               [s[1],0],  # Vaciar J2
+               [0,s[2]],  # Vaciar J1
+               [s[1],4],  # Llenar J2
+               [3,s[2]]   # LLenar J1
+      ]
+      if s[1] > 0 && s[2] < 4
+         trasvase = min(s[1], 4-s[2])
+         push!(res,[s[1]-trasvase, s[2]+trasvase]) # Pasar de J1 a J2
+      end
+      if s[2] > 0 && s[1] < 3
+         trasvase = min(s[2], 3-s[1])
+         push!(res,[s[1]+trasvase, s[2]-trasvase]) # Pasar de J2 a J1
+      end
+      return res
+   end
+   ~~~~
+
+   Por ejemplo:
+
+   ~~~~ Julia live
+   display(sucesoresJarras([3,0]))
+   display(sucesoresJarras([0,4]))
+   display(sucesoresJarras([2,2]))
+   ~~~~
+
+   Además, en este caso el estado inicial es `[0,0]` pero el estado final no es único, sino que viene dado por una propiedad: *obtener 2 litros en la Jarra 2*, independientemente de lo que haya en la Jarra 1:
+
+   ~~~~ Julia linenumbers live
+   function final(s, G)
+      s[2] == 2
+   end
+
+   final([0,2], nothing), final([3,2], nothing), final([2,0], nothing)
+   ~~~~
+   Observa que, aunque en este caso no se use, la función `final`, que determina si el estado `s` es final, puede depender del conjunto $G$ de estados finales (si se conocen). En este caso es más fácil describirlo por las propiedades que debe verificar.
+   </details>
+
+!!!ejemplo:# Misioneros y Caníbales
+   Hay 3 misioneros y 3 caníbales a la orilla de un río. Tienen una canoa con capacidad para dos personas como máximo. Se desea que los seis crucen el río, pero en ninguna orilla en la que haya misioneros puede haber más caníbales que misioneros, porque entonces se los comerían. Además, la canoa siempre debe ser conducida por alguien (no puede cruzar el río sola).
+
+   El espacio de estados asociado al problema se puede representar como un grafo en el que cada estado indica cuántos misioneros (M) y caníbales (C) quedan en la orilla izquierda y en qué orilla está la canoa (los de la orilla derecha se deducen de ellos). Estos son todos los estados alcanzables desde el inicial, colocados de izquierda a derecha según el número de viajes necesarios para llegar a ellos; en amarillo, una solución de 11 viajes:
+
+   ![](img/misioneros_canibales.png)
+
+   $\quad$
+
+!!!code:# Julia
+   <details>
+   Vamos a representar los estados como tuplas con la información mínima imprescindible para determinar la configuración completa del problema en cualquier momento. Concretamente, un estado vendrá dado por una tupla `(misioneros_izq, canibales_izq, pos_barca)`, de donde:
+   * 	`misioneros_der = 3 - misioneros_izq`
+   * 	`canibales_der = 3 - canibales_izq`
+   * 	`pos_barca = -1 (izquierda) | 1 (derecha)`
+
+   Primero, vamos a ver cómo afecta a un estado mover individuos, concretamente: `mv = (m,c)` (`m` misioneros y `c` caníbales) de donde esté la barca a la orilla contraria.
+   
+   ~~~~ Julia linenumbers live
+   function mover(s, mv)
+      mi, ci, b = s        # Desestructuración completa de datos complejos
+      m, c = mv
+      return (mi + b * m, ci + b * c, -b)
+   end
+   ~~~~
+   
+   Por otra parte, no cualquier movimiento es válido: puede intentar mover más personas de las que hay en la orilla de la barca, o dejar en una orilla con misioneros menos misioneros que caníbales. Por eso definimos una función que decida si un estado verifica estas restricciones:
+
+   ~~~~ Julia linenumbers live
+   function valido(s)
+      m, c = s             # Desestructuración parcial de datos complejos, b no se extrae
+      dentro = 0 <= m <= 3 && 0 <= c <= 3      # En cada orilla hay entre 0 y 3 de cada tipo
+      return dentro && (m >= c || m == 0) && (3 - m >= 3 - c || m == 3)
+   end
+   ~~~~
+
+   Por último, haciendo uso de las funciones anteriores, podemos definir ya la función de vecinos para este problema:
+   
+   ~~~~ Julia linenumbers live
+   function sucesoresMisioneros(s)
+      res = []
+      # Posibles traslados (max 2 personas en la barca) en cualquier dirección
+      moves = [(m, c) for m in 0:2 for c in 0:2 if 1 <= m + c <= 2]
+      for mv in moves
+         s1 = mover(s, mv)  # Aplicación del movimiento mv
+         # Comprobación de que el estado es válido
+         if valido(s1)
+               push!(res, s1)
+         end
+      end
+      return res
+   end
+   ~~~~
+
+   Por ejemplo:
+
+   ~~~~ Julia live
+   display(sucesoresMisioneros((3,3,-1)))
+   display(sucesoresMisioneros((2,2,1)))
+   ~~~~
+   </details>
+
+!!!ejemplo:# Puzzle de Piezas Deslizantes
+   En el caso general, este puzzle está formado por una cuadrícula de tamaño $n\times m$, con $n\times m-1$ piezas numeradas consecutivamente y 1 hueco. El objetivo es deslizar las piezas aprovechando el hueco hasta conseguir un orden predeterminado.
+   
+   ![](img/puzzle15.png width=55%)
+     
+   El espacio de estados, $X$, describe todas las posibles combinaciones de las piezas y el hueco. Como queremos dar un método general de resolución, el conjunto de estados iniciales es, en este caso, todo el espacio $S=X$, y el conjunto de estados finales es únicamente uno: el estado en el que todos están en orden (en la implementación que haremos más adelante, con el hueco en la primera casilla, la esquina superior izquierda, seguido de las piezas $1,2,\dots$ por filas; la figura lo muestra al final, la otra convención habitual, y ambas son equivalentes). La función de transición describe el cambio que resulta de mover, en un estado concreto, el hueco en cualquiera de las 4 direcciones (en los bordes y esquinas sólo podrá moverse en 3 o 2 direcciones posibles, respectivamente).
+
+   **Nota sobre la paridad.** Tomar $S=X$ es una simplificación: solo **la mitad** de las configuraciones del puzzle son resolubles. Cada movimiento conserva un invariante de **paridad** [@johnson1879] (relacionado con el número de pares de piezas que están en orden invertido), así que desde una configuración con la paridad "equivocada" nunca se llega al objetivo, y la búsqueda acabaría sin solución tras recorrer toda su mitad del espacio. Por eso, para generar estados iniciales conviene partir del objetivo y aplicar movimientos al azar (lo haremos con la función `Inicio_Aleatorio`): así se garantiza que el estado es resoluble.
+
+   Obsérvese que, en este caso, la solución al puzzle no es descubrir cuál es el estado final, que sabemos exactamente cuál es, sino el camino que lleva desde un estado inicial (prefijado, o aleatorio) hasta ese estado final. Es decir, este puzzle plantea un problema de planificación.
+
+   ![](img/arbol_8puzzle.png width=800px)
+
+   En el caso de un puzzle de tamaño $3\times 3$ (que se conoce como **8-puzzle**, por el número de piezas móviles que tiene) el número de configuraciones posibles es de $9!= 362880$, de las que solo la mitad, $9!/2 = 181440$, son alcanzables desde el objetivo (ver la nota sobre la paridad), un tamaño que permite, con la capacidad de los ordenadores actuales, hacer una búsqueda exhaustiva para encontrar el camino desde cualquier estado al estado final ordenado. Esta búsqueda exhaustiva consiste en comenzar por el estado inicial e ir visitando a partir de él todos los demás estados por la aplicación sucesiva de las reglas de transición, de esta forma, si existe una solución (un camino que conecta el estado inicial y el final) este método la encontrará aunque, a todas luces, de una forma completamente ineficiente.
+
+   Si jugamos con el puzzle de tamaño $4\times 4$ (que se conoce como **15-puzzle**) el número de configuraciones posibles es de $16! \approx 2\cdot 10^{13}$ (y de estados alcanzables, $16!/2 \approx 10^{13}$), demasiado grande para una búsqueda exhaustiva, por lo que hemos de encontrar estrategias de búsqueda más depuradas que permitan alcanzar las soluciones de forma más eficiente y usando menos recursos (en tiempo y en espacio almacenado).
+
+!!!code:# Julia
+   <details>
+   Un estado representa la situación completa del 15-puzzle: las $16$ posiciones 
+   de los números como un array 2D de enteros (`Int8`). Además de definir la estructura, vamos a añadir funciones para copiar, comparar y comprimir estados:
+
+   ~~~~ Julia linenumbers live
+   struct Estado
+      table::Array{Int8,2}
+   end
+
+   # Añadimos la capacidad de copiar y comparar estados
+   Base.copy(s::Estado) = Estado(copy(s.table))
+   Base.:(==)(s1::Estado, s2::Estado) = s1.table == s2.table
+
+   # Función para calcular el hash (identificador único) de un estado.
+   # Se almacenan los hash de los estados que se visitan para saber si 
+   # el estado actual ha sido ya visitado y no hace falta seguir con él.
+   function Base.hash(s::Estado)
+      # Un estado puede ser comprimido en un UInt64 (16 valores x 4 bits el valor)
+      h = UInt64(0)
+      # Lo comprimimos por columnas
+      for j = 1:4, i = 1:4
+         h += s.table[i, j]
+         h <<= 4
+      end
+      return h
+   end
+   ~~~~
+
+   El estado objetivo que estamos buscando en este problema es una ordenación específica de los números 1 a 15 (el $0$ representa el hueco). No hay dudas acerca del estado objetivo, sino de la secuencia de acciones que nos lleva hasta él (como hemos dicho, es un problema de planificación).
+   
+   ~~~~ Julia live
+   OBJETIVO = Estado(Matrix(reshape(0:15,4,4))')
+   OBJETIVO.table
+   ~~~~
+
+   Las acciones permitidas en el puzzle (cuyas ejecuciones conformarán una función de transición válida) vienen dadas por los movimientos del hueco (intercambios con otras fichas) en las 4 direcciones principales.
+
+   Vamos a hacer uso de una estructura de Julia denominada `CartesianIndex` que proporciona un índice multidimensional (en nuestro caso, 2D), que facilita trabajar con `arrays` como si fueran índices para otros arrays.
+
+   ~~~~ Julia live
+   UP    = CartesianIndex(-1, 0)
+   DOWN  = CartesianIndex(1, 0)
+   LEFT  = CartesianIndex(0, -1)
+   RIGHT = CartesianIndex(0, 1)
+      
+   ACCIONES = [UP, DOWN, LEFT, RIGHT] 
+   ~~~~
+
+   Ahora vamos a dar el conjunto de funciones para la aplicación de una acción determinada sobre un estado.
+
+   ~~~~ Julia linenumbers live
+   # Posición del hueco (0) dentro de s
+   pos_0(s::Estado) = findfirst(x -> x == 0, s.table)
+
+   # Devuelve si el índice multidimensional c es válido dentro del puzzle
+   ind_valido(c) = (1 <= c[1] <= 4) && (1 <= c[2] <= 4)
+
+   # Movimientos válidos desde una posición e
+   acs_disp(e::CartesianIndex) =
+      [a for a in ACCIONES if ind_valido(e + a)]
+      
+   # Movimientos válidos del hueco de s
+   acs_disp(s::Estado) = s |> pos_0 |> acs_disp  # notación de tuberías funcionales
+   ~~~~
+
+   Vamos a probar qué devuelven sobre el estado Objetivo:
+   ~~~~ Julia live
+   display(pos_0(OBJETIVO))
+   display(acs_disp(OBJETIVO))
+   ~~~~
+
+   De esta forma, podemos calcular los estados sucesores de un estado válido:
+
+   ~~~~ Julia linenumbers live
+   # Estados sucesores de s
+   sucesores(s::Estado) = map(a -> aplica(s, a), acs_disp(s))
+   
+   # Aplica (devuelve una copia) el movimiento del hueco en direction a s
+   function aplica(s::Estado, a::CartesianIndex)
+      sucesor = copy(s.table)
+      h = pos_0(s)
+      dest = h + a
+      sucesor[h], sucesor[dest] = sucesor[dest], sucesor[h]
+      return Estado(sucesor)
+   end
+
+   # Aplica (modifica s) el movimiento del hueco en direction a s
+   function aplica!(s::Estado, a::CartesianIndex)
+      h = pos_0(s)
+      dest = h + a
+      s.table[h], s.table[dest] = s.table[dest], s.table[h]
+      return nothing
+   end
+
+   # Prueba de sucesores:
+
+   foreach(s -> display(s.table), sucesores(OBJETIVO))
+   ~~~~
+   </details>
+
+En todos estos casos existe una representación bastante _natural_ como Espacios de Estados. Veamos ahora un problema que, a pesar de ser muy simple, ofrece una complejidad elevada en su representación:
+
+!!!ejemplo:# Todos los Dígitos del Rey
+   Dado el conjunto de dígitos $\{0,\dots,9\}$, insertar los símbolos de los operadores aritméticos ($\times + - /,$) entre ellos para que la expresión resultante se evalúe como 100. Por ejemplo:
+   
+   \[0+1+2+3+4+5+6+7+(8\times 9) =100\]
+
+La dificultad está en que el problema no habla de estados ni de acciones: somos nosotros quienes tenemos que decidir qué es un estado. Una representación posible es la siguiente:
+
+* **Estados**: la lista de operadores ya elegidos para los primeros huecos (hay $9$ huecos, uno entre cada dos dígitos consecutivos). El estado inicial es la lista vacía.
+* **Transiciones**: elegir el operador del siguiente hueco libre, lo que da $4$ sucesores por estado.
+* **Estados finales**: los que tienen los $9$ huecos rellenos y cuya expresión, evaluada con la precedencia habitual ($\times$ y $/$ antes que $+$ y $-$), vale $100$.
+
+El espacio es un árbol de profundidad $9$ con $4^9 = 262\,144$ hojas. Como todas las soluciones están a la misma profundidad y no hay caminos repetidos, una búsqueda en profundidad lo recorre con muy poca memoria: encuentra la solución del ejemplo en una fracción de segundo, y recorriendo el árbol completo se obtienen las $45$ soluciones que existen (la sección 11 de [`Busquedas.jl`](../../Julia/Practicas/Espacios_de_Estados/Busquedas.jl) contiene el modelo y la búsqueda). Si se permite además **concatenar** dígitos ($12$, $345$...) como un quinto "operador", el árbol crece a $5^9 \approx 2$ millones de hojas.
+
+## Algoritmos de Búsqueda
+
+Pasemos entonces a ver cómo se pueden implementar algoritmos de búsqueda en espacios de estados. En general, los algoritmos de búsqueda se pueden clasificar en dos grandes grupos: **búsqueda ciega** y **búsqueda informada**. La diferencia entre ambos tipos de búsqueda es que la búsqueda ciega no tiene información adicional sobre el espacio de estados, mientras que la búsqueda informada utiliza información adicional (heurísticas) para guiar la búsqueda hacia la solución.
+
+En cualquier caso, ambos se pueden ver como casos específicos de un proceso general de búsqueda que consiste en explorar el espacio de estados a partir del estado inicial **seleccionando** estados vecinos hasta encontrar un estado final. La forma en que se seleccionan los estados a explorar y cómo se manejan los estados ya visitados es lo que diferencia a los distintos algoritmos de búsqueda.
+
+### Búsqueda Selectiva
+
+!!!note
+   En lo que sigue, supondremos que $S$ tiene un solo estado inicial, $S=\{s_0\}$.
+
+!!!side:#
+   Tanto en memoria, es decir, número de estados que van apareciendo, como en tiempo, por la cantidad de estados sucesores que se obtienen al aplicar $T$.
+![](img/frontera_busqueda.png align=right width=40%)Desde un punto de vista computacional, generar todos los estados de un espacio (incluso solo el árbol a partir de un estado concreto) no es un mecanismo eficiente para resolver problemas de búsqueda porque es muy probable que explote exponencialmente $^#$ y la mayoría de los estados alcanzados en el proceso no tendrán ningún valor para encontrar la solución.
+
+La construcción de este árbol de búsqueda se interpreta muy fácilmente como un proceso iterativo de expansión de la frontera conocida comenzando por $s_0$, pero con el fin de poder manejar la cantidad explosiva de estados que conforman el árbol es normal implementar alguna **estrategia** de control para seleccionar en cada paso un solo estado de la frontera y no expandir la frontera completa.
+
+La forma general de un proceso de búsqueda que usa **selección de estados** en la frontera para expandir el árbol sería:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ none linenumbers
+Selected-Search-from(s0, G, T, select)
+   Fr = {s0}                  # Inicialmente, la frontera es s0
+   while (Fr ∩ G = ∅ and Fr ≠ ∅)  # Mientras no se alcance G (y quede frontera)
+      s' = select(Fr)         # Se selecciona un elemento de la Frontera
+      Fr = Fr ∪ T(s') - {s'}  # Se expande la frontera a partir de él
+   if Fr = ∅ return fallo     # Se ha agotado la frontera sin alcanzar G
+   return Fr ∩ G              # Devolvemos los elementos de G alcanzados
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+donde `select` sería la estrategia: una función que selecciona, de entre los estados de la frontera que podemos expandir, uno de ellos.
+
+Si, por ejemplo, se toma:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ none
+select(C) = rand(C)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+el resultado será una **búsqueda aleatoria** (`rand` devuelve un elemento al azar de una colección).
+
+### Búsqueda Ciega: Generación sin información
+
+!!!side:#
+   Recordemos que, en general, $T$ genera un conjunto de estados sucesores: $T(s)=\{s_1,\dots,s_n\}$.
+Si se considera un orden prefijado en $T(s)$ para cada posible $s\in X$ $^#$, podría usarse este orden para recorrer el árbol de manera ordenada. Por ello, supondremos que $Fr$ es una colección iterable (por ejemplo, listas, arrays, etc.), y la unión de dos colecciones se construye como la concatenación de las mismas (para que quede claro, usaremos el operador `++` en vez de `∪`, para destacar que no es una unión cualquiera, sino manteniendo el orden).
+
+Aprovechando el orden impuesto en $T$, una opción sería seleccionar en cada paso el primer estado de la frontera y añadir los estados que se generan desde él a la cola de la misma (en programación, es lo mismo que usar una estructura de tipo [FIFO](https://es.wikipedia.org/wiki/First_in,_first_out), una cola). En este caso, obtenemos la que se conoce como **Búsqueda en Anchura** [@moore1959] (**BFS**, por sus siglas en inglés). Desde el punto de vista de la implementación con estructuras de tipo Lista, la selección se puede dar muy sencillamente con la función como `head`, que devuelve el primer elemento de la colección ordenada, y la concatenación de la frontera se hace por la cola:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ none linenumbers
+BFS-from(s0, G)
+   Fr = {s0}
+   while (Fr ∩ G = ∅ and Fr ≠ ∅)
+      s' = selectBFS(Fr)
+      Fr = (Fr - {s'}) ++ T(s')
+   if Fr = ∅ return fallo
+   return Fr ∩ G
+
+selectBFS(C) = head C
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+De forma similar, la **Búsqueda en Profundidad** [@tarjan1972] (DFS, por sus siglas en inglés) se puede seguir seleccionando el primer estado de la frontera, y añadiendo sus sucesores  a la cabeza de la frontera (se construye una estructura de tipo [FILO](https://es.wikipedia.org/wiki/Last_in,_first_out), una pila) y la concatenación se hace por la cabeza:
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ none linenumbers
+DFS-from(s0, G)
+   Fr = {s0}
+   while (Fr ∩ G = ∅ and Fr ≠ ∅)
+      s' = selectDFS(Fr)
+      Fr = T(s') ++ (Fr - {s'})
+   if Fr = ∅ return fallo
+   return Fr ∩ G
+
+selectDFS(C) = head C
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+![](./img/bfs_dfs.gif)
+
+Una de las diferencias importantes entre estos dos métodos es que BFS es completo, en el sentido de que si existe solución siempre la encuentra, pero DFS no tiene porqué encontrar la solución, podría ocurrir que se fuese metiendo en niveles cada vez más profundos y no vuelve atrás si la rama es infinita o cíclica.
+
+La frontera contiene los estados **abiertos** (generados y aún sin expandir). Si además se guardan los ya expandidos (**cerrados**) para no expandirlos otra vez, hablamos de **búsqueda en grafo**; si no, de **búsqueda en árbol**. Una búsqueda en grafo puede **reabrir** un estado cerrado si encuentra un camino mejor hasta él.
+
+La implementación de ambos algoritmos es muy parecida, y hace uso de funciones e ideas similares, obviamente, así que vamos a explicar ambas implementaciones de forma simultánea.
+
+!!!code:# Julia
+   <details>
+   Esta librería implementa en Julia los algoritmos de **búsqueda no informada** (también llamada búsqueda ciega) que hemos descrito antes. Concretamente, los algoritmos incluidos son DFS (Depth-First Search), BFS (Breadth-First Search) e Iterative Deepening DFS (una variante de DFS que acota la profundidad de la búsqueda en profundidad para que no se meta en una rama infinita).
+
+   Lo primero que queremos destacar son alguna de las características de Julia que han sido utilizadas para su implementación:
+
+   1. **Sistema de Tipos Paramétricos**: Julia utiliza un sistema de tipos muy potente que permite escribir código genérico. En esta librería vemos:
+
+      ```julia
+      struct UISNode{TState}
+         data::TState                              # Contenido del estado/nodo 
+         depth::Int64                              # Profundidad a la que se encuentra en el árbol de búsqueda
+         parent::Union{UISNode{TState}, Nothing}   # Padre del estado (otro estado, o Nothing)
+      end
+      ```
+
+      - `{TState}` es un **parámetro de tipo** que hace que la estructura sea genérica. Al usarla, indicamos que ese tipo será compartido por el campo `data` y `parent`, sea cual sea.
+      - `Union{UISNode{TState}, Nothing}` permite que el campo `parent` sea o un nodo o `Nothing` (equivalente a null en otros lenguajes).
+
+         Esto significa que la estructura puede trabajar con cualquier tipo de estado.
+
+   2. **Símbolos** (**Symbols**): Julia usa símbolos precedidos por `:` como valores inmutables únicos:
+
+      ```julia
+      struct UISResult{TState}
+         status::Symbol          # :success, :timeout, :nopath
+         path::Vector{TState}    # Vector de estados que forman el camino devuelto
+         closedsetsize::Int64    # Número de estados que han sido testeados como objetivo
+         opensetsize::Int64      # Número de estados construidos que quedan por verificar
+      end
+      ```
+
+      Los símbolos `:success`, `:timeout`, `:nopath` son más eficientes que el uso de `strings` para representar estados fijos.
+
+   Pasemos ahora a presentar las estructuras de datos principales que usa la librería:
+
+   1. **Resultado de Búsqueda** (`UISResult`)
+
+      ```julia
+      struct UISResult{TState}
+         status::Symbol          # :success, :timeout, :nopath
+         path::Vector{TState}    # Vector de estados que forman el camino devuelto
+         closedsetsize::Int64    # Número de estados que han sido testeados como objetivo
+         opensetsize::Int64      # Número de estados construidos que quedan por verificar
+      end
+      ```
+
+      Esta estructura encapsula el resultado de cualquier búsqueda:
+      - `status`: Indica si se encontró solución, se agotó el tiempo o no hay camino.
+      - `path`: Secuencia de estados desde el inicial hasta el objetivo.
+      - `closedsetsize/opensetsize`: Métricas de rendimiento del algoritmo para saber cuántos estados ha recorrido y procesado por completo.
+
+   2. **Nodo de Búsqueda** (`UISNode`)
+
+      ```julia
+      struct UISNode{TState}
+         data::TState                              # Contenido del estado/nodo 
+         depth::Int64                              # Profundidad a la que se encuentra en el árbol de búsqueda
+         parent::Union{UISNode{TState}, Nothing}   # Padre del estado (otro estado, o Nothing)
+      end
+      ```
+
+      Representa un nodo en el árbol de búsqueda:
+      - `data`: El estado real del problema.
+      - `depth`: Nivel en el árbol (importante para controlar la profundidad).
+      - `parent`: Permite reconstruir el camino hacia atrás.
+
+   3. **Procesos de Búsqueda**: Son ligeramente diferentes para los dos algoritmos vistos, y contienen la información necesaria durante el proceso de búsqueda de cada algoritmo:
+
+      Para DFS (Depth-First Search):
+      ```julia
+      mutable struct DFSProcess{TState, THash}      
+         openset::Stack{UISNode{TState}}   # Pila de estados abiertos
+         closedset::Dict{THash, Int64}     # Estados cerrados (como hash) → profundidad a la que se cerraron
+         start_time::Float64               # Instante de comienzo (para acotar el timeout)
+      end
+      ```
+
+      Para BFS (Breadth-First Search):
+      ```julia
+      mutable struct BFSProcess{TState, THash}
+         openset::Deque{UISNode{TState}}   # Cola de estados abiertos
+         closedset::Set{THash}             # Conjunto de estados cerrados (almacenados como hash)
+         start_time::Float64               # Instante de comienzo (para acotar el timeout)
+      end
+      ```
+
+      La diferencia clave es que DFS usa una **Stack** (pila) mientras BFS usa una **Deque** (cola doble que se usa como cola FIFO). Además, DFS recuerda la profundidad a la que cerró cada estado, por un motivo que veremos al hablar de la profundización iterativa.
+
+   Ambas implementaciones tienen una función principal que implementa realmente el algoritmo, y una función pública que prepara los datos para hacer la llamada adecuada. 
+
+   La implementación de la función principal para DFS es (en el fichero `.jl` de la librería hay más información acerca de los datos de entrada y devoluciones). Usa una función auxiliar que decide si un estado ya cerrado se descarta: sin límite de profundidad, siempre; con límite, solo si se cerró a una profundidad menor o igual que la actual (si ahora llegamos por un camino más corto, se reabre, porque desde él queda más profundidad disponible):
+
+   ```julia
+   function ya_cerrado(search_state::DFSProcess, h, depth, maxdepth)
+      if !haskey(search_state.closedset, h)
+         return false
+      end
+      return maxdepth == typemax(Int64) || search_state.closedset[h] <= depth
+   end
+
+   function _DFS!(search_state::DFSProcess{TState, THash}, neighbours, start, goal,
+             isgoal, hashfn, timeout, maxdepth, enable_closedset,) where {TState, THash}
+
+      while !isempty(search_state.openset)  # Mientras haya estados en la pila de estados abiertos
+         node = pop!(search_state.openset)       # extraer el primero de la pila
+         node_data = node.data                   # leer su contenido
+
+         # Un estado puede estar repetido en abiertos (generado desde padres distintos):
+         # si ya se cerró, no se vuelve a expandir
+         if enable_closedset && ya_cerrado(search_state, hashfn(node_data), node.depth, maxdepth)
+            continue
+         end
+
+         if isgoal(node_data, goal)              # Si el contenido verifica las propiedades de ser final
+            return UISResult(:success, reconstructpath(node), length(search_state.closedset), length(search_state.openset), )
+         end
+         
+         if timeout < Inf && time() - search_state.start_time >= timeout    # Control de timeout
+            return UISResult(:timeout, reconstructpath(node), length(search_state.closedset), length(search_state.openset), )
+         end
+         
+         # Expandir vecinos
+         neighbours_data = collect(neighbours(node_data))  # creamos un array con los vecinos del estado actual
+         reverse!(neighbours_data)                         # invertimos su orden para recorrerlos en el orden que necesita DFS
+         
+         for neighbour in neighbours_data                  # Para cada vecino (hijo):
+            new_depth = node.depth + 1                         # Aumentamos su profundidad en 1
+            if (enable_closedset && ya_cerrado(search_state, hashfn(neighbour), new_depth, maxdepth)) || new_depth > maxdepth # Control de duplicados y profundidad
+               continue                                                
+            end                                                                                          
+            neighbour_node = UISNode(neighbour, new_depth, node)   # Creamos un nuevo estado con el vecino actual
+            push!(search_state.openset, neighbour_node)                # y lo metemos en la pila de nodos abiertos
+         end
+         
+         if enable_closedset    # Si hemos activado comprobar cerrados
+            search_state.closedset[hashfn(node_data)] = node.depth  # Meter el nodo actual en cerrados (con su profundidad)
+         end
+      end
+      
+      # Si llegamos aquí, no quedan estados por evaluar
+      return UISResult(:nopath, [start], length(search_state.closedset), length(search_state.openset), )
+   end
+   ```
+
+   Las características más importantes de DFS son:
+
+   1. **Uso de Pila (Stack)**: Los nodos se procesan en orden LIFO (Last In, First Out).
+   2. **Inversión de vecinos**: `reverse!(neighbours_data)` asegura el orden correcto de exploración.
+   3. **Control de profundidad**: `maxdepth` evita búsquedas infinitas.
+   4. **Control de tiempo de ejecución**: `timeout` limita el tiempo completo de ejecución del algoritmo.
+   5. **Conjunto cerrado**: Evita ciclos guardando estados ya visitados. Se consulta dos veces: al
+      generar un vecino (no se mete en abiertos si ya está cerrado) y al extraer un nodo (un mismo
+      estado puede haber entrado varias veces en abiertos antes de cerrarse; sin esta segunda
+      comprobación, cada copia se volvería a expandir y el coste crecería exponencialmente).
+
+   Y la función pública para DFS, que simplemente prepara la llamada adecuada a la función principal:
+
+   ```julia
+   function DFS(neighbours, start, goal; isgoal = defaultisgoal, hashfn = hash,
+          timeout = Inf, maxdepth = typemax(Int64), enable_closedset = true, kwargs..., )
+
+      start_time = time()             # Situamos el tiempo de inicio como tiempo actual del sistema
+      start_hash = hashfn(start)      # codificamos el contenido del estado inicial
+      start_node = UISNode(start, 0, nothing)                      # Construimos el Estado actual
+      stack = Stack{typeof(start_node)}()                                       # 
+      push!(stack, start_node)                                                  # Pila inicial, solo con el estado inicial
+      search_state = DFSProcess(stack, Dict{typeof(start_hash), Int64}(), start_time)   # Estructura de proceso DFS inicial 
+                                                                                # (con conjunto inicial de cerrados vacío)
+
+      # Llamamos a _DFS! para ejecutar el problema construido
+      return _DFS!(search_state, neighbours, start, goal, isgoal, hashfn, timeout, maxdepth, enable_closedset, )
+   end
+   ```
+
+   De forma similar, la implementación de la función principal para BFS es:
+
+   ```julia
+   function _BFS!(search_state::BFSProcess{TState, THash}, neighbours, start, goal, 
+         isgoal, hashfn, timeout, maxdepth, enable_closedset,) where {TState, THash}
+
+      while !isempty(search_state.openset)
+         node = popfirst!(search_state.openset)      # Los nodos abiertos son una Cola ahora (FIFO)
+         node_data = node.data
+
+         if enable_closedset && hashfn(node_data) in search_state.closedset   # Repetido ya cerrado
+            continue
+         end
+
+         if isgoal(node_data, goal)
+            return UISResult(:success, reconstructpath(node), length(search_state.closedset), length(search_state.openset), )
+         end
+         
+         if timeout < Inf && time() - search_state.start_time >= timeout
+            return UISResult(:timeout, reconstructpath(node), length(search_state.closedset), length(search_state.openset), )
+         end
+         
+         # No tenemos que invertir el orden de los vecinos (diferencia clave con DFS)
+         for neighbour in neighbours(node_data)
+            new_depth = node.depth + 1
+            if (enable_closedset && hashfn(neighbour) in search_state.closedset) || new_depth > maxdepth
+               continue
+            end
+            neighbour_node = UISNode(neighbour, new_depth, node)
+            push!(search_state.openset, neighbour_node)
+         end
+         
+         if enable_closedset
+            push!(search_state.closedset, hashfn(node_data))
+         end
+      end
+
+      return UISResult(:nopath, [start], length(search_state.closedset), length(search_state.openset), )
+   end
+   ```
+
+   Las diferencias principales entre BFS y DFS son:
+
+   1. **Estructura de datos**: `popfirst!()` en lugar de `pop!()` (cola FIFO vs pila LIFO).
+   2. **Sin inversión de vecinos**: BFS naturalmente explora en anchura.
+   3. **Garantía de solución**: BFS encuentra la solución, si existe.
+   4. **Garantía de solución óptima**: BFS encuentra la solución con menor número de pasos.
+
+   El algoritmo Iterative Deepening DFS hace uso de DFS pero limitando la profundidad de exploración, para evitar que se meta en una rama infinita y no acabe aun existiendo solución:
+
+   ```julia
+   function iterative_DFS(neighbours, start, goal; isgoal = defaultisgoal, hashfn = hash, timeout = Inf, 
+         maxdepth = typemax(Int64), enable_closedset = true, kwargs..., )
+
+      start_time = time()
+      end_time = start_time + timeout
+      closedsetsize = 0
+      opensetsize = 0
+      
+      for depth = 0:maxdepth
+         depth_first_timeout = max(end_time - time(), 0.0)
+         res = DFS(neighbours, start, goal; isgoal, hashfn, enable_closedset, maxdepth = depth, timeout = depth_first_timeout)
+         
+         if res.status in (:success, :timeout)
+            return res
+         end
+         
+         closedsetsize = res.closedsetsize
+         opensetsize = res.opensetsize
+      end
+      
+      return UISResult(:nopath, [start], closedsetsize, opensetsize)
+   end
+   ```
+
+   De esta forma, **Iterative Deepening** [@korf1985] combina las ventajas de DFS y BFS:
+   - **Memoria lineal** como DFS, si se usa como búsqueda en árbol (`enable_closedset = false`); con el conjunto de cerrados, activado por defecto, la memoria crece con los estados cerrados, a cambio de no repetirlos.
+   - **Solución óptima** como BFS (en número de pasos). Si la DFS limitada guarda cerrados, como la de `Search.jl`, es imprescindible que *reabra* un estado cerrado cuando llega a él por un camino más corto (la función `ya_cerrado` de arriba): si no, un estado cerrado a gran profundidad bloquearía el camino corto que pasa por él, y IDFS podría devolver un camino más largo que el óptimo.
+   - Ejecuta DFS con profundidades crecientes: 0, 1, 2, 3...
+   - Admite también limitación de tiempo.
+
+   Una vez que hemos explorado los algoritmos, podemos destacar algunas características avanzadas de Julia que se han aprovechado para implementar la librería.
+
+   1. **Argumentos con Palabras Clave** (Keyword Arguments):
+
+      ```julia
+      function DFS(neighbours, start, goal; 
+         isgoal = defaultisgoal, 
+         hashfn = hash, 
+         timeout = Inf, 
+         maxdepth = typemax(Int64), 
+         enable_closedset = true, 
+         kwargs..., )
+      ```
+
+      - Los argumentos tras `;` son con nombre y opcionales. Se les da un valor por defecto en caso de que no se expliciten.
+      - `kwargs...` captura argumentos adicionales no especificados.
+
+   2. **Funciones de Orden Superior**: Los algoritmos aceptan funciones como parámetros:
+      - `neighbours`: función que devuelve vecinos de un estado.
+      - `isgoal`: función que determina si un estado es objetivo.
+      - `hashfn`: función para calcular hash de estados.
+
+   3. **Despacho Múltiple** (Multiple Dispatch): Julia selecciona automáticamente la implementación correcta según los tipos de los argumentos.
+
+      ```julia
+      function _DFS!(search_state::DFSProcess{TState, THash}, ...) where {TState, THash}
+      ```
+
+   4. Operadores de Mutación (`!` en el nombre es una convención para indicar que modifican el argumento)
+
+      - `push!()`: añade elemento.
+      - `pop!()`: extrae último elemento.
+      - `popfirst!()`: extrae primer elemento.
+      - `reverse!()`: invierte in-place.
+
+   Tras haber analizado las diversas implementaciones, ¿qué ventajas podemos destacar de este diseño frente a otras opciones más simples?
+
+   1. **Genérico**: Funciona con cualquier tipo de estado.
+   2. **Eficiente**: Usa estructuras de datos apropiadas para cada algoritmo.
+   3. **Robusto**: Control de tiempo, profundidad y ciclos.
+   4. **Informativo**: Devuelve métricas de rendimiento.
+   5. **Flexible**: Múltiples opciones de configuración.
+
+   Esta librería demuestra la capacidad expresiva de Julia para implementar algoritmos genéricos y eficientes con un código relativamente conciso y legible.
+
+   Un uso típico y minimalista de esta librería podría ser:
+
+   ```julia
+   # Ejemplo de uso
+   function vecinos_laberinto(estado)
+      # Devuelve posiciones adyacentes válidas
+   end
+
+   function es_objetivo(estado, objetivo)
+      return estado == objetivo
+   end
+
+   # Ejecutar BFS
+   resultado = BFS(vecinos_laberinto, estado_inicial, estado_objetivo;
+                  isgoal = es_objetivo,
+                  timeout = 10.0,
+                  maxdepth = 100)
+
+   if resultado.status == :success
+      println("Camino encontrado: ", resultado.path)
+      println("Estados explorados: ", resultado.closedsetsize)
+   end
+   ```
+
+
+   </details>
+
+Observa que, gracias a que hemos definido la implementación de los algoritmos para que acepten cualquier tipo de estado, los modelados que hicimos en los ejemplos anteriores se pueden utilizar directamente en los algoritmos implementados. Veamos los resultados que podríamos obtener:
+
+!!!code:# Julia
+   <details>
+   Para el **Problema Básico** (con la función `vecinos` de su ejemplo; los tres bloques se pueden ejecutar con el [servidor del libro](../../Julia/Servidor/index.html), y el primero carga la librería del capítulo):
+
+   ~~~~ Julia live
+   include("Search.jl")    # la librería del tema: Julia/IALib/Search.jl
+   vecinos(n) = n > 2 ? [3n, n+7, n-2] : [3n, n+7]
+   solBFS = BFS(vecinos, 2, 17)
+   ~~~~
+
+   ~~~~ Julia live
+   solIDFS = iterative_DFS(vecinos, 2, 159)
+   ~~~~
+
+   ~~~~ Julia live
+   solDFS = DFS(vecinos, 2, 159; maxdepth=5)
+   ~~~~
+
+   Limitada a 5 pasos, DFS no encuentra nada (`:nopath`): el camino más corto hasta 159 tiene 6, como ha mostrado la profundización iterativa. Sin límite, se perdería por la rama infinita de ×3 (2, 6, 18, 54…).
+
+   Para el **Problema de las Jarras**:
+
+   ~~~~ Julia live
+   solJarras = BFS(sucesoresJarras, [0,0], false; isgoal=final)
+   ~~~~
+
+   Para el **Problema de los Misioneros y Caníbales**:
+
+   ~~~~ Julia live
+   solMis = BFS(sucesoresMisioneros, (3,3,-1), (0,0,1))
+   ~~~~
+   </details>
+   
+### Búsqueda Informada: Generación con información
+
+Normalmente, la dificultad al resolver un problema de búsqueda no se encuentra en verificar las condiciones de $G$ ni en la aplicación de $T$, sino en la cantidad de estados adicionales que hay que recorrer para poder encontrar una solución, así que es normal que muchos de los esfuerzos en la resolución de problemas de búsqueda vayan orientados a reconocer propiedades adicionales de la estructura de $X$ (particular del problema) que sirvan para definir estrategias más eficientes. Cuanta más información se tenga a priori sobre $X$, mejor podremos definir una estrategia que seleccione con más acierto el sucesor más adecuado en cada momento y evitar caminos innecesarios.
+
+!!!side:#
+   En ausencia de más información, es común tomar como _coste_ del camino su longitud de grafo, es decir, el número de aristas/transiciones que se han ejecutado en su construcción.
+Los algoritmos de búsqueda que usan este tipo de estrategias se dice que realizan una **búsqueda informada**, y uno de sus representantes más claros es el **algoritmo $A^∗$**, en el que la estrategia de búsqueda intenta minimizar el coste del camino recorrido $^#$:
+
+!!!side:#nota7
+     Como el algoritmo es iterativo y va construyendo cada vez caminos más largos, el **coste real** del camino que lleva desde $s_0$ hasta los estados de la frontera se puede calcular sin incertidumbre. 
+     
+!!!side:#
+     El coste estimado del camino que queda por recorrer hasta algún elemento de $G$ es desconocido. La **heurística** precisamente estima ese valor, al menos con una cota, pero, como es una aproximación, puede cometer errores. Su mejor o peor rendimiento dependerá de nuestras habilidades como modeladores del problema y de la cantidad de información que tengamos sobre el problema y $X$. 
+!!!def:# Algoritmo $A^*$
+   Cuando la aplicación de cada transición lleva aparejado un coste, o lo que es lo mismo, la estructura $(X,T)$ se puede representar como un grafo ponderado, en el que la transición que lleva $s$ a $s′$ se representa como una arista dirigida $(s\to s′)$ con un peso predeterminado y conocido, el algoritmo $A^∗$ calcula el camino de menor peso entre $s_0$ y un elemento de $G$ considerando que la estrategia en cada paso selecciona el estado de la frontera que minimiza la función:
+   $$f(s)=coste(s)+h^∗(s)$$
+   donde $coste(s)$ (que en la demostración y en el código llamaremos $g(s)$) es el _coste real_ del camino que se ha construido desde $s_0$ hasta $s$, y $h^∗(s)$ es el coste mínimo que hay desde $s$ hasta $G$ $^{#nota7}$.
+   
+   Lo más normal es que $h^∗$ sea desconocida (si la conociéramos, no habría duda de qué camino es el óptimo), por lo que se suele trabajar con una aproximación (que denotaremos por $h$), que se conoce como **función heurística** $^#$.
+   
+Para asegurar que esta estrategia realmente devuelve el camino de coste mínimo usando estas aproximaciones, la heurística $h$  debe verificar algunas propiedades adicionales.
+
+Formalmente, la función de selección de estados a expandir de la frontera sería:
+<center>`select_A*(C) = arg_min(s -> coste(s) + h(s), C)`</center>
+
+donde `arg_min(f,C)` devuelve el elemento de `C` donde `f` alcanza el menor valor (de entre los de `C`).
+
+!!!att
+   En $A^*$ el test de objetivo no puede hacerse sobre toda la frontera, como en `Selected-Search-from` (`while (Fr ∩ G = ∅ ...)`): se comprueba si el estado **seleccionado** es final, y solo entonces se para (veremos enseguida por qué). Es lo que hace `Search.jl` en los tres algoritmos: comprueba el objetivo al extraer el nodo, no al generarlo.
+
+![](./img/astar_laberinto.gif width=50%)
+
+!!!code:# Julia
+   <details>
+   La librería también incluye una implementación completa del algoritmo $A^*$ que representa la búsqueda informada más importante en Inteligencia Artificial.
+
+   Mientras que los algoritmos anteriores (DFS, BFS) son **búsquedas ciegas** porque no usan ninguna información acerca de cómo de *cerca* está cada estado del objetivo, $A^*$ [@hart1968] es una **búsqueda informada** porque utiliza una **función heurística** para guiar la búsqueda hacia el objetivo de manera más eficiente.
+
+   Las estructuras de datos específicas para $A^*$ son:
+
+   1. **Resultado de $A^*$** (`AStarResult`):
+
+      ```julia
+      struct AStarResult{TState, TCost <: Number}
+         status::Symbol          # :success, :timeout, :nopath
+         path::Vector{TState}    # Vector de estados que forman el camino devuelto
+         cost::TCost             # Coste del camino construido
+         closedsetsize::Int64    # Número de estados que han sido testeados como objetivo
+         opensetsize::Int64      # Número de estados construidos que quedan por verificar
+      end
+      ```
+
+      La novedad clave es el campo `cost` que almacena el coste total del camino encontrado. La expresión `TCost <: Number` restringe el tipo de coste a números.
+
+   2. **Nodo de $A^*$** (`AStarNode`):
+
+      ```julia
+      mutable struct AStarNode{TState, TCost <: Number}
+         data::TState                                      # Contenido del estado/nodo 
+         g::TCost                                          # Función g de A*
+         f::TCost                                          # Función f de A*
+         parent::Union{AStarNode{TState, TCost}, Nothing}  # Padre del estado (otro estado, o Nothing)
+      end
+      ```
+
+      Las diferencias respecto a la estructura `UISNode` de la búsqueda ciega son:
+      - `g`: Coste real acumulado desde el estado inicial hasta este nodo.
+      - `f`: Función de evaluación `f(n) = g(n) + h(n)`, donde `h(n)` es la heurística.
+      - `mutable`: Permite modificar los valores `g` y `f` durante la búsqueda (optimización) sin necesidad de clonar la estructura completa.
+
+   3. **Ordenación Personalizada de Nodos**: Gracias a las características avanzadas de Julia podemos hacer una sobrecarga del operador `<` para que los nodos se ordenen automáticamente por su valor `f`. Esto permite usar estructuras de datos ordenadas como `heaps` de manera transparente.
+
+      ```julia
+      Base.isless(n1::AStarNode, n2::AStarNode) = Base.isless(n1.f, n2.f)
+      ```
+
+   4. **Proceso de $A^*$** (`AStarProcess`)
+
+      ```julia
+      mutable struct AStarProcess{TState, TCost <: Number, THash}
+         openheap::Vector{AStarNode{TState, TCost}}            # Array de estados abiertos
+         opennodedict::Dict{THash, AStarNode{TState, TCost}}   # Mapeo de hash a estados 
+         closedset::Set{THash}                                 # Conjunto de estados cerrados
+         start_time::Float64                                   # Tiempo de inicio del proceso
+         best_node::AStarNode{TState, TCost}                   # Mejor estado alcanzado
+         best_heuristic::TCost                                 # Mejor heurística alcanzada
+      
+         # Constructor personalizado
+         function AStarProcess(start_node::AStarNode{TState, TCost}, 
+               start_hash::THash, start_heuristic::TCost, ) where {TState, TCost, THash}
+            start_time = time()                                 
+            closedset = Set{THash}()                            
+            openheap = [start_node]                             
+            opennodedict = Dict(start_hash => start_node)       
+            return new{TState, TCost, THash}(openheap, opennodedict, closedset, start_time, start_node, start_heuristic, )
+         end
+      end
+      ```
+
+      Donde usamos estructuras de datos más sofisticadas que en las implementaciones anteriores:
+      - `openheap`: Vector que funciona como `heap` (montículo) para extraer eficientemente el nodo con menor `f`.
+      - `opennodedict`: Diccionario para acceso rápido $O(1)$ a nodos por su hash.
+      - `best_node/best_heuristic`: Seguimiento del mejor nodo para casos de timeout.
+
+   Al igual que en la implementación de las búsquedas ciegas, aquí implementamos una función principal que se encarga del algoritmo en sí, mientras que tenemos una función pública para su llamada (puedes encontrar información adicional en el fichero `.jl` de la librería):
+
+   ```julia
+   function _astar!(astar_state::AStarProcess{TState, TCost, THash}, neighbours, goal,
+         heuristic, cost, isgoal, hashfn, timeout, maxcost, enable_closedset,) where {TState, TCost <: Number, THash}
+   
+      while !isempty(astar_state.openheap)
+         node = heappop!(astar_state.openheap)       # Extrae el nodo con menor f del heap
+         
+         if isgoal(node.data, goal)                  # ¿Es el objetivo?
+            return AStarResult{TState, TCost}(:success, reconstructpath(node), node.g, length(astar_state.closedset), length(astar_state.openheap), )
+         end
+         
+         # Gestión de estado
+         nodehash = hashfn(node.data)                    
+         delete!(astar_state.opennodedict, nodehash)     # Elimina del diccionario de abiertos
+         
+         # Control de timeout
+         if timeout < Inf && time() - astar_state.start_time >= timeout
+            return AStarResult{TState, TCost}(:timeout, reconstructpath(astar_state.best_node), astar_state.best_node.g, length(astar_state.closedset), length(astar_state.openheap), )
+         end
+         
+         # Añadir a cerrados
+         if enable_closedset
+            push!(astar_state.closedset, nodehash)    
+         end
+         
+         # Actualización del mejor nodo
+         nodeheuristic = node.f - node.g               # h(n) = f(n) - g(n)
+         if nodeheuristic < astar_state.best_heuristic 
+            astar_state.best_heuristic = nodeheuristic      
+            astar_state.best_node = node                    
+         end
+         
+         # Expansión de vecinos
+         neighbour_states = neighbours(node.data)      
+         for neighbour in neighbour_states             
+            neighbourhash = hashfn(neighbour)                   
+            if enable_closedset && neighbourhash in astar_state.closedset
+               continue                                              
+            end
+            
+            gfromthisnode = node.g + cost(node.data, neighbour) # g(vecino) = g(actual) + coste(actual→vecino)
+            if gfromthisnode > maxcost                          
+               continue                                                
+            end
+            
+            # ¿Ya existe este vecino en abiertos?
+            if neighbourhash in keys(astar_state.opennodedict)  
+            neighbournode = astar_state.opennodedict[neighbourhash]   
+            if gfromthisnode < neighbournode.g                        # ¿Camino mejor?
+               neighbourheuristic = neighbournode.f - neighbournode.g    
+               neighbournode.g = gfromthisnode                           # Actualizar g
+               neighbournode.f = gfromthisnode + neighbourheuristic      # Actualizar f
+               neighbournode.parent = node                               # Actualizar padre
+               heapify!(astar_state.openheap)                            # Reordenar heap
+            end
+            else                                                # Vecino completamente nuevo
+               neighbourheuristic = heuristic(neighbour, goal)           
+               neighbournode = AStarNode{TState, TCost}(neighbour, gfromthisnode, gfromthisnode + neighbourheuristic, node, )
+               heappush!(astar_state.openheap, neighbournode)            # Añadir al heap
+               push!(astar_state.opennodedict, neighbourhash => neighbournode) # Añadir al diccionario
+            end
+         end
+      end
+      
+      return AStarResult{TState, TCost}(:nopath, reconstructpath(astar_state.best_node), astar_state.best_node.g, length(astar_state.closedset), length(astar_state.openheap), )
+   end
+   ```
+
+   Como hemos comentado en la presentación teórica, los aspectos clave de esta algoritmo son:
+
+   1. **Función de Evaluación `f(n) = g(n) + h(n)`**:
+
+      - `g(n)`: Coste real acumulado desde el inicio hasta el nodo `n`.
+      - `h(n)`: Heurística (estimación del coste desde `n` hasta el objetivo).
+      - `f(n)`: Estimación del coste total del mejor camino que pasa por `n`.
+
+   3. **Gestión Eficiente de Nodos** con el uso de `heap` para extraer nodo con menor `f` en $O(\log n)$, y un diccionario para acceso rápido $O(1)$ a nodos existentes:
+
+      ```julia
+      # Uso de heap 
+      node = heappop!(astar_state.openheap)
+
+      # Diccionario
+      if neighbourhash in keys(astar_state.opennodedict)
+         neighbournode = astar_state.opennodedict[neighbourhash]
+      ```
+
+   4. **Optimización de Caminos**: Cuando se encuentra un camino mejor a un nodo ya visitado:
+      ```julia
+      if gfromthisnode < neighbournode.g          # ¿Nuevo camino es mejor?
+         neighbournode.g = gfromthisnode         # Actualizar coste
+         neighbournode.f = gfromthisnode + neighbourheuristic  # Actualizar f
+         neighbournode.parent = node             # Cambiar padre
+         heapify!(astar_state.openheap)         # Reordenar heap
+      end
+      ```
+
+   Como en los casos anteriores, la función pública de $A^*$ prepara la llamada adecuado a la función principal:
+
+      ```julia
+      function astar(neighbours, start, goal; heuristic = defaultheuristic, cost = defaultcost, 
+            isgoal = defaultisgoal, hashfn = hash, timeout = Inf, maxcost = Inf, enable_closedset = true, kwargs...,)
+
+         start_heuristic = heuristic(start, goal)                              # h(inicio)
+         start_cost = zero(start_heuristic)                                    # g(inicio) = 0
+         start_node = AStarNode(start, start_cost, start_heuristic, nothing)   # Nodo inicial
+         start_hash = hashfn(start)                                            
+         astar_state = AStarProcess(start_node, start_hash, start_heuristic)   
+         return _astar!(astar_state, neighbours, goal, heuristic, cost, isgoal, hashfn, timeout, maxcost, enable_closedset, )
+      end
+      ```
+
+   Además, definimos algunas funciones auxiliares por defecto que contemplan los casos más normales para costes, heurísticas y reconocimiento de objetivos (esta última también se puede usar para los algoritmos de búsqueda no informada):
+
+   ```julia
+   defaultcost(s1, s2) = one(Int64)                 # Coste uniforme = 1
+   defaultheuristic(state, goal) = zero(Int64)      # Heurística nula (convierte A* en BFS)
+   defaultisgoal(state, goal) = state == goal       # Igualdad exacta
+   ```
+   Y una función para reconstruir el camino completo desde el nodo objetivo encontrado hasta el inicial siguiendo los punteros `parent`, luego invierte el resultado para mostrarlos en el orden adecuado:
+
+   ```julia
+   function reconstructpath(n)
+      res = [n.data]
+      while !isnothing(n.parent)
+         n = n.parent
+         push!(res, n.data)
+      end
+      return reverse!(res)
+   end
+   ```
+
+   Como característica de uso avanzado de Julia, podemos destacar:
+
+   1. Restricciones de Tipo: `TCost <: Number` garantiza que el tipo de coste sea numérico, permitiendo operaciones aritméticas.
+
+      ```julia
+      struct AStarNode{TState, TCost <: Number}
+      ```
+
+   2. Sobrecarga de Operadores: Permite que los nodos se ordenen automáticamente en estructuras como `heaps`.
+
+      ```julia
+      Base.isless(n1::AStarNode, n2::AStarNode) = Base.isless(n1.f, n2.f)
+      ```
+
+   3. Constructores Personalizados: Constructor que inicializa automáticamente las estructuras internas del proceso.
+
+      ```julia
+      function AStarProcess(start_node::AStarNode{TState, TCost}, start_hash::THash, start_heuristic::TCost, ) 
+            where {TState, TCost, THash}
+      ```
+
+   4. Funciones de Orden Superior: $A^*$ acepta funciones como parámetros:
+      - `heuristic(state, goal)`: Función heurística.
+      - `cost(state1, state2)`: Función de coste.
+      - `neighbours(state)`: Función generadora de vecinos.
+
+   Las ventajas que presenta esta implementación (en problemas generales, aunque depende de la calidad del modelado) son:
+
+   1. **Eficiencia**: Explora menos nodos gracias a la heurística.
+   2. **Optimalidad**: Garantiza el camino óptimo (depende de la heurística).
+   3. **Flexibilidad**: Funciona con cualquier función de coste y heurística.
+   4. **Control de calidad**: El parámetro `maxcost` limita el coste máximo aceptable.
+
+   Un uso típico de esta librería sería:
+
+   ```julia
+   # Ejemplo: Búsqueda de caminos en un grid
+   function vecinos_grid(pos)
+      # Devuelve posiciones adyacentes válidas
+   end
+
+   function distancia_manhattan(pos, objetivo)
+      return abs(pos[1] - objetivo[1]) + abs(pos[2] - objetivo[2])
+   end
+
+   function coste_movimiento(pos1, pos2)
+      return 1  # Coste uniforme
+   end
+
+   # Ejecutar A*
+   resultado = astar(vecinos_grid, posicion_inicial, posicion_objetivo;
+                  heuristic = distancia_manhattan,
+                  cost = coste_movimiento,
+                  timeout = 30.0)
+
+   if resultado.status == :success
+      println("Camino óptimo encontrado: ", resultado.path)
+      println("Coste total: ", resultado.cost)
+      println("Nodos explorados: ", resultado.closedsetsize)
+   end
+   ```
+
+
+   </details>
+
+Es importante señalar un hecho que suele crear confusión cuando se implementa este algoritmo por primera vez: la búsqueda no para en cuanto se encuentra un estado final, sino cuando el estado de coste mínimo es final. Esto se debe a que podemos haber llegado a un estado final por un camino que no es mínimo, por lo que el estado sería correcto, pero el camino para alcanzarlo no sería óptimo.
+   
+!!!ejercicio:#
+     Pon un ejemplo en el que se dé este hecho.
+
+#### Condiciones para la optimalidad
+
+Hasta ahora no hemos hablado de cómo garantizar la optimalidad de la solución. Es claro que, en el caso degenerado ($h=0$), tenemos una búsqueda en anchura guiada por el coste del camino explorado, lo que garantiza el óptimo aunque a costa de un mayor tiempo de búsqueda. Pero, como hemos comentado, la función $h$ permite introducir un comportamiento similar al de la búsqueda en profundidad, donde sabemos que no se garantiza el óptimo pero a cambio podemos realizar la búsqueda en menor tiempo porque podemos evitar explorar ciertos caminos que van a ser peores.
+   
+Para saber si encontraremos o no el óptimo mediante el algoritmo $A^∗$ hemos de analizar las propiedades de la función heurística. En concreto, la propiedad clave que garantizará hallar la solución óptima es la que denominaremos **admisibilidad**:
+   
+!!!def:# Admisibilidad
+   Diremos que una función heurística $h$ es **admisible** cuando el valor que toma en cada estado es menor o igual que el valor del coste real del camino que falta por recorrer hasta una solución, es decir: 
+   $$\forall s\ (0\leq h(s)\leq h^∗(s))$$
+   Esto quiere decir que la función heurística ha de ser un **estimador optimista** del coste que falta para llegar a una solución, porque siempre *espera* un valor inferior al coste real. 
+   
+!!!teorema:# Optimalidad
+   Si $h$ es admisible, el algoritmo $A^*$ usando $h$ devuelve el camino óptimo, siempre que trabaje como búsqueda en árbol o que, si usa un conjunto de estados cerrados, los reabra cuando encuentre un camino mejor hasta ellos. Si usa cerrados **sin reapertura** (como hace `astar` con `enable_closedset = true`, la opción por defecto), hace falta que $h$ sea además **consistente** (ver más abajo).
+!!!demo:Demostración
+   Vamos a dar una prueba intuitiva de porqué $A^*$ con heurística admisible garantiza el camino óptimo. Se hará una prueba por reducción al absurdo (recuerda el capítulo de Lógica).
+
+   Supongamos que $A^*$ devuelve un camino subóptimo, es decir:
+   - $A^*$ encontró un camino con coste $C > C^*$ (donde $C^*$ es el coste óptimo).
+   - Existe un camino óptimo que $A^*$ no exploró completamente.
+
+   Cuando $A^*$ termina, significa que no hay estados en la frontera con $f(s) < C$. Pero consideremos el primer estado $s$ del camino óptimo que aún no se ha expandido: está en la frontera, y su $g(s)$ es el coste óptimo hasta él (todos sus predecesores en ese camino ya se expandieron):
+
+   - $g(s)$ = coste real desde inicio hasta $s$.
+   - $h(s) ≤$ coste real desde $s$ hasta el objetivo (por ser admisible).
+   - Por tanto: $f(s) = g(s) + h(s) ≤$ costo total del camino óptimo $= C^*$.
+
+   Como $C > C^*$, tenemos que $f(s) ≤ C^* < C$.
+
+   Esto significa que ese estado $s$ debería haber sido expandido antes de que $A^*$ terminara con el camino de costo $C$. Pero si $s$ se hubiera expandido, $A^*$ habría encontrado el camino óptimo.
+
+   Por tanto, $A^*$ no puede terminar con un camino subóptimo porque siempre queda al menos un estado del camino óptimo con $f(s)$ menor que el costo de cualquier solución subóptima.
+
+   Observa que el argumento supone que $s$ está en la frontera con su coste óptimo $g(s)$. Si un estado del camino óptimo se cerró antes por un camino más caro y no se permite reabrirlo, eso puede fallar; la consistencia es justo lo que evita esa situación.
+
+
+El problema radica en probar que $h$ es admisible, ya que depende del problema y, además, $h^*$ es desconocida (si la conociéramos, $A^*$ podría seleccionar el estado perfecto en cada paso y no haría falta buscar, sería una búsqueda completamente dirigida).
+   
+La **consistencia** (también llamada **monotonicidad**) se puede ver como una extensión de la admisibilidad. Si tenemos los costes reales $h^∗(s_i)$ y $h^∗(s_j)$, y el coste óptimo para ir de $s_i$ a $s_j$, $K(s_i,s_j)$, por la propia definición de $h^*$ se cumple la desigualdad triangular:
+$$h^∗(s_i)\leq h^∗(s_j)+K(s_i,s_j)\quad (\mbox{o, equivalentemente, }h^∗(s_i)-  h^∗(s_j)\leq K(s_i,s_j))$$
+La consistencia exige pedir lo mismo al estimador $h$.
+
+!!!def:# Consistencia o Monotonicidad
+   Una heurística $h$ se dice **consistente** (o **monótona**) si para cualquier par de estados $s_i$, $s_j$ verifica que:
+   $$h(s_i)−h(s_j)\leq K(s_i,s_j)$$
+
+Es decir, que la diferencia de las estimaciones sea menor o igual que la distancia óptima entre estados. Que esta propiedad se cumpla quiere decir que $h$ es un **estimador uniforme** de $h^∗$. Es decir, la estimación de la distancia que calcula $h$ disminuye de manera uniforme.
+   
+Si $h$ es consistente, cuando $A^*$ selecciona un estado para expandirlo ya ha llegado a él por un camino óptimo: su $g(s)$ es $g^∗(s)$, el coste mínimo desde $s_0$ hasta $s$. Por eso, si más tarde se vuelve a generar un estado ya cerrado, se puede descartar sin más: no hace falta reabrirlo, algo que sí puede ser necesario con una heurística que solo sea admisible. (Un estado recién generado, en cambio, todavía puede mejorar su $g$ antes de ser seleccionado.)
+   
+Toda heurística consistente con $h(s)=0$ en los estados objetivo es admisible (basta tomar $s_j$ como el objetivo más cercano a $s_i$ en la desigualdad anterior); el recíproco no es cierto.
+
+Suele ser un resultado habitual que las funciones heurísticas admisibles sean consistentes y, de hecho, hay que esforzarse bastante para conseguir que no sea así, pero no es un resultado general.
+
+Una funcionalidad interesante a la hora de crear heurísticas para resolver problemas es la de comparar heurísticas entre sí, para saber cuál hará que $A^∗$ necesite explorar menos estados para encontrar una solución óptima:
+
+!!!def:# Heurísticos más informados
+   Dadas dos heurísticas, $h_1$ y $h_2$, se dice que $h_1$ es **más informada** que $h_2$ si se cumple la propiedad:
+   $$\forall s\ (0\leq h_2(s) \leq h_1(s)\leq h^∗(s))$$
+   En particular, poder verificar esta propiedad implica que las dos heurísticas son admisibles.
+   
+Si una heurística es más informada que otra, al hacer uso de ella en el algoritmo $A^∗$ se expandirán menos estados durante la búsqueda, ya que su comportamiento será más en profundidad y habrá ciertos estados que no se explorarán.
+   
+!!!note
+   Esto podría hacer pensar que siempre hay que escoger la heurística más informada, pero se ha de tener en cuenta que la función heurística también requiere un tiempo de cálculo que afecta al tiempo de cada iteración, y que suele ser más costoso cuanto más informada sea la heurística. Podemos imaginar por ejemplo que, si tenemos una heurística que necesita $10$ iteraciones para llegar a la solución, pero tiene un coste de $100$ unidades de tiempo por iteración, tardará más en llegar a la solución que otra heurística que necesite $100$ iteraciones pero que solo necesite una unidad de tiempo por iteración. Lo que lleva a buscar un equilibrio entre el coste del cálculo de la función heurística y el número de expansiones que ahorramos al utilizarla. En este sentido, es posible que una función heurística peor acabe dando mejor resultado práctico.
+   
+De todo lo anterior deducimos que la heurística controla el comportamiento de $A^*$. Concretamente:
+
+* En un extremo tenemos el caso en el que $h(s)=0$ siempre. Entonces, solo $coste(s)$ jugará algún papel en el algoritmo, y $A^*$ se convierte en el **algoritmo de Dijkstra**, que garantiza encontrar el camino mínimo.
+* Si $h(s)\leq h^∗(s)$ entonces se garantiza que $A^*$ encontrará el camino más corto (con las condiciones del teorema de optimalidad sobre los estados cerrados). Cuanto menor sea $h(s)$ más estados tendrá que expandir $A^*$ y su ejecución será más lenta.
+* Si $h(s)=h^∗(s)$, entonces $A^*$ solo seguirá caminos óptimos, y será más rápido (pero puede seguir expandiendo muchos estados si hay muchos caminos mínimos de igual longitud). Aunque en general será difícil estar en el caso de una $h$ perfecta, es interesante saber que con información perfecta, $A^*$ se comporta perfectamente.
+* Si $h(s)$ no es admisible, es decir, a veces es mayor que $h^∗(s)$, entonces $A^*$ no garantiza encontrar el camino mínimo, pero puede encontrar un camino al objetivo muy rápido.
+* Por último, si $h(s)$ es muy grande en relación al $coste(s)$, entonces solo $h(s)$ tendrá alguna influencia sobre $A^*$, convirtiendo el algoritmo en un **Algoritmo Voraz**. Por tanto, si queremos que el algoritmo saque provecho de la heurística, los valores de esta deben ser coherentes en escala con los valores del coste.
+
+#### Coste uniforme y búsqueda voraz
+
+Los dos casos extremos anteriores son, en realidad, dos algoritmos clásicos que se obtienen de $A^*$ cambiando la función $f$ que ordena los estados abiertos:
+
+* **Búsqueda de coste uniforme** (*Uniform Cost Search*, el **algoritmo de Dijkstra** [@dijkstra1959]): $f(s) = coste(s)$, es decir, $h = 0$. Expande siempre el estado abierto **más barato de alcanzar**. Es una generalización de BFS para el caso en que las transiciones tienen costes distintos (con costes iguales, expande los estados por niveles, como BFS), y encuentra siempre el camino de menor coste, pero, como no tiene información sobre dónde está el objetivo, explora en "círculos" cada vez mayores alrededor del estado inicial.
+* **Búsqueda voraz** (*Greedy Best-First Search*, **primero el mejor**): $f(s) = h(s)$. Expande siempre el estado que **parece más cercano al objetivo**, sin tener en cuenta lo que ha costado llegar a él. Suele encontrar una solución muy rápidamente, pero no garantiza que sea la mejor: se deja atraer por los estados que parecen prometedores aunque el camino hasta ellos sea largo.
+
+$A^*$, con $f = coste + h$, combina las virtudes de ambos: con una heurística admisible (y consistente) es óptimo como el coste uniforme, y la heurística le permite dirigirse hacia el objetivo como la búsqueda voraz.
+
+!!!code:# Julia
+   <details>
+   En [`Search.jl`](../../Julia/IALib/Search.jl) ambos algoritmos se obtienen llamando a `astar` con los parámetros adecuados:
+
+   ~~~~Julia linenumbers
+   # Coste uniforme (Dijkstra): A* con heurística nula
+   coste_uniforme(neighbours, start, goal; kwargs...) =
+     astar(neighbours, start, goal; kwargs..., heuristic = (s, g) -> 0.0)
+
+   # Voraz: A* con coste 0 en cada paso (f = h). Al terminar se recalcula
+   # el coste REAL del camino encontrado con la función `cost`
+   function voraz(neighbours, start, goal; heuristic, cost = defaultcost, kwargs...)
+     res = astar(neighbours, start, goal; kwargs..., heuristic = heuristic, cost = (s1, s2) -> 0)
+     coste_real = sum((cost(res.path[i], res.path[i+1]) for i in 1:length(res.path)-1); init = 0)
+     return AStarResult{eltype(res.path), typeof(coste_real)}(res.status, res.path, coste_real,
+                                                                res.closedsetsize, res.opensetsize)
+   end
+   ~~~~
+
+   En la sección 10.7 de [`Busquedas.jl`](../../Julia/Practicas/Espacios_de_Estados/Busquedas.jl) se comparan los tres algoritmos en un 15-puzzle desordenado con $60$ movimientos al azar (con la heurística `heur2`, la distancia de Manhattan más dos movimientos por cada intercambio directo; se construye en el último bloque de código de esta sección y, en `Busquedas.jl`, en la sección 10.3):
+
+   | Algoritmo | Movimientos de la solución | Estados cerrados |
+   |---|---|---|
+   | Coste uniforme | $16$ (óptima) | $241\,967$ |
+   | Voraz | $32$ | $128$ |
+   | $A^*$ | $16$ (óptima) | $66$ |
+
+   El coste uniforme encuentra la solución óptima, pero a costa de explorar casi un cuarto de millón de estados; la voraz explora muy pocos, pero su solución tiene el doble de movimientos; $A^*$ encuentra la solución óptima explorando todavía menos estados que la voraz.
+   </details>
+
+!!!code: Pruébalo: coste uniforme, voraz y $A^*$ en un laberinto
+   Un laberinto al azar (casillas de $15\times 25$, un $30\%$ de muros), resuelto con los tres algoritmos y la heurística de Manhattan. En azul, los estados que ha explorado cada uno; en amarillo, el camino encontrado. Con el [servidor del libro](../../Julia/Servidor/index.html) puedes modificarlo y ejecutarlo: cambia la semilla, la proporción de muros o la heurística (¿qué ocurre con `manhattan_lab(s, g) = 0`? ¿Y con `2 * (...)`?).
+
+   ~~~~ Julia live
+   include("Search.jl")         # algoritmos de búsqueda (Julia/IALib)
+   include("Vis.jl")     # dibujos (carga también Plots)
+   using Random
+
+   Random.seed!(1)
+   lab = [rand() < 0.3 ? 1 : 0 for i in 1:15, j in 1:25]    # 1: muro, 0: libre
+   inicio, meta = (1, 1), (15, 25)
+   lab[inicio...] = 0
+   lab[meta...] = 0
+
+   libre(p) = 1 <= p[1] <= size(lab, 1) && 1 <= p[2] <= size(lab, 2) && lab[p...] == 0
+   vecinos_lab((x, y)) = filter(libre, [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)])
+   manhattan_lab(s, g) = abs(s[1] - g[1]) + abs(s[2] - g[2])
+
+   dibujos = []
+   for (nombre, buscar) in [("Coste uniforme", coste_uniforme), ("Voraz", voraz), ("A*", astar)]
+       v, explorados = registrar_llamadas(vecinos_lab)     # apunta los estados que se expanden
+       sol = buscar(v, inicio, meta; heuristic = manhattan_lab)
+       println(rpad(nombre, 15), sol.status, ": ", length(sol.path) - 1, " pasos, ",
+               length(explorados), " estados explorados")
+       push!(dibujos, dibujar_rejilla(lab; camino = sol.path, explorados, titulo = nombre))
+   end
+   plot(dibujos..., layout = (3, 1), size = (600, 800))
+   ~~~~
+
+En el caso en que haya muchos caminos óptimos (por ejemplo, cuando estamos trabajando con un problema en el que hay muchos estados que tienen un coste similar), $A^*$ tendrá que ir expandiendo muchos estados para encontrar finalmente algunos de esos caminos. Si queremos acelerar la búsqueda en esos casos habrá que modificar la heurística para romper los **empates** (en la literatura esta técnica se llama *tie-breaking*). Por supuesto, en general la forma de hacerlo dependerá del problema concreto, pero también hay aproximaciones generales como, por ejemplo, de todos los estados que tienen valor actual de $f$ mínimo seleccionar aquellos que tienen $h$ mínimo (seleccionando primero aquellos hijos que están más cerca del objetivo), o aquellos que tienen $coste$ mínimo (los hijos que están más cerca del inicio). Lo importante es dar algún procedimiento por el cual $A^*$ pueda mantener el orden de selección de los hijos, de forma que explote siempre el mismo camino y así no se pierda en abrir muchos caminos que sean similares, por lo que otra opción es usar una lista ordenada donde se van almacenando los estados más prometedores, y se selecciona siguiendo este orden (algo parecido a lo que se hace en una búsqueda DFS). Cuando se trabaja con búsquedas en terrenos (algo muy común en aplicaciones de $A^*$ a juegos y navegación) se suele usar una heurística que modifica ligeramente las distancias calculadas (con Manhattan, máximo, euclídea, etc.) para romper los empates.
+   
+A veces, como en el caso de los juegos, puede ser interesante tener caminos que no sean óptimos, pero sí se obtengan rápidamente y sean suficientemente buenos, por lo que jugar con las ideas anteriores puede dar resultados deseables aunque dejemos de trabajar con heurísticas admisibles. Por ejemplo, cuando usamos $A^*$ para generar soluciones finales a partir de propiedades (es decir, que no conocemos exactamente el estado asociado, sino algunas restricciones que debe cumplir), y no nos interesa tanto el camino como el ser capaces de llegar.
+
+!!!code:# Julia
+   <details>
+   Vamos a definir algunas heurísticas para el Problema del 15-Puzzle. Para ello, definimos algunas funciones que nos pueden servir para el cálculo de la heurística (como distancia entre estados).
+
+   En particular, usaremos la distancia de Manhattan entre dos índices multidimensionales
+   ~~~~ Julia live
+   manhattan(c1::CartesianIndex, c2::CartesianIndex) = 
+         c1 - c2 |> x -> (x.I .|> abs) |> sum
+   ~~~~
+
+   Nuestro objetivo es usar la heurística de Manhattan de un estado, en concreto, la suma de las distancias de Manhattan de la posición de cada ficha a su posición final (deseada). Por eso guardamos en un vector, `INDICES_EN_OBJETIVO`, la posición de cada ficha en el estado objetivo:
+   ~~~~ Julia live
+   INDICES_EN_OBJETIVO = [findfirst(x -> x == i, OBJETIVO.table) for i = 1:15]
+   ~~~~
+
+   Y, por tanto:
+   ~~~~ Julia live
+   heur_manhattan(s::Estado) =
+      sum(manhattan(findfirst(x -> x == i, s.table), INDICES_EN_OBJETIVO[i]) for i = 1:15)
+   ~~~~
+
+   También podríamos calcular el número de intercambios directos que hay entre `s` y `OBJETIVO`: pares de fichas vecinas que están cada una en el sitio de la otra. Para deshacer un intercambio directo hacen falta, al menos, 2 movimientos más de los que cuenta Manhattan. El hueco no es una ficha, así que no cuenta (si lo contásemos, la heurística dejaría de ser admisible):
+   ~~~~ Julia live
+   # ¿Las fichas de las casillas c1 y c2 (vecinas) están intercambiadas respecto al objetivo?
+   function intercambiadas(s::Estado, c1::CartesianIndex, c2::CartesianIndex)
+      a, b = s.table[c1], s.table[c2]
+      return a != 0 && b != 0 && a == OBJETIVO.table[c2] && b == OBJETIVO.table[c1]
+   end
+
+   function n_intercambios(s::Estado)
+      acc = 0
+      for i = 1:4, j = 1:4
+         c = CartesianIndex(i, j)
+         # Vecina de abajo (intercambio vertical)
+         if i < 4 && intercambiadas(s, c, c + DOWN)
+            acc += 1
+         end
+         # Vecina de la derecha (intercambio horizontal)
+         if j < 4 && intercambiadas(s, c, c + RIGHT)
+            acc += 1
+         end
+      end
+      return acc
+   end
+   ~~~~
+   
+   Con lo que podríamos calcular una variante
+
+   ~~~~ Julia live
+   function heur2(s::Estado)
+      return heur_manhattan(s) + 2n_intercambios(s)
+   end
+
+   # Como en este problema el objetivo es fijo, la heurística realmente solo depende del estado actual
+
+   heuristica(s, goal) = heur2(s)
+   ~~~~
+
+   Vamos a comprobar una jugada cualquiera. Para estar seguros de que comenzamos con una configuración que tiene solución, creamos un procedimiento que desordena la configuración objetivo al azar, y después intenta resolver el puzzle.
+
+   ~~~~ Julia live
+   # Genera un estado desde OBJETIVO ejecutando n movimientos al azar
+
+   function Inicio_Aleatorio(n)
+      s = copy(OBJETIVO)
+      for _ = 1:n
+         a = rand(acs_disp(s))
+         aplica!(s, a)
+      end
+      return s
+   end
+
+   using Random
+   Random.seed!(1)       # semilla fija: siempre el mismo tablero de partida
+   I2 = Inicio_Aleatorio(40)
+   ~~~~
+
+   Y calculamos la solución que proporciona $A^*$ (también con el tiempo que tarda; la primera vez, casi todo el tiempo es compilación: ejecútalo otra vez para ver lo que tarda la búsqueda)
+   ~~~~ Julia live
+   sol_p3 = @time astar(sucesores, I2, OBJETIVO, heuristic = heuristica)
+   ~~~~
+
+   Que podemos dibujar con las funciones `dibujar_secuencia` y `dibujar_puzzle` de la librería de visualización `Vis.jl` (cargada en el bloque del laberinto):
+
+   ~~~~ Julia live
+   dibujar_secuencia(sol_p3.path, s -> dibujar_puzzle(s; objetivo = OBJETIVO); columnas = 6)
+   ~~~~
+
+   ..o como animación
+   
+   ~~~~ Julia live
+   animar(sol_p3.path, s -> dibujar_puzzle(s; objetivo = OBJETIVO))
+   ~~~~
+
+
+   </details>
+
+## Más allá de $A^*$
+
+$A^*$ con una buena heurística es el algoritmo de referencia, pero tiene un límite claro: guarda en memoria todos los estados que genera, y en problemas grandes se queda sin memoria mucho antes que sin tiempo. Además, la calidad de la heurística lo es todo: con la distancia de Manhattan, un 15-puzzle difícil ya obliga a explorar millones de estados. Esta sección presenta tres ideas que atacan esos problemas: ahorrar memoria (IDA*), buscar desde los dos extremos (búsqueda bidireccional) y construir heurísticas mucho mejores de forma automática (bases de datos de patrones).
+
+### IDA*: $A^*$ con memoria lineal
+
+La búsqueda en profundidad iterativa (IDS) de la búsqueda ciega conseguía la memoria lineal de DFS sin perder la optimalidad de BFS: repetía búsquedas en profundidad con un **límite de profundidad** creciente. **IDA*** (*Iterative Deepening A**) [@korf1985] hace lo mismo con $A^*$: el límite ya no es la profundidad, sino una **cota de $f = g + h$**.
+
+!!!alg:# IDA*
+   1. La cota inicial es $f(s_0) = h(s_0)$.
+   2. Se hace una búsqueda en profundidad desde $s_0$ que **no pasa** de ningún estado con $f > $ cota (no lo expande), apuntando la menor $f$ que ha superado la cota.
+   3. Si encuentra el objetivo, devuelve el camino. Si no, la nueva cota es esa menor $f$ que la superó, y se vuelve al paso 2.
+
+Como cada cota es la menor $f$ que se pasó en la anterior, ningún camino con $f$ menor que la cota actual se ha quedado sin explorar: con una heurística admisible, la primera solución que se encuentra es **óptima**, igual que en $A^*$. Pero IDA* solo guarda el **camino actual**: su memoria es $O(b\,d)$ en lugar de exponencial. El precio es el tiempo: no recuerda los estados que ya ha visto, así que los vuelve a generar en cada iteración y cada vez que llega a ellos por otro camino (solo evita los ciclos dentro del camino actual). Funciona muy bien cuando $f$ toma pocos valores distintos (costes enteros, como en el puzzle: la cota sube de $2$ en $2$) y cuando hay pocos caminos distintos hacia el mismo estado; en un laberinto lleno de caminos alternativos, en cambio, repetiría muchísimo trabajo.
+
+!!!code: Pruébalo: $A^*$ frente a IDA* en un 15-puzzle difícil
+   Un 15-puzzle desordenado con $80$ movimientos al azar, resuelto con la distancia de Manhattan por $A^*$ y por `ida_estrella` (de [`Search.jl`](../../Julia/IALib/Search.jl), con los mismos argumentos que `astar`). Con `traza = true`, IDA* escribe cada cota y los estados que expandió con ella.
+
+   ~~~~ Julia live
+   Random.seed!(101)
+   I3 = Inicio_Aleatorio(80)
+   h_manhattan(s, g) = heur_manhattan(s)
+
+   sol_a = astar(sucesores, I3, OBJETIVO; heuristic = h_manhattan)
+   println("A*:   ", sol_a.cost, " movimientos; ", sol_a.closedsetsize, " estados expandidos y ",
+           sol_a.closedsetsize + sol_a.opensetsize, " guardados en memoria")
+   sol_ida = ida_estrella(sucesores, I3, OBJETIVO; heuristic = h_manhattan, traza = true)
+   println("IDA*: ", sol_ida.cost, " movimientos; ", sol_ida.closedsetsize,
+           " estados expandidos en total, y en memoria solo el camino actual (como mucho ", length(sol_ida.path), " estados)")
+   ~~~~
+
+   Los dos encuentran la solución óptima, de $28$ movimientos. $A^*$ expande menos estados (unos $13\,800$), pero tiene que guardar unos $26\,500$; IDA* expande algo más ($15\,641$ en total, casi la mitad en la última iteración), pero en memoria no tiene más que el camino que está explorando. En un 15-puzzle realmente difícil, de $60$ o más movimientos, $A^*$ con Manhattan agotaría la memoria del ordenador, e IDA* no.
+
+### Búsqueda bidireccional
+
+Si conocemos el estado objetivo y podemos calcular, de cada estado, desde qué estados se llega a él (sus **predecesores**), podemos buscar a la vez **desde el inicio hacia delante y desde el objetivo hacia atrás**, hasta que las dos búsquedas se encuentren. La ventaja es enorme: si la solución está a profundidad $d$, cada búsqueda solo tiene que llegar a profundidad $d/2$, y
+
+$$2\, b^{d/2} \ll b^d.$$
+
+Con $b = 3$ y $d = 16$, por ejemplo, es la diferencia entre unos $43$ millones de estados y unos $13\,000$.
+
+`bidireccional` de [`Search.jl`](../../Julia/IALib/Search.jl) hace dos búsquedas en anchura que se alternan **nivel a nivel**, ampliando siempre la frontera más pequeña, y comprueba si cada estado nuevo ya lo ha alcanzado la otra búsqueda. Hay un detalle sutil: la primera vez que se tocan, el camino encontrado puede no ser el más corto. Por eso el algoritmo termina el nivel completo y se queda con el punto de encuentro que da el camino más corto, lo que garantiza la optimalidad cuando todas las transiciones cuestan lo mismo. Con costes distintos, o con una heurística, encontrarse en el medio con garantías es bastante más delicado, y es un tema de investigación todavía activo.
+
+Sus limitaciones vienen de sus requisitos: hace falta un **único objetivo explícito** (no basta con una función que diga si un estado es objetivo, como «cualquier tablero con ocho reinas que no se ataquen») y saber calcular los **predecesores** (en el puzzle es fácil, porque los movimientos son reversibles y los predecesores son los mismos vecinos). Y, como BFS, guarda las dos fronteras en memoria. Por último, la ganancia es exponencial solo si el número de estados crece exponencialmente con la profundidad, como en el puzzle. En un laberinto sobre una rejilla, las casillas a distancia $d$ crecen como $d$, y dos búsquedas de radio $d/2$ exploran más o menos la mitad que una de radio $d$: una mejora, pero modesta.
+
+!!!code: Pruébalo: búsqueda en anchura frente a bidireccional
+   El 15-puzzle de $16$ movimientos de la sección anterior (`I2`), con una búsqueda en anchura y con una bidireccional. Los movimientos son reversibles, así que los predecesores son los propios `sucesores` (el valor por defecto de `predecessors`).
+
+   ~~~~ Julia live
+   t_bfs = @elapsed sol_bfs = BFS(sucesores, I2, OBJETIVO)
+   t_bi = @elapsed sol_bi = bidireccional(sucesores, I2, OBJETIVO)
+   println("BFS:           ", length(sol_bfs.path) - 1, " movimientos, ", sol_bfs.closedsetsize, " estados cerrados (",
+           round(t_bfs, digits = 2), " s)")
+   println("Bidireccional: ", length(sol_bi.path) - 1, " movimientos, ", sol_bi.closedsetsize, " estados expandidos (",
+           round(t_bi, digits = 2), " s)")
+   ~~~~
+
+   Las dos encuentran una solución de $16$ movimientos, pero la búsqueda en anchura cierra casi $300\,000$ estados y la bidireccional expande poco más de $1\,000$, casi como $A^*$ y sin heurística.
+
+### Bases de datos de patrones
+
+Las heurísticas del 15-puzzle que hemos usado salen de **relajar** el problema: la distancia de Manhattan es la solución exacta de un puzzle en el que cada ficha puede moverse aunque la casilla de destino esté ocupada. Una **base de datos de patrones** [@culberson1998] relaja el problema de otra forma: **olvida algunas fichas**. Si solo nos fijamos en las fichas $1$, $2$ y $3$ (y el hueco), y las demás son indistinguibles (comodines), el puzzle **abstracto** resultante tiene muchos menos estados: las $3$ fichas pueden estar en $16 \cdot 15 \cdot 14 = 3\,360$ posiciones, así que podemos calcular la distancia exacta al objetivo de **todas** ellas, de una vez, con una búsqueda de coste uniforme **hacia atrás** desde el objetivo abstracto, y guardarla en una tabla. Esa tabla es la base de datos de patrones.
+
+Durante la búsqueda, la heurística de un estado es una simple consulta: se miran las posiciones de las fichas del patrón y se lee su distancia en la tabla. Es **admisible** por la misma razón que todas las relajaciones: cualquier solución del puzzle completo es también una solución del abstracto, así que la distancia en el abstracto nunca es mayor.
+
+Con varias bases, cada una con un grupo de fichas, hay dos formas de combinarlas:
+
+* Tomar el **máximo**: siempre es admisible.
+* **Sumarlas** (bases **aditivas** [@korf2002]): es mucho más informativo, pero solo es admisible si cada movimiento del puzzle cuenta en **una sola** base. Por eso, en cada base solo cuestan los movimientos de **sus** fichas (mover el hueco hacia un comodín cuesta $0$), y los grupos de fichas son disjuntos: entonces la suma nunca pasa de la longitud real de la solución.
+
+La distancia de Manhattan es, de hecho, la base aditiva más simple: la de **grupos de una ficha**, en la que cada ficha cuenta lo que tendría que moverse si las demás no estuvieran. Con grupos más grandes, la base además tiene en cuenta cómo se estorban las fichas de un mismo grupo, y la heurística mejora. El precio es la memoria y el tiempo de construir las bases: con grupos de $5$ fichas, cada base tendría millones de entradas; con grupos de $3$, tiene $3\,360$ y se construye en un instante.
+
+!!!code: Pruébalo: bases de datos de patrones aditivas para el 15-puzzle
+   Cinco bases, una por grupo de tres fichas, construidas con `base_de_patrones` de [`Search.jl`](../../Julia/IALib/Search.jl). En el puzzle abstracto, las fichas que no son del grupo valen `-1` (comodines); mover el hueco cuesta $1$ si se intercambia con una ficha del grupo y $0$ si se intercambia con un comodín. De cada estado abstracto se guarda solo dónde están las tres fichas (`clave`): de todas las posiciones del hueco, la base se queda con la menor distancia. Como el `hash` de `Estado` empaqueta cada casilla en $4$ bits y no admite el $-1$, para la base se usa como clave el propio tablero (`hashfn`).
+
+   ~~~~ Julia live
+   GRUPOS = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]]
+   abstraer(s::Estado, grupo) = Estado(Int8[v == 0 || v in grupo ? v : -1 for v in s.table])
+   # Un movimiento cuesta 1 si mueve una ficha del grupo (en s, la casilla a la que va el hueco de t)
+   coste_patron(s::Estado, t::Estado) = s.table[pos_0(t)] > 0 ? 1 : 0
+   posiciones(s::Estado, grupo) = Tuple(findfirst(==(Int8(f)), s.table) for f in grupo)
+
+   t_bases = @elapsed BASES = [base_de_patrones(sucesores, abstraer(OBJETIVO, g); cost = coste_patron,
+                                                hashfn = s -> s.table, clave = s -> posiciones(s, g)) for g in GRUPOS]
+   println("Cinco bases de ", length.(BASES), " entradas, construidas en ", round(t_bases, digits = 1), " s")
+   heur_patrones(s::Estado) = sum(BASES[k][posiciones(s, g)] for (k, g) in enumerate(GRUPOS))
+
+   println("En I2:  Manhattan ", heur_manhattan(I2), ",  heur2 ", heur2(I2), ",  patrones ", heur_patrones(I2),
+           "  (distancia real: ", sol_bi.path |> length |> x -> x - 1, ")")
+   for (nombre, h) in [("Manhattan", heur_manhattan), ("heur2", heur2), ("patrones", heur_patrones)]
+       cerrados, longitudes = 0, Int[]
+       for semilla in 101:105                      # cinco puzzles de 80 movimientos al azar
+           Random.seed!(semilla)
+           sol = astar(sucesores, Inicio_Aleatorio(80), OBJETIVO; heuristic = (s, g) -> h(s))
+           cerrados += sol.closedsetsize
+           push!(longitudes, sol.cost)
+       end
+       println(rpad(nombre, 10), " soluciones ", longitudes, ",  estados cerrados en total: ", cerrados)
+   end
+   ~~~~
+
+   Las tres heurísticas son admisibles, así que encuentran las mismas soluciones óptimas. Pero la de los patrones, que ya en `I2` da la distancia exacta ($16$), reduce los estados cerrados a la mitad de los que necesita `heur2` y a casi un tercio de los de Manhattan. Construir las bases cuesta poco más de un segundo, y se hace una sola vez para resolver todos los puzzles que se quiera.
+
+Las bases de datos de patrones son una forma de **aprender** una heurística a partir del propio problema, sin datos ni ejemplos. En el proyecto «Aprender heurísticas para $A^*$» de los [proyectos del libro](../../Julia/Proyectos/index.html) se explora la alternativa del aprendizaje automático: aprender la heurística a partir de ejemplos de distancias reales.
+
+## Acciones no deterministas: búsqueda AND-OR
+
+Hasta ahora, cada acción llevaba a un estado conocido: si movemos el hueco a la derecha, sabemos exactamente qué tablero resulta. En muchos problemas reales no es así: una rueda puede patinar, una pinza puede fallar al coger una pieza, una puerta puede estar cerrada. Una acción es **no determinista** si, desde un mismo estado, puede llevar a **varios** estados distintos, y no sabemos de antemano a cuál.
+
+Con acciones no deterministas, una solución ya no puede ser una **secuencia** de acciones, porque lo que convenga hacer después dependerá de lo que haya pasado. Una solución es un **plan condicional** (o de contingencia): «haz $a$; **si** llegas a $s_1$, haz $b$; **si** llegas a $s_2$, haz $c$...». Y el árbol de búsqueda tiene dos tipos de nodos [@russell2020, cap. 4]:
+
+* Los nodos **OR** son estados: en ellos **elegimos** la acción, así que basta con que **una** de las acciones lleve al objetivo.
+* Los nodos **AND** son los resultados posibles de una acción: no elegimos cuál ocurre, así que el plan tiene que funcionar en **todos** ellos.
+
+Una solución es un subárbol en el que cada nodo OR tiene una acción elegida, cada nodo AND tiene todos sus resultados resueltos y todas las hojas son objetivos.
+
+!!!alg:# Búsqueda AND-OR (en profundidad)
+   `buscar_or(s, camino)`:
+   1. Si $s$ es un objetivo, el plan es vacío: ya hemos llegado.
+   2. Si $s$ ya está en el camino actual, devolver fallo (sería un ciclo).
+   3. Para cada acción $a$ posible en $s$: si `buscar_and(resultados(s, a), camino + s)` devuelve planes, devolver el plan «haz $a$ y sigue con el plan del resultado que ocurra».
+   4. Si ninguna acción funciona, devolver fallo.
+
+   `buscar_and(estados, camino)`: para cada estado $s_i$, calcular $p_i = $ `buscar_or(s_i, camino)`; si alguno falla, fallo; si no, devolver todos los planes $p_i$, uno por resultado.
+
+El paso 2 hace que solo se encuentren planes **sin ciclos**, que llegan al objetivo en un número acotado de pasos pase lo que pase. Hay problemas que solo tienen soluciones **cíclicas** («intenta abrir la puerta hasta que se abra»), que garantizan llegar si el fallo no se repite para siempre; la búsqueda AND-OR se puede ampliar para encontrarlas, y cuando además conocemos la **probabilidad** de cada resultado, el problema pasa a ser un proceso de decisión de Markov, como veremos en el capítulo de [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html).
+
+!!!ejemplo:# Un robot sobre hielo
+   Un robot se mueve por una rejilla con muros (en gris), casillas de **hielo** (en azul claro) y un **agujero** (en negro). Cada movimiento lo lleva a la casilla vecina, pero al entrar en una casilla de hielo **puede resbalar** y avanzar una casilla más en la misma dirección (si no hay un muro). Si acaba en el agujero, se cae. Es un problema diseñado para este capítulo.
+
+   El camino más corto hacia la meta, de $8$ pasos, entra en el hielo que está junto al agujero: si el robot resbala ahí, se cae. Un plan que lo garantice tiene que dar un rodeo... que también pasa por el hielo, pero por uno en el que resbalar no es grave.
+
+!!!code: Pruébalo: un plan para no caer en el agujero
+   `busqueda_and_or` de [`Search.jl`](../../Julia/IALib/Search.jl) recibe el estado inicial y tres funciones: las acciones posibles en cada estado, **todos** los resultados de una acción y cuándo se ha llegado. Para que el plan no dé vueltas innecesarias, las acciones se prueban en orden, de la que más acerca a la meta a la que menos. `mostrar_plan` lo escribe y `politica_del_plan` da la acción de cada casilla, que dibujamos con flechas. Al final, se ejecuta el plan dos veces, con el hielo resbalando o no al azar.
+
+   ~~~~ Julia live
+   mapa = ["R.HX...",
+           ".#.#.#.",
+           ".#....M",
+           "...H..."]
+   M_hielo = permutedims(hcat(collect.(mapa)...))         # matriz de caracteres
+   casilla(p) = M_hielo[p...]
+   transitable(p) = 1 <= p[1] <= size(M_hielo, 1) && 1 <= p[2] <= size(M_hielo, 2) && casilla(p) != '#'
+   MOVIMIENTOS = Dict(:norte => (-1, 0), :sur => (1, 0), :este => (0, 1), :oeste => (0, -1))
+   robot, meta_hielo = Tuple(findfirst(==('R'), M_hielo)), Tuple(findfirst(==('M'), M_hielo))
+   distancia_meta(p) = abs(p[1] - meta_hielo[1]) + abs(p[2] - meta_hielo[2])
+
+   function acciones_hielo(s)
+       casilla(s) in ('M', 'X') && return Symbol[]        # en la meta o en el agujero, no se hace nada
+       posibles = [a for (a, d) in MOVIMIENTOS if transitable(s .+ d)]
+       return sort(posibles; by = a -> (distancia_meta(s .+ MOVIMIENTOS[a]), string(a)))
+   end
+   function resultados_hielo(s, a)                        # TODOS los estados a los que puede llevar a
+       d = MOVIMIENTOS[a]
+       t = s .+ d
+       return casilla(t) == 'H' && transitable(t .+ d) ? [t, t .+ d] : [t]
+   end
+
+   plan = busqueda_and_or(robot; acciones = acciones_hielo, resultados = resultados_hielo,
+                          es_objetivo = s -> s == meta_hielo)
+   mostrar_plan(plan)
+   for semilla in (1, 2)                  # dos ejecuciones: el entorno elige al azar qué pasa en el hielo
+       Random.seed!(semilla)
+       println("Una ejecución: ", ejecutar_plan(plan, robot, (s, a) -> rand(resultados_hielo(s, a))))
+   end
+
+   politica = politica_del_plan(plan, robot)
+   FLECHAS_HIELO = Dict(:norte => "↑", :sur => "↓", :este => "→", :oeste => "←")
+   tablero = [(M_hielo[i, j], get(politica, (i, j), nothing)) for i in axes(M_hielo, 1), j in axes(M_hielo, 2)]
+   dibujar_tablero(tablero;
+       color = c -> c[1] == '#' ? :gray40 : c[1] == 'H' ? :lightcyan : c[1] == 'X' ? :black : c[1] == 'M' ? :palegreen : :white,
+       texto = c -> c[2] !== nothing ? FLECHAS_HIELO[c[2]] : c[1] == 'M' ? "meta" : "",
+       titulo = "Un plan que llega pase lo que pase")
+   ~~~~
+
+   El plan baja por la izquierda y cruza por la fila de abajo. Al entrar en su casilla de hielo, el robot puede quedarse en ella o resbalar a la siguiente, y el plan tiene una rama para cada caso: las dos siguen hacia la derecha. Es más largo que el camino directo ($10$ pasos, o $9$ si resbala, en lugar de $8$), pero **garantiza** llegar. Prueba a poner un agujero en la fila de abajo, justo después del hielo (`"...HX.."`): ¿qué plan encuentra ahora? ¿Y si además pones un muro en la casilla `(3, 3)`?
+
+## Evaluación y Rendimiento
+
+Tras haber visto algunos de los algoritmos (estrategias) para resolver problemas de búsqueda en espacios de estados, puede merecer la pena mencionar, aunque sea de forma breve, cómo evaluar la eficiencia de estos algoritmos:
+
+!!!side:#
+   Por ejemplo, supongamos que $T(n)=\{2n,n+1\}$, y multiplicar tiene un coste superior a sumar, por lo que el coste de $T$ es distinto para cada uno de los sucesores.
+!!!def:# Rendimiento
+   Habitualmente, se suelen usar los siguientes criterios para evaluar el rendimiento de los algoritmos existentes: 
+   
+   - **Complejidad en tiempo**: el número de estados que el algoritmo genera o expande (o de veces que aplica $T$) hasta encontrar la solución. En un contexto más amplio suele medirse por medio del número de pasos que da un algoritmo en su ejecución.
+   - **Complejidad en espacio**: Se mide por la cantidad de espacio de almacenamiento necesario para encontrar la solución. Una forma simplificada es medirlo como el número de estados que el algoritmo debe mantener en memoria para encontrar la solución. Algunos algoritmos podrán *olvidar* los estados por los que van pasando, mientras que otros necesitan mantener una memoria con esos estados para poder volver atrás en la búsqueda o saber por cuáles ha pasado.
+   - **Completitud**: Si existe una solución, ¿está garantizado por el algoritmo que la encontraremos?
+   - **Optimalidad**: Si existen varias soluciones, ¿encuentra el algoritmo la de menor coste? El coste de un camino es la suma de los costes de sus transiciones, que pueden ser distintos $^#$.
+
+Para comparar los algoritmos con estos criterios se suelen usar los siguientes parámetros del árbol de búsqueda: el **factor de ramificación** $b$ (número máximo de sucesores de un estado), la **profundidad** $d$ de la solución más superficial, la **profundidad máxima** $m$ del árbol (que puede ser infinita), el **coste** $C^*$ de la solución óptima y el coste mínimo $\varepsilon > 0$ de una transición. Para la búsqueda en árbol (sin control de estados repetidos), los resultados clásicos son:
+
+| Algoritmo | Completo | Óptimo | Tiempo | Espacio |
+|---|---|---|---|---|
+| Anchura (BFS) | Sí$^a$ | Sí$^b$ | $O(b^d)$ | $O(b^d)$ |
+| Coste uniforme | Sí$^{a,c}$ | Sí | $O(b^{1+\lfloor C^*/\varepsilon\rfloor})$ | $O(b^{1+\lfloor C^*/\varepsilon\rfloor})$ |
+| Profundidad (DFS) | No | No | $O(b^m)$ | $O(b\,m)$ |
+| Profundidad limitada (límite $l$) | No | No | $O(b^l)$ | $O(b\,l)$ |
+| Profundización iterativa (IDS) | Sí$^a$ | Sí$^b$ | $O(b^d)$ | $O(b\,d)$ |
+| Bidireccional (anchura) | Sí$^a$ | Sí$^b$ | $O(b^{d/2})$ | $O(b^{d/2})$ |
+| Voraz | No | No | $O(b^m)$ | $O(b^m)$ |
+| $A^*$ | Sí$^{a,c}$ | Sí$^d$ | exponencial en el peor caso | exponencial en el peor caso |
+| IDA* | Sí$^{a,c}$ | Sí$^d$ | exponencial (repite estados) | $O(b\,d)$ |
+
+<small>$^a$ si $b$ es finito. $^b$ si todas las transiciones tienen el mismo coste. $^c$ si todos los costes son $\geq \varepsilon > 0$. $^d$ si $h$ es admisible (y consistente si no se reabren los estados cerrados).</small>
+
+Algunas observaciones:
+
+* La gran ventaja de DFS es su **memoria lineal**: solo guarda la rama actual (y sus hermanos). BFS, en cambio, guarda toda la frontera, que crece exponencialmente, y en la práctica se queda sin memoria mucho antes que sin tiempo.
+* La **profundización iterativa** combina lo mejor de ambos: la memoria lineal de DFS y la completitud y optimalidad de BFS. Repetir las búsquedas de los niveles anteriores apenas cuesta: como la mayoría de los estados están en el último nivel, el tiempo sigue siendo $O(b^d)$. Por eso es el método ciego preferido cuando el espacio es grande y no se conoce la profundidad de la solución.
+* En $A^*$, el tiempo y la memoria dependen de la calidad de la heurística: con $h = 0$ es el coste uniforme, y con la heurística perfecta, $h = h^*$, solo expande estados de caminos óptimos (y, con un buen desempate, solo los de uno). Su principal limitación suele ser la memoria, porque guarda todos los estados generados.
+* Si se lleva el control de los estados ya visitados (búsqueda en grafo, como hacen las implementaciones de `Search.jl`), DFS y la voraz pasan a ser completos en espacios finitos, pero el espacio de todos los algoritmos crece con el número de estados cerrados que se guardan.
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#espacios_de_estados).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="pearl1984,edelkamp2012,russell2020"></div>

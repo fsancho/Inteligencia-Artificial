@@ -1,0 +1,472 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Lógica de Primer Orden
+
+Pese a las virtudes que ofrece un sistema de representación y razonamiento formal como la [Lógica Proposicional](../Logica_Proposicional/index.html) (LP), esta no es apropiada para expresar ciertos tipos de conocimiento.
+
+!!!ejemplo:#
+   Por ejemplo, una afirmación tan sencilla como:
+
+   <center>*Algunas máquinas son inteligentes*</center>
+
+   solo dispone de una posible representación en LP: una única variable proposicional (ya que es una afirmación atómica), perdiendo el grano fino que permita extraer, y reutilizar, un mayor conocimiento de su estructura. Si representamos esta sentencia por una variable proposicional, el sistema no será capaz de relacionar su contenido con una afirmación similar pero que da una información bien distinta:
+
+   <center>*Las máquinas son inteligentes*</center>
+
+Este tipo de carencias, y muchas otras que surgen cuando intentamos modelar una información más rica, es la que nos lleva a la conclusión de que LP no es suficientemente expresiva para modelar cierto tipo de afirmaciones y razonamientos.
+
+Parte del problema que muestra LP es que no tiene capacidad para diferenciar propiedades en familias de elementos de un dominio: o bien habla de objetos particulares que tienen una descripción propia (un nombre que los identifica), o habla de propiedades del dominio completo como una unidad. No tiene capacidad de **ajuste fino**.
+
+La **Lógica de Primer Orden** (**LPO**) viene a solucionar este tipo de problemas:
+
+- Permite hacer **cuantificación** sobre los objetos de un dominio, por ejemplo, puede expresar variantes como: *Todas las máquinas son inteligentes*, *Algunas máquinas son inteligentes*, dejando las unidades informativas comunes reconocibles.
+- Permite representar **propiedades** de los objetos particulares del dominio por medio de predicados y funciones: *la máquina X es inteligente*.
+- Permite trabajar con subconjuntos de objetos que pueden venir caracterizados por propiedades que se describen por medio de propiedades y funciones: *las máquinas que son inteligentes*.
+
+!!!ejemplo:#romanos
+   Con el fin de aterrizar las ideas que vamos a introducir aquí, trabajaremos a lo largo de este capítulo con la formalización de la siguiente base de conocimientos acerca del mundo romano:
+
+   - Marco era pompeyano.
+   - Todos los pompeyanos eran romanos.
+   - Cada romano, o era leal a César, o le odiaba.
+   - Todo el mundo es leal a alguien.
+   - La gente sólo intenta asesinar a aquellos a quienes no es leal.
+   - Marco intentó asesinar a César.
+   - Todo pompeyano es leal a su padre.
+
+Siguiendo un esquema similar a cuando presentamos LP, comenzaremos especificando formalmente cómo se escribe correctamente en Primer Orden (su **sintaxis**), y cómo se interpreta lo que escribimos (su **semántica**). Después veremos cómo se razona de forma automática en LPO: la **unificación**, la **programación lógica** (con un pequeño Prolog escrito en Julia) y la **resolución**.
+
+## Sintaxis
+
+!!!def:# Lenguaje de Primer Orden
+   Formalmente, un **Lenguaje de Primer Orden** está compuesto por los siguientes elementos:
+   1. Un conjunto, finito o numerable, de símbolos de **constantes** para designar objetos particulares: $\mathcal{C}=\{c_1,c_2,\dots\}=\{a,b,c,\dots\}$ (no tenemos por qué tener designadores para todos los objetos del mundo modelado, quizás solo de algunos de ellos).
+
+   2. Un conjunto, finito o numerable, de símbolos para designar **funciones**: $\mathcal{F}=\{f_1,f_2,\dots\}=\{f,g,h,\dots\}$ (cada función tiene una aridad propia, que indica el número de argumentos que recibe como entrada).
+
+   3. Un conjunto, finito o numerable, de símbolos para designar **predicados** (**propiedades**): $\mathcal{P}=\{P_1,P_2,\dots\}=\{P,Q,R,\dots\}$ (cada predicado tiene una aridad propia, que indica el número de objetos que relaciona).
+
+!!!ejemplo:#
+   En el [[#romanos]]:
+
+   - Objetos (individuos) como César y Marco necesitarían de símbolos específicos para poder referirnos a ellos y expresar las afirmaciones en las que intervienen. Así pues, en nuestro lenguaje tomaremos $\mathcal{C}=\{{\bf Marco}, {\bf Cesar}\}$.
+
+   - Encontramos una función que asocia objetos a objetos, en este caso, asociada al concepto _padre_, que denotaremos por $f$, por lo que $\mathcal{F}=\{f\}$, y para un objeto del mundo, por ejemplo, $Marco$, $f(Marco)$ representa a su padre.
+
+   - Disponemos de varios predicados que necesitamos formalizar: $P(a)$ para decir que $a$ _es pompeyano_, $R(a)$ para expresar que $a$ _es romano_, $L(a,b)$ para indicar que $a$ _es leal a_ $b$, $O(a,b)$ para indicar que $a$ _odia a_ $b$, $IA(a,b)$ para indicar que $a$ _intentó asesinar a_ $b$.
+
+Observa que hablamos de *símbolos*, porque estamos definiendo un lenguaje, pero lo hacemos desde un punto de vista completamente formal, sin preocuparnos por el significado de lo que podamos escribir en él. Eso lo veremos más adelante en lo que podríamos denominar la **semántica** del lenguaje, que depende del uso que se le dé.
+
+!!!def:# Lenguaje de Primer Orden (continuación)
+   Además de estos elementos, un LPO necesita también otros símbolos que le permitan componer fórmulas y expresiones más complejas, y que son, esencialmente, una extensión de los mismos símbolos que usábamos para la LP:
+
+   4. $\neg$, $\wedge$, $\vee$, $\rightarrow$, $\leftrightarrow$: **conectivas lógicas** usuales y con el mismo uso que se le dio en LP.
+   5. $=$: un predicado especial para la **igualdad**. No es obligatorio, pero si lo añadimos, tendrá el uso de la igualdad habitual en la que $a=b$ si y sólo si $a$ y $b$ son el mismo objeto.
+   6. $V=\{x_1, x_2, \dots\}=\{x,y,z,\dots\}$: un conjunto numerable de **variables** con las que podemos representar objetos del mundo que estamos describiendo.
+   7. $\exists$, $\forall$: **cuantificadores existencial y universal**, habituales en la formalización matemática estándar que, en combinación con el uso de variables, permiten extender las propiedades particulares que podemos referenciar en objetos del mundo a propiedades de conjuntos de objetos.
+   8. $($ $,$ $)$: símbolos de **puntuación** auxiliares para facilitar la escritura y lectura de las expresiones que escribamos.
+
+Con estos símbolos se construyen dos tipos de expresiones: los **términos**, que designan **objetos**, y las **fórmulas**, que expresan **afirmaciones** sobre ellos (y que pueden ser verdaderas o falsas).
+
+!!!def:#terminos Términos y fórmulas
+   Los **términos** se definen así:
+   * Las constantes y las variables son términos.
+   * Si $f$ es un símbolo de función de aridad $n$ y $t_1, \dots, t_n$ son términos, $f(t_1, \dots, t_n)$ es un término.
+
+   Las **fórmulas** se definen así:
+   * Si $P$ es un predicado de aridad $n$ y $t_1, \dots, t_n$ son términos, $P(t_1, \dots, t_n)$ es una fórmula, que se llama **fórmula atómica** (o **átomo**). También lo es $t_1 = t_2$.
+   * Si $F$ y $G$ son fórmulas, también lo son $\neg F$, $(F \wedge G)$, $(F \vee G)$, $(F \rightarrow G)$ y $(F \leftrightarrow G)$.
+   * Si $F$ es una fórmula y $x$ una variable, $\forall x\, F$ y $\exists x\, F$ son fórmulas.
+
+   Una aparición de una variable $x$ en una fórmula es **ligada** si está dentro del alcance de un cuantificador $\forall x$ o $\exists x$, y **libre** en caso contrario. Una fórmula sin variables libres es una **sentencia**: es la que expresa una afirmación completa, que solo puede ser verdadera o falsa.
+
+Por ejemplo, $f(f({\bf Marco}))$ es un término (*el abuelo paterno de Marco*), mientras que $L({\bf Marco}, f({\bf Marco}))$ es una fórmula atómica (*Marco es leal a su padre*). En $\forall x\, L(x, y)$, la variable $x$ está ligada y la $y$ libre: no es una sentencia, porque su verdad depende de quién sea $y$.
+
+!!!ejemplo:#romanos-lpo
+   Usando el lenguaje anotado en el ejemplo anterior, una formalización de las sentencias de nuestro caso de estudio sería:
+
+   - $P({\bf Marco})$
+   - $\forall x\, ( P(x)\rightarrow R(x))$
+   - $\forall x\, (R(x)\rightarrow (L(x,{\bf Cesar})\vee O(x,{\bf Cesar})))$
+   - $\forall x\,\exists y\, L(x,y)$
+   - $\forall x\,\forall y\, (IA(x,y)\rightarrow \neg L(x,y))$
+   - $IA({\bf Marco},{\bf Cesar})$
+   - $\forall x\, (P(x)\rightarrow L(x, f(x)))$
+
+!!!att
+   Puedes encontrar muchos ejemplos de formalización en LPO en [este enlace](https://www.cs.us.es/cursos/liti-2023/FormalizacionLPO.md.html).
+
+## Semántica
+
+En LP, para saber si una fórmula es verdadera bastaba con dar un valor de verdad a cada variable proposicional (una valoración). En LPO hay que decir mucho más: de qué objetos hablamos y qué significa cada símbolo.
+
+!!!def:#estructura Estructura e interpretación
+   Una **estructura** (o **interpretación**) $\mathcal{M}$ de un lenguaje de primer orden consta de:
+   * Un conjunto no vacío $D$, el **dominio** o **universo**: los objetos de los que se habla.
+   * Para cada constante $c$, un objeto $c^{\mathcal{M}} \in D$.
+   * Para cada función $f$ de aridad $n$, una función $f^{\mathcal{M}}: D^n \to D$.
+   * Para cada predicado $P$ de aridad $n$, una relación $P^{\mathcal{M}} \subseteq D^n$: las tuplas de objetos que cumplen $P$.
+
+Con una estructura (y, si la fórmula tiene variables libres, una **asignación** que dé a cada variable un objeto del dominio), cada término designa un objeto, y cada fórmula es verdadera o falsa:
+
+!!!def:# Valor de verdad
+   * $P(t_1, \dots, t_n)$ es verdadera si la tupla de los objetos que designan $t_1, \dots, t_n$ pertenece a $P^{\mathcal{M}}$.
+   * Las conectivas se evalúan como en LP.
+   * $\forall x\, F$ es verdadera si $F$ es verdadera para **todos** los valores posibles de $x$ en $D$.
+   * $\exists x\, F$ es verdadera si $F$ es verdadera para **algún** valor de $x$ en $D$.
+
+   Una estructura es un **modelo** de un conjunto de sentencias si las hace todas verdaderas. Una sentencia $F$ es **consecuencia lógica** de un conjunto $\Gamma$, $\Gamma \models F$, si $F$ es verdadera en todos los modelos de $\Gamma$.
+
+Cuando el dominio es **finito**, los cuantificadores son, simplemente, una conjunción y una disyunción sobre los objetos del dominio: $\forall x\, F(x)$ es $F(d_1) \wedge \dots \wedge F(d_n)$, y $\exists x\, F(x)$ es $F(d_1) \vee \dots \vee F(d_n)$. En Julia, son las funciones `all` y `any`.
+
+!!!code: Pruébalo: un mundo pequeño
+   Una estructura con un dominio de $4$ personas en la que los predicados son conjuntos (los objetos, o las parejas de objetos, que los cumplen) y la función *padre* es un diccionario. Cada fórmula se traduce a Julia casi literalmente, con `all` para $\forall$ y `any` para $\exists$, y se evalúa en la estructura. Este mundo es un **modelo** de algunas de las sentencias del [[#romanos-lpo]], pero no de todas: busca cuál falla y cambia la estructura para que se cumpla.
+
+   ~~~~ Julia live
+   D = [:marco, :cesar, :bruto, :tito]                          # el dominio
+   pompeyano = Set([:marco, :tito])
+   romano    = Set([:marco, :cesar, :bruto, :tito])
+   leal      = Set([(:marco, :tito), (:tito, :cesar), (:cesar, :cesar), (:bruto, :tito)])
+   odia      = Set([(:marco, :cesar)])
+   intenta   = Set([(:marco, :cesar), (:bruto, :cesar)])
+   padre     = Dict(:marco => :tito, :tito => :cesar, :cesar => :cesar, :bruto => :tito)
+
+   sentencias = [
+       "P(Marco)"                    => :marco in pompeyano,
+       "∀x (P(x) → R(x))"            => all(!(x in pompeyano) || x in romano for x in D),
+       "∀x (R(x) → L(x,C) ∨ O(x,C))" => all(!(x in romano) || (x, :cesar) in leal || (x, :cesar) in odia for x in D),
+       "∀x ∃y L(x,y)"                => all(any((x, y) in leal for y in D) for x in D),
+       "∀x ∀y (IA(x,y) → ¬L(x,y))"   => all(!((x, y) in intenta) || !((x, y) in leal) for x in D, y in D),
+       "IA(Marco, Cesar)"            => (:marco, :cesar) in intenta,
+       "∀x (P(x) → L(x, f(x)))"      => all(!(x in pompeyano) || (x, padre[x]) in leal for x in D),
+   ]
+   for (formula, valor) in sentencias
+       println(rpad(formula, 30), valor ? "verdadera" : "FALSA")
+   end
+   ~~~~
+
+!!!side:#
+   El **teorema de completitud** de Gödel (en su tesis de 1929 [@godel1930]) garantiza que existen procedimientos de demostración que encuentran toda consecuencia lógica; la indecidibilidad la demostraron, de forma independiente, Church y Turing en 1936 [@church1936b; @turing1936].
+Con dominios infinitos (o simplemente desconocidos) ya no se pueden comprobar todos los casos, y hacen falta métodos de **demostración** que trabajen con los símbolos. Aquí aparece la gran diferencia con LP: la consecuencia lógica en LPO no es decidible, sino **semidecidible** $^#$: existen procedimientos que confirman (en un número finito de pasos) toda consecuencia lógica que sea cierta, pero no existe un algoritmo que termine siempre y pueda determinar, para todas las posibles fórmulas de LPO, que una fórmula **no** es consecuencia lógica (puede no terminar nunca). La resolución, con la regla de factorización, es de este tipo. La búsqueda en profundidad de Prolog, como veremos, no siempre lo es: puede perderse en una rama infinita aunque exista una demostración.
+
+!!!ejemplo:#marco-informal ¿Odiaba Marco a César?
+   Antes de ver los métodos automáticos, razonemos informalmente con la base de conocimiento para ver qué se deduce de ella. Queremos saber si $O({\bf Marco}, {\bf Cesar})$:
+   1. De $P({\bf Marco})$ y $\forall x\, (P(x)\rightarrow R(x))$, tomando $x = {\bf Marco}$: $R({\bf Marco})$.
+   2. De $R({\bf Marco})$ y la tercera fórmula: $L({\bf Marco},{\bf Cesar})\vee O({\bf Marco},{\bf Cesar})$.
+   3. De $IA({\bf Marco},{\bf Cesar})$ y la quinta fórmula (con $x = {\bf Marco}$, $y = {\bf Cesar}$): $\neg L({\bf Marco},{\bf Cesar})$.
+   4. De los pasos 2 y 3, por resolución: $O({\bf Marco},{\bf Cesar})$.
+
+   Así que Marco odiaba a César. Fíjate en que cada paso consiste en **sustituir las variables por objetos concretos** y aplicar una regla de LP (el *modus ponens* o la resolución). Encontrar automáticamente qué sustituciones hacer es el trabajo de la **unificación**. (Por cierto, la base también permite deducir que Marco era leal a su padre y, como no era leal a César (paso 3), que su padre no era César.)
+
+## Unificación
+
+En el razonamiento anterior, para aplicar $\forall x\, (P(x)\rightarrow R(x))$ a $P({\bf Marco})$ hemos tenido que darnos cuenta de que $P(x)$ y $P({\bf Marco})$ coinciden si $x = {\bf Marco}$. La **unificación** hace esto de forma sistemática: dadas dos expresiones con variables, encuentra los valores de las variables que las hacen **idénticas**.
+
+!!!def:#unificador Sustitución y unificador
+   Una **sustitución** $\sigma = \{x_1 / t_1, \dots, x_n / t_n\}$ asigna términos a variables; aplicarla a una expresión $E$ (y se escribe $E\sigma$) es reemplazar en ella cada $x_i$ por $t_i$.
+
+   Un **unificador** de dos expresiones $E_1$ y $E_2$ es una sustitución $\sigma$ que las hace iguales: $E_1 \sigma = E_2 \sigma$. Un unificador $\sigma$ es **más general** que otro $\theta$ si $\theta$ se obtiene aplicando otra sustitución después de $\sigma$. El **unificador más general** (**UMG**) es el que menos compromete a las variables: cualquier otro unificador es un caso particular suyo.
+
+Por ejemplo, $P(x, f(y))$ y $P({\bf a}, f(z))$ se unifican con $\{x/{\bf a},\ y/{\bf b},\ z/{\bf b}\}$, pero el UMG es $\{x/{\bf a},\ y/z\}$: no hay ninguna razón para fijar el valor de $y$ y $z$, solo para que sean iguales.
+
+!!!side:#
+   {@robinson1965}. En el mismo artículo presentó la regla de resolución para LPO.
+El **algoritmo de unificación de Robinson** $^#$ encuentra el UMG (o determina que no existe) comparando las dos expresiones símbolo a símbolo:
+
+~~~~~~~~none
+UNIFICAR(E1, E2)
+    σ = {}  (sustitución vacía)
+    pendientes = [(E1, E2)]
+    Mientras pendientes no esté vacía:
+        (s, t) = sacar un par de pendientes; aplicarles σ
+        Si s = t: seguir con el siguiente par
+        Si s es una variable:
+            Si s aparece dentro de t: FALLO        (comprobación de ocurrencia)
+            Añadir s/t a σ
+        Si t es una variable: lo mismo, cambiando los papeles
+        Si s = f(s1,...,sn) y t = f(t1,...,tn) (mismo símbolo y aridad):
+            Añadir los pares (s1,t1), ..., (sn,tn) a pendientes
+        En otro caso: FALLO                        (símbolos distintos)
+    Devolver σ
+~~~~~~~~
+
+Aquí, *aplicar σ* a una variable es seguir sus valores hasta el final: si σ contiene $x/y$ e $y/{\bf a}$, $x$ vale ${\bf a}$. El UMG es lo que vale cada variable al aplicarle σ de esta forma (en la librería lo hacen `_resolver` y `aplicar`).
+
+La **comprobación de ocurrencia** (*occurs check*) impide unificar $x$ con $f(x)$, que exigiría un término infinito $f(f(f(\dots)))$. Por eficiencia, Prolog no la hace (salvo que se le pida), y en la librería del libro se puede desactivar con `ocurrencia = false` para ver qué ocurre: se obtiene `X => f(X)` (escríbelo con `println`). Si intentas aplicar esa sustitución, por ejemplo con `mostrar_sustitucion`, no acaba nunca y Julia da un `StackOverflowError`: es el término infinito.
+
+!!!side:#
+   La librería sigue la notación de Prolog: las **variables** empiezan por **mayúscula** (`X`, `Padre`) y las constantes, funciones y predicados, por **minúscula** (`marco`, `padre(X)`). Por eso escribiremos `leal(marco, cesar)` en lugar de $L({\bf Marco}, {\bf Cesar})$.
+La librería del libro [`LPO.jl`](../../Julia/IALib/LPO.jl) representa todo (constantes, términos compuestos y fórmulas atómicas) con un único tipo de **término compuesto** (`Comp`), además de las **variables** (`Var`) $^#$. La unificación sigue el algoritmo anterior paso a paso:
+
+!!!code:# Unificación (LPO.jl, simplificado)
+   ~~~~ Julia linenumbers
+   function unificar(a, b; σ = Sustitucion(), ocurrencia = true)
+       σ = copy(σ)
+       pendientes = [(a, b)]                          # pares que hay que igualar
+       while !isempty(pendientes)
+           s, t = pop!(pendientes)
+           s, t = _resolver(s, σ), _resolver(t, σ)    # su valor con lo que ya sabemos
+           if s == t
+               continue
+           elseif s isa Var
+               ocurrencia && _aparece(s, t, σ) && return nothing
+               σ[s] = t
+           elseif t isa Var
+               ocurrencia && _aparece(t, s, σ) && return nothing
+               σ[t] = s
+           elseif s.nombre == t.nombre && length(s.args) == length(t.args)
+               append!(pendientes, zip(s.args, t.args))   # unificar los argumentos
+           else
+               return nothing                         # símbolos distintos: imposible
+           end
+       end
+       return σ
+   end
+   ~~~~
+
+!!!code: Pruébalo: unificar términos
+   Algunas parejas de términos y su unificador más general (o `nothing` si no se pueden unificar). Observa el segundo ejemplo, en el que $Y$, que solo se empareja con $X$, acaba valiendo $f(a)$ a través de ella, y el último, en el que la comprobación de ocurrencia impide el término infinito. Prueba tus propias parejas.
+
+   ~~~~ Julia live
+   include("LPO.jl")
+
+   parejas = [("p(X, f(Y))", "p(a, f(b))"),
+              ("p(X, X)", "p(Y, f(a))"),
+              ("p(X, f(X))", "p(a, f(b))"),
+              ("leal(X, padre(X))", "leal(marco, Z)"),
+              ("q(X, g(Y), Y)", "q(f(Z), Z, a)"),
+              ("X", "f(X)")]
+   for (a, b) in parejas
+       σ = unificar(a, b)
+       println(rpad("$a  y  $b", 40), "→  ", σ === nothing ? "no se unifican" : mostrar_sustitucion(σ))
+   end
+   ~~~~
+
+## Programación lógica: un mini-Prolog
+
+En el capítulo de [Lógica Proposicional](../Logica_Proposicional/index.html) vimos que, si el conocimiento se expresa con **cláusulas de Horn** (reglas y hechos), la inferencia es mucho más sencilla, y la hicimos con encadenamiento hacia delante y hacia atrás. Con variables y unificación, esas mismas ideas dan lugar a un lenguaje de programación completo.
+
+!!!side:#
+   Prolog (de *PROgrammation en LOGique*) lo crearon Alain Colmerauer y Philippe Roussel en Marsella en 1972 [@colmerauer1993], a partir de las ideas de Robert Kowalski sobre la interpretación procedimental de las cláusulas de Horn [@kowalski1974]. Kowalski lo resumió en la fórmula *Algoritmo = Lógica + Control* [@kowalski1979].
+!!!def:# Programa lógico
+   Una **cláusula de Horn definida** en LPO es una fórmula de la forma
+   $$\forall x_1 \dots \forall x_k\ \big(B_1 \wedge \dots \wedge B_n \rightarrow A\big)$$
+   donde $A, B_1, \dots, B_n$ son fórmulas atómicas y $x_1, \dots, x_k$ son todas sus variables. En **Prolog** $^#$ se escribe `A :- B1, ..., Bn.` (se lee "*$A$ es cierto si lo son $B_1$, ..., $B_n$*"), y si $n = 0$ es un **hecho**: `A.` Un **programa lógico** es un conjunto de cláusulas de Horn definidas, y una **consulta** es una conjunción de átomos, `?- G1, ..., Gm`, cuyas variables se interpretan existencialmente: *¿existen valores de las variables que hagan ciertos $G_1, \dots, G_m$? ¿Cuáles?*
+
+La idea de la programación lógica es que un programa no dice **cómo** calcular algo, sino **qué** es cierto: el cómo lo pone el mecanismo de inferencia, la **resolución SLD**.
+
+### Resolución SLD
+
+!!!def:#sld Resolución SLD
+   Para demostrar una lista de objetivos $G_1, \dots, G_m$:
+   1. Si la lista está vacía, se ha encontrado una demostración (y una respuesta: los valores que han tomado las variables de la consulta).
+   2. Si no, se toma el **primer** objetivo, $G_1$, y se busca, **en orden**, una cláusula del programa `A :- B1, ..., Bn` (con las variables **renombradas**) cuya cabeza $A$ se unifique con $G_1$, con UMG $\sigma$.
+   3. Se continúa con la lista $(B_1, \dots, B_n, G_2, \dots, G_m)\sigma$: el objetivo se sustituye por el cuerpo de la cláusula.
+   4. Si un objetivo no se unifica con ninguna cláusula, se **vuelve atrás** (*backtracking*) y se prueba la siguiente cláusula del último objetivo que tenía alternativas.
+
+Es el **encadenamiento hacia atrás** del capítulo anterior, pero con unificación en lugar de igualdad: es una **búsqueda en profundidad** en el árbol de todas las formas de demostrar la consulta. Las variables de cada cláusula se renombran cada vez que se usa, porque cada uso es independiente: en `abuelo(X, Z) :- padre(X, Y), padre(Y, Z).`, la $X$ de un uso no tiene nada que ver con la de otro.
+
+!!!code:# Resolución SLD (LPO.jl, simplificado)
+   ~~~~ Julia linenumbers
+   # Demuestra la lista de objetivos con la sustitución σ, y llama a exito(σ) con cada solución
+   function _sld(prog, objetivos, σ, exito)
+       isempty(objetivos) && return exito(σ)              # ¡demostrado!
+       objetivo, resto = objetivos[1], objetivos[2:end]
+       for c in prog                                      # las cláusulas, en orden
+           c2 = renombrar(c)                              # variables nuevas
+           σ2 = unificar(objetivo, c2.cabeza; σ)
+           σ2 === nothing && continue                     # no encaja: siguiente cláusula
+           _sld(prog, vcat(c2.cuerpo, resto), σ2, exito) && return true
+       end
+       return false                                       # ninguna sirve: volver atrás
+   end
+   ~~~~
+
+!!!code: Pruébalo: una familia
+   Un programa con hechos sobre una familia y reglas que definen otras relaciones. `programa` lee el texto (con la sintaxis de Prolog, incluidos los comentarios con `%`) y `consultar` devuelve **todas** las respuestas a una consulta (como mucho `max_respuestas`, 100 por defecto), en el orden en que las encuentra la resolución SLD. Fíjate en que la misma relación se puede consultar "en cualquier dirección": quiénes son los nietos de Juan, o quiénes son los abuelos de Eva. En la regla de los hermanos, `not(X = Y)` pide que $X$ e $Y$ sean distintos (lo veremos enseguida).
+
+   ~~~~ Julia live
+   familia = programa("""
+       % Hechos: padre(X, Y) significa que X es el padre de Y
+       padre(juan, ana).    padre(juan, pedro).    padre(carlos, luis).
+       padre(pedro, eva).   madre(ana, luis).      madre(maria, ana).
+       madre(maria, pedro).
+
+       % Reglas
+       progenitor(X, Y) :- padre(X, Y).
+       progenitor(X, Y) :- madre(X, Y).
+       abuelo(X, Z) :- progenitor(X, Y), progenitor(Y, Z).
+       hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), not(X = Y).
+       antepasado(X, Y) :- progenitor(X, Y).
+       antepasado(X, Y) :- progenitor(X, Z), antepasado(Z, Y).
+   """)
+   println("Nietos de juan:      ", consultar(familia, "abuelo(juan, N)"))
+   println("Abuelos de eva:      ", consultar(familia, "abuelo(A, eva)"))
+   println("Hermanos de ana:     ", consultar(familia, "hermano(ana, H)"))
+   println("Antepasados de luis: ", consultar(familia, "antepasado(A, luis)"))
+   println("¿maria es abuela de luis? ", demostrar(familia, "abuelo(maria, luis)"))
+   ~~~~
+
+   Las respuestas alternativas se separan con `;`, como en Prolog. Fíjate en que Pedro aparece **dos veces** como hermano de Ana: hay dos demostraciones distintas (porque comparten el padre y también la madre), y Prolog da una respuesta por cada demostración que encuentra, no por cada valor distinto.
+
+   Con `traza = true` se ve la búsqueda: cada objetivo que se intenta demostrar (con su sangría, según la profundidad) y cada cláusula que se usa. Las variables renombradas llevan un número (`Y_7`). Tras encontrar la respuesta (`⇒ sí`), la búsqueda continúa volviendo atrás, por si hay más demostraciones.
+
+   ~~~~ Julia live
+   consultar(familia, "abuelo(maria, luis)"; traza = true);
+   ~~~~
+
+### Listas y recursión
+
+Prolog no tiene bucles: todo se hace con **recursión**, y la estructura de datos fundamental es la **lista**, que se escribe `[a, b, c]`. La lista vacía es `[]`, y `[X | R]` es la lista cuyo primer elemento es `X` y el resto es `R`. Las relaciones sobre listas se definen por casos: qué ocurre con la lista vacía y qué ocurre con una lista que tiene cabeza y resto.
+
+!!!code: Pruébalo: relaciones sobre listas
+   Tres relaciones clásicas: `concatenar(L1, L2, L)` (la lista `L` es `L1` seguida de `L2`), `pertenece(X, L)` y `inversa(L, I)`. Como son **relaciones** y no funciones, `concatenar` sirve también para **descomponer** una lista: la consulta `concatenar(X, Y, [1, 2, 3])` da todas las formas de partirla en dos. La variable anónima `_` se usa cuando un valor no importa.
+
+   ~~~~ Julia live
+   listas = programa("""
+       concatenar([], L, L).
+       concatenar([X | R], L, [X | S]) :- concatenar(R, L, S).
+
+       pertenece(X, [X | _]).
+       pertenece(X, [_ | R]) :- pertenece(X, R).
+
+       inversa([], []).
+       inversa([X | R], I) :- inversa(R, IR), concatenar(IR, [X], I).
+   """)
+   println(consultar(listas, "concatenar([a, b], [c, d], L)"))
+   println(consultar(listas, "inversa([1, 2, 3, 4], I)"))
+   println(consultar(listas, "pertenece(X, [rojo, verde, azul])"))
+   consultar(listas, "concatenar(X, Y, [1, 2, 3])")
+   ~~~~
+
+Sin aritmética, los números naturales se pueden representar con términos: $0$, $s(0)$ (el siguiente de $0$, es decir, $1$), $s(s(0))$... Son los **números de Peano**, y con ellos la suma se define en dos líneas. La misma definición sirve para sumar y para restar, o para encontrar todas las formas de descomponer un número:
+
+~~~~ Julia live
+peano = programa("""
+    suma(0, Y, Y).
+    suma(s(X), Y, s(Z)) :- suma(X, Y, Z).
+""")
+println("2 + 1 = ", consultar(peano, "suma(s(s(0)), s(0), Z)"))
+println("3 - 1 = ", consultar(peano, "suma(s(0), Y, s(s(s(0))))"))
+consultar(peano, "suma(X, Y, s(s(0)))")
+~~~~
+
+### El orden importa: bucles y negación como fallo
+
+Desde el punto de vista lógico, el orden de las cláusulas y de los objetivos de un programa no importa (una conjunción es igual en cualquier orden). Pero la resolución SLD los recorre **en orden y en profundidad**, y eso tiene consecuencias: una regla recursiva mal colocada puede hacer que la búsqueda entre en una **rama infinita**, aunque exista una demostración. Es el precio de la eficiencia de la búsqueda en profundidad, que estudiaremos con detalle en el capítulo de [Espacios de Estados](../Espacios_de_Estados/index.html).
+
+!!!code: Pruébalo: una rama infinita
+   Queremos decir que la relación `conectado` es simétrica. Con la regla de la simetría **antes** que el hecho, para demostrar `conectado(b, a)` Prolog usa la regla, que pide demostrar `conectado(a, b)`, que vuelve a usar la regla, que pide `conectado(b, a)`... y así sin fin. Un Prolog real no terminaría nunca; la librería corta las ramas al llegar a `max_profundidad`, avisa y, al volver atrás, acaba encontrando la respuesta con el hecho (`max_respuestas = 1` pide solo la primera respuesta). Prueba a poner el hecho delante de la regla: ¿se arregla del todo? (Pista: prueba con la consulta `conectado(b, c)`, que es falsa.)
+
+   ~~~~ Julia live
+   simetrica = programa("""
+       conectado(X, Y) :- conectado(Y, X).
+       conectado(a, b).
+   """)
+   consultar(simetrica, "conectado(b, a)"; max_profundidad = 20, max_respuestas = 1)
+   ~~~~
+
+!!!def:# Negación como fallo
+   Las cláusulas de Horn no permiten expresar negaciones. En su lugar, Prolog ofrece la **negación como fallo** [@clark1978]: `not(G)` (o `\+ G`) es cierto si **no se puede demostrar** $G$ con el programa. Corresponde a la **hipótesis del mundo cerrado** [@reiter1978]: lo que no se puede deducir de lo que se sabe se considera falso.
+
+   (En los bloques de Julia, escribe `not(G)`: dentro de una cadena normal, `\+` es una secuencia de escape no válida. También puedes escribir el programa con `raw"""..."""`.)
+
+La negación como fallo es muy práctica (permite expresar excepciones y valores por defecto: *las aves vuelan, salvo que sean pingüinos*), pero **no es la negación lógica**: si añadimos conocimiento, algo que antes era cierto por no poder demostrar su contrario puede dejar de serlo (el razonamiento deja de ser **monótono**, como se comentaba al hablar de los agentes lógicos en el capítulo anterior). Además, solo funciona bien cuando, al llegar a ella, las variables de $G$ ya tienen valor.
+
+!!!code: Pruébalo: los pingüinos no vuelan
+   Las aves vuelan, salvo las que son excepciones. Al principio `vuela(tweety)` es cierto, porque no sabemos nada que lo impida; al añadir el hecho de que Tweety es un pingüino, deja de serlo, aunque **no** hemos quitado nada del programa: el razonamiento no es monótono. La última consulta muestra el problema de las variables sin valor: `not(excepcion(X))` se evalúa antes de saber quién es `X`, y como hay alguna excepción, falla para todos.
+
+   ~~~~ Julia live
+   aves = """
+       ave(tweety).   ave(piolin).
+       pinguino(pingu).
+       ave(X) :- pinguino(X).
+       excepcion(X) :- pinguino(X).
+       vuela(X) :- ave(X), not(excepcion(X)).
+   """
+   println("¿Quién vuela?          ", consultar(programa(aves), "vuela(X)"))
+   println("Con tweety pingüino:   ", consultar(programa(aves * "pinguino(tweety)."), "vuela(X)"))
+   println("Negación demasiado pronto: ", consultar(programa(aves), "not(excepcion(X)), ave(X)"))
+   ~~~~
+
+## Encadenamiento hacia delante
+
+El encadenamiento hacia delante también se generaliza a LPO: partiendo de los hechos, se buscan todas las sustituciones que hacen ciertos los cuerpos de las reglas (con los hechos conocidos) y se añaden las conclusiones correspondientes, hasta que no se deduce nada nuevo. Si el programa no tiene funciones (ni listas), el número de hechos posibles es finito y el proceso siempre termina: es el lenguaje de las **bases de datos deductivas**, que se conoce como **Datalog** [@ceri1989].
+
+!!!code: Pruébalo: el sistema experto de animales, en primer orden
+   El sistema experto del capítulo anterior identificaba un animal, y cada regla hablaba de él (`tiene_pelo → mamifero`). En LPO, una sola regla con variables sirve para todos los animales, y los hechos describen varios a la vez. La traza muestra, en cada ronda, los hechos nuevos y la regla que los produce: el encadenamiento hacia delante deduce **todo** lo que se puede deducir, mientras que hacia atrás solo se explora lo necesario para la consulta.
+
+   ~~~~ Julia live
+   zoo = programa("""
+       tiene_pelo(leo).   come_carne(leo).   leonado(leo).   rayas(leo).
+       da_leche(bambi).   come_hierba(bambi).
+       tiene_pelo(sombra). come_carne(sombra). leonado(sombra). manchas(sombra).
+       mamifero(X) :- tiene_pelo(X).
+       mamifero(X) :- da_leche(X).
+       carnivoro(X) :- mamifero(X), come_carne(X).
+       herbivoro(X) :- mamifero(X), come_hierba(X).
+       tigre(X) :- carnivoro(X), leonado(X), rayas(X).
+       guepardo(X) :- carnivoro(X), leonado(X), manchas(X).
+   """)
+   hechos = encadenar_adelante(zoo; traza = true)
+   println("\nHacia atrás, solo para la consulta: ", consultar(zoo, "guepardo(A)"))
+   ~~~~
+
+## Resolución en Primer Orden
+
+La programación lógica es eficiente, pero solo admite cláusulas de Horn. En la base de conocimiento del [[#romanos-lpo]] hay fórmulas que no lo son (*cada romano, o era leal a César, o le odiaba* tiene dos conclusiones posibles), así que para razonar con ella necesitamos un método general: la **resolución**, que en el capítulo anterior vimos para LP, extendida con la unificación.
+
+Como en LP, la resolución trabaja con fórmulas en **forma clausal**: conjuntos de **cláusulas** (disyunciones de literales), con todas sus variables cuantificadas universalmente. Para obtenerla se siguen los pasos de LP (eliminar $\rightarrow$ y $\leftrightarrow$, llevar las negaciones hasta los átomos y distribuir $\vee$ sobre $\wedge$), con algunos cambios. Al llevar las negaciones hasta los átomos, también atraviesan los cuantificadores ($\neg\forall x\,F \equiv \exists x\,\neg F$, $\neg\exists x\,F \equiv \forall x\,\neg F$). Se renombran las variables para que cada cuantificador use una distinta. Antes de distribuir $\vee$ sobre $\wedge$ se eliminan los existenciales, con un paso nuevo, y después los universales, que quedan implícitos:
+
+!!!def:# Skolemización
+   Un $\exists y$ que está en el alcance de $\forall x_1, \dots, \forall x_n$ se elimina sustituyendo $y$ por $g(x_1, \dots, x_n)$ (en el caso más sencillo, $\forall x_1 \dots \forall x_n\, \exists y\, F$ pasa a ser $\forall x_1 \dots \forall x_n\, F[y / g(x_1, \dots, x_n)]$), donde $g$ es un símbolo de función **nuevo**, una **función de Skolem**: si para cada $x_1, \dots, x_n$ existe un $y$, le damos un nombre que depende de ellos. Si el existencial no está dentro de ningún universal, $g$ es una constante nueva. La fórmula obtenida no es equivalente, pero es **satisfactible si y solo si** lo era la original, que es lo que necesita la refutación.
+
+!!!ejemplo:#romanos-clausal La base de los romanos en forma clausal
+   La fórmula $\forall x\,\exists y\, L(x,y)$ (*todo el mundo es leal a alguien*) se skolemiza como $\forall x\, L(x, g(x))$: el objeto al que $x$ es leal se llama $g(x)$. Las demás solo necesitan eliminar las implicaciones. Con la notación de la librería (minúsculas para las constantes y los predicados, mayúsculas para las variables):
+
+   ~~~~none
+   pompeyano(marco)
+   ¬pompeyano(X) ∨ romano(X)
+   ¬romano(X) ∨ leal(X, cesar) ∨ odia(X, cesar)
+   leal(X, g(X))
+   ¬intenta(X, Y) ∨ ¬leal(X, Y)
+   intenta(marco, cesar)
+   ¬pompeyano(X) ∨ leal(X, padre(X))
+   ~~~~
+
+!!!def:# Resolución con unificación
+   De dos cláusulas (con las variables renombradas para que no compartan ninguna) que contienen literales complementarios **unificables**, $P$ en una y $\neg P'$ en la otra, con UMG $\sigma$, se deduce la cláusula formada por todos los demás literales de ambas, aplicándoles $\sigma$:
+   $$\frac{A \vee P \quad , \quad B \vee \neg P'}{(A \vee B)\sigma} \qquad \text{donde } P\sigma = P'\sigma$$
+
+!!!teorema:# Completitud de la refutación por resolución
+   Un conjunto de cláusulas es insatisfactible si y solo si de él se puede deducir la cláusula vacía $\square$ por resolución (Robinson, 1965; en general, hace falta también la regla de **factorización**, que unifica dos literales de una misma cláusula).
+
+Para demostrar $\Gamma \models F$ se procede como en LP: se añade a $\Gamma$ la negación de $F$, se pasa todo a forma clausal y se busca la cláusula vacía. La búsqueda puede ser enorme, porque cada cláusula nueva se puede combinar con todas las anteriores. La librería usa una estrategia sencilla y muy eficaz, el **conjunto soporte**: cada resolución usa, al menos, una cláusula que procede de la negación del objetivo (directa o indirectamente), así que todo el esfuerzo se dedica a lo que tiene que ver con lo que queremos demostrar. Para simplificar, no aplica la regla de factorización (solo junta los literales que quedan repetidos al unificar) y se detiene al llegar a `max_clausulas` (2000), así que no es completa: si devuelve `false`, no ha encontrado la cláusula vacía, pero eso no significa que el objetivo no sea consecuencia. Por ejemplo, de `p(X) ∨ p(Y)` y `¬p(U) ∨ ¬p(V) ∨ q(a)` se deduce `q(a)`, y la librería no lo demuestra.
+
+!!!code: Pruébalo: ¿odiaba Marco a César?
+   La base del [[#romanos-clausal]] y el objetivo `odia(marco, cesar)`. `resolucion` añade la negación del objetivo y escribe la demostración: cada resolvente, numerada, con las dos cláusulas de las que procede. Es el mismo razonamiento que hicimos a mano en el [[#marco-informal]], pero encontrado automáticamente. La segunda consulta, `leal(marco, cesar)`, no es consecuencia de la base, y la búsqueda se agota sin encontrar la cláusula vacía (en general, un procedimiento completo podría no terminar: la consecuencia lógica en LPO solo es semidecidible). Prueba otras consultas, como `leal(marco, padre(marco))` o `romano(cesar)`.
+
+   ~~~~ Julia live
+   roma = clausulas("""
+       pompeyano(marco).
+       ¬pompeyano(X) ∨ romano(X).
+       ¬romano(X) ∨ leal(X, cesar) ∨ odia(X, cesar).
+       leal(X, g(X)).
+       ¬intenta(X, Y) ∨ ¬leal(X, Y).
+       intenta(marco, cesar).
+       ¬pompeyano(X) ∨ leal(X, padre(X)).
+   """)
+   println(resolucion(roma, "odia(marco, cesar)"), "\n")
+   println(resolucion(roma, "leal(marco, cesar)"))
+   ~~~~
+
+## Para ir más allá
+
+La librería del libro sirve para entender los mecanismos, pero está muy lejos de las herramientas reales, que son mucho más eficientes y completas:
+
+* **SWI-Prolog** ([swi-prolog.org](https://www.swi-prolog.org/)) [@wielemaker2012] es un Prolog completo, con aritmética, el **corte** (`!`, que poda la búsqueda), entrada y salida, restricciones sobre dominios finitos (que unen la programación lógica con los [problemas de satisfacción de restricciones](../Satisfaccion_de_Restricciones/index.html)) y miles de bibliotecas.
+* Los **demostradores automáticos de teoremas** para LPO, como **Vampire** [@kovacs2013] o **E** [@schulz2002], usan refinamientos de la resolución (y de la **paramodulación**, para la igualdad) con estrategias muy sofisticadas, y compiten cada año en la competición CASC.
+* La **programación lógica con restricciones**, la **programación con conjuntos de respuestas** (*Answer Set Programming*, con herramientas como clingo [@gebser2019]) o las **lógicas de descripción** [@baader2007] (la base de las ontologías de la web semántica, como OWL) son otros formalismos lógicos muy usados hoy en IA. Las lógicas de descripción las veremos en el capítulo siguiente, [Representación del Conocimiento](../Representacion_Conocimiento/index.html).
+
+## Referencias
+
+<div class="referencias" data-lecturas="lloyd1987,sterling1994,bratko2012,benari2012,russell2020"></div>

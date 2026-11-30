@@ -1,0 +1,1015 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Procesos de Decisión de Markov
+
+!!!side:#
+   Es decir, las acciones que se tomen en un momento afectarán a las posibles acciones que se puedan tomar en el futuro.
+En este capítulo entramos en la **Toma de Decisiones Secuenciales**, donde resolver un problema consiste en realizar una sucesión de acciones (tomar decisiones) de forma consecutiva que conllevan aparejado el cambio dinámico del propio entorno del problema $^#$. En el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html) ya tomamos decisiones en entornos con azar (Expectimax, MCTS), pero siempre mirando hacia delante desde la situación actual. Y en el de [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html) vimos las **cadenas de Markov**, en las que el estado cambia al azar según la propiedad de Markov, pero sin que nadie decida nada: ahora el agente elegirá en cada estado una acción, y esa acción cambiará las probabilidades de transición. Los procedimientos voraces (repetir decisiones de un solo paso) no aseguran la optimalidad de la solución del problema secuencial, por lo que necesitamos un marco de representación y resolución que tenga en cuenta todo el futuro.
+
+!!!side:#
+   Fueron presentados originalmente por [R. E. Bellman](https://es.wikipedia.org/wiki/Richard_Bellman) en la década de los 50 [@bellman1957].
+Con este fin, presentamos un modelo conocido como **Procesos de Decisión de Markov** (MDP) $^#$ para representar problemas de decisión secuenciales en los que los efectos de nuestras acciones son inciertos.
+
+Comenzaremos con una descripción del modelo que especifica tanto la dinámica estocástica del sistema como la utilidad asociada a su evolución. Bajo este marco podemos utilizar diferentes algoritmos para calcular la utilidad asociada a una estrategia de decisión y buscar una estrategia óptima. Bajo ciertos supuestos se pueden encontrar soluciones exactas a los MDP, aunque lo normal es que estos métodos solo sean prácticos en modelos de tamaño muy reducido, y no proporcionan una solución efectiva en problemas grandes, para los que se usan métodos de aproximación, que escalan mejor. Después relajaremos dos supuestos del modelo: que el agente ve el estado en que se encuentra (los **POMDP**, en los que decide a partir de una creencia) y que conoce las transiciones y las recompensas (el **aprendizaje por refuerzo**: Q-learning, SARSA y el gradiente de la política).
+
+## Elementos de la Toma de Decisiones
+
+![](img/agente_entorno.png align="right" width=45%)Además del agente y el entorno, se pueden identificar cuatro subelementos principales en un sistema de toma de decisiones secuencial (se debe tener en cuenta que esta organización es solo un modelo de representación, y no pretende reflejar una verdad universal del mundo real):
+
+!!!side:#
+   Corresponde a lo que en psicología se llamaría un _conjunto de reglas o asociaciones estímulo-respuesta_.
+1. **Política**: define la forma de actuar del agente en un momento dado. A grandes rasgos, una política es una aplicación desde los estados percibidos del entorno hasta las acciones que se quieren tomar cuando se encuentran en esos estados $^#$. La política es el núcleo de un agente inteligente que debe tomar decisiones en el sentido de que por sí sola es suficiente para determinar el comportamiento. En algunos casos, una política puede darse por medio de una simple función o una tabla asociativa, mientras que en otros puede implicar un cálculo extenso, como podría ser un proceso de búsqueda y simulación. En general, las políticas no tienen por qué ser deterministas, sino que podrían ser estocásticas, especificando las probabilidades de cada acción.
+
+!!!side:#
+   En un sistema biológico, podríamos pensar que las recompensas son análogas a las experiencias de placer o dolor.
+1. **Señal de recompensa**: define el objetivo de la toma de decisiones. En cada paso de tiempo, el entorno envía al agente un único valor real llamado **recompensa**. Obsérvese la simplificación impuesta al considerar que un solo valor numérico es suficiente para evaluar la bondad de un estado, que reduce el objetivo del agente a maximizar la recompensa total que recibe a largo plazo. La señal de recompensa define, pues, cuáles son los eventos buenos y malos para el agente, son las características inmediatas y definitorias del problema al que se enfrenta $^#$. La señal de recompensa es la base principal para modificar la política: si una acción seleccionada por la política va seguida de una baja recompensa, entonces la política puede intentar cambiarse para seleccionar en el futuro alguna otra acción más prometedora (que proporcione una mayor recompensa) en esa misma situación (aunque esta visión habrá que mejorarla para que no sea tan cortoplacista como un algoritmo voraz). En general, las señales de recompensa pueden ser funciones estocásticas del estado del entorno y de las acciones realizadas.
+
+!!!side:#
+   Para hacer una analogía animal, las recompensas son algo así como el placer (si es alto) y el dolor (si es bajo), mientras que los valores corresponden a un juicio más refinado y previsor sobre el grado de satisfacción o insatisfacción futuras que produce (en el agente) que el entorno se encuentre en un estado concreto.
+1. **Función de Valor**: mientras que la señal de recompensa indica lo que es bueno en un sentido inmediato, una **función de valor** especifica lo que es bueno a largo plazo. A grandes rasgos, el valor de un estado es la cantidad total de recompensa que un agente puede esperar acumular en el futuro partiendo de ese estado. Mientras que las recompensas determinan la conveniencia inmediata e intrínseca de los estados del entorno, los valores indican la conveniencia a largo plazo de los estados después de tener en cuenta los otros estados que probablemente se seguirán y las recompensas disponibles en esos otros estados. Por ejemplo, un estado puede producir siempre una recompensa inmediata baja, pero seguir teniendo un valor alto porque le siguen regularmente otros estados que producen recompensas altas... o puede ocurrir lo contrario $^#$.
+
+   Las recompensas son, en cierto modo, primarias, mientras que los valores son, como predicciones de las recompensas, secundarios. Sin recompensas no podría haber valores, y el único propósito de estimar valores es conseguir más recompensas. Sin embargo, son los valores los que más nos preocupan a la hora de tomar y evaluar decisiones. Las elecciones de acción se hacen en base a juicios de valor. Buscamos acciones que provoquen estados de mayor valor, no de mayor recompensa, porque estas acciones obtienen la mayor cantidad de recompensa para nosotros a largo plazo. Por desgracia, es mucho más difícil determinar los valores que las recompensas. Básicamente, las recompensas vienen dadas directamente por el entorno, pero los valores deben ser estimados y reestimados a partir de las secuencias de observaciones que realiza un agente a lo largo de su vida. De hecho, el componente más importante de casi todos los algoritmos de toma de decisiones que vamos a considerar es un método para estimar eficazmente los valores. El papel central de la estimación de valores es, posiblemente, lo más importante que se ha aprendido sobre la toma de decisiones en las últimas décadas.
+
+!!!side:#
+   Por ejemplo, dado un estado y una acción, el modelo puede predecir el siguiente estado y la siguiente recompensa resultantes.
+1. **Modelo del Entorno**: se trata de algo que imita el comportamiento del entorno o, más generalmente, que permite hacer inferencias sobre cómo se comportará el entorno $^#$. Los modelos se utilizan para permitir una planificación por medio de simulación, es decir, cualquier forma de decidir un curso de acción teniendo en cuenta las posibles situaciones futuras antes de que se produzcan. Si disponemos de un modelo, podemos adelantarnos a la evolución del sistema e inferir más sencillamente en qué situación nos encontraríamos si realizáramos ciertas acciones sin necesidad de ejecutarlas (permitiendo anticiparse y disponer de previsión). Los métodos para resolver problemas de toma de decisiones que utilizan modelos y planificación se denominan **métodos basados en modelos**, en contraposición a los métodos más sencillos **sin modelos**, o **libres de modelos**, que son explícitamente aprendices de prueba y error, considerados casi lo contrario de la planificación. Hay también sistemas que por ensayo y error aprenden un modelo del entorno y utilizan el modelo para planificar. Las metodologías de toma de decisiones modernas abarcan todo el espectro, desde el aprendizaje por ensayo y error de bajo nivel hasta la planificación deliberativa de alto nivel.
+
+## Procesos de Decisión de Markov
+
+!!!side:#
+   Existe una variante más general, los **Procesos de Decisión de Markov Parcialmente Observables** (**POMDP**), en la que el agente no percibe el estado, sino solo observaciones imperfectas de él; la veremos más adelante en este capítulo, en la sección [Observabilidad parcial: POMDP](#observabilidad_parcial_pomdp).
+En la mayoría de los casos los agentes habitan en un entorno cambiante, ya sea por la acción del propio agente o por acontecimientos externos (otros agentes, por ejemplo). Como hemos comentado, podemos pensar que el agente percibe el estado del mundo y luego realiza una acción que le lleva a un nuevo estado. Podemos hacer una suposición simplificadora adicional, y es que la elección del nuevo estado solo depende del estado actual que percibe el agente y de su acción. Esta idea se recoge formalmente mediante lo que se conoce como **Proceso de Decisión de Markov** $^#$.
+
+!!!side:#
+   Algunos algoritmos asumen que el espacio de acciones $A$ y el espacio de estados $S$ son finitos, pero esto no es necesario en general. El estado evoluciona de forma probabilística en función del estado actual y de la acción que realicemos.
+!!!def:#mdp1 Proceso de Decisión de Markov (I)
+   ![](img/Andrei_Markov.jpg align="right" width="13%") Un **Proceso de Decisión de Markov** (MDP, por sus siglas en inglés) es un modelo matemático que describe un sistema en el que un agente toma decisiones secuenciales en un entorno estocástico. Un MDP está definido por los siguientes elementos clave $^#$:
+
+   1. **Conjunto de estados ($S$)**: representa todas las posibles situaciones en las que puede encontrarse el sistema.
+   2. **Conjunto de acciones ($A$)**: el conjunto de decisiones o acciones disponibles para el agente.
+   3. **Probabilidades de transición ($T$)**: definen la probabilidad de moverse de un estado a otro al ejecutar una acción específica, respetando la propiedad de **Markov**: la probabilidad de transición depende únicamente del estado actual y la acción tomada, no de la historia pasada.
+
+La función de transición $T(s'|s,a)$ da la probabilidad de que un agente en el estado $s$ que realiza la acción $a$ acabe en el estado $s'$:
+
+* Para un mundo puramente **determinista**, fijado el par $(s,a)$, esta función será $0$ para todos los $s'$ excepto uno, para el que será $1$. Es decir, en un mundo determinista la acción de un agente tiene un efecto completamente predecible.
+* En un entorno **no determinista** la acción de un agente podría conducir a un conjunto de estados diferentes, dependiendo del valor de esta función de probabilidad fija.
+
+### Toma de Decisiones usando Utilidades
+
+Si suponemos que los agentes ya tienen una forma de evaluar las utilidades de los estados en los que están, la cuestión ahora es cómo un agente puede utilizarlas eficientemente para su toma de decisiones. Supongamos que el mundo es estocástico con un modelo de transición conocido, $T(s_{t+1}|s_t, a_t)$, y que actualmente se encuentra en el estado $s_t$, mientras un agente se plantea cómo elegir su acción $a_t$. Sea $U(s)$ la utilidad del estado $s$ para el agente concreto (suponemos que solo hay un agente en el mundo o, al menos, solo uno que nos importe ahora mismo).
+
+!!!def:# Acción óptima
+    La toma de decisiones basada en la utilidad se fundamenta en la premisa de que la acción óptima, que denotaremos por $a^∗$, del agente debe **maximizar la utilidad esperada**, es decir,
+
+    \begin{equation}
+    \label{accion_optima}
+    a^∗ = \arg \max_{a_t\in A} \sum_{s_{t+1}} T(s_{t+1}|s_t, a_t)\cdot U(s_{t+1})
+    \end{equation}
+
+    donde sumamos todos los estados posibles $s_{t+1} ∈ S$ a los que puede transitar el mundo, teniendo en cuenta que el estado actual es $s_t$ y el agente realiza una acción $a_t$.
+
+Si cada estado del mundo tiene un valor de utilidad, el agente puede hacer los cálculos anteriores y calcular una acción óptima para cada estado posible, lo que le proporciona una política que asigna estados a acciones en un sentido óptimo. En concreto,
+
+!!!teorema:# Política voraz
+    Dado un conjunto de utilidades óptimas (es decir, las más altas alcanzables), $U^∗(s)$, en una tarea determinada, si la recompensa depende solo del estado (de modo que $U^∗(s)$ ya la incluye), o es la misma para todas las acciones de cada estado, la **política voraz** dada por
+
+    \begin{equation}
+    \label{politica_voraz}
+    π^∗(s) = \arg \max_{a} \sum_{s'} T(s'|s,a) \cdot U^∗(s')
+    \end{equation}
+
+    es una política óptima para el agente.
+
+Existe una forma alternativa y a menudo útil de caracterizar una política óptima:
+
+!!!note: Valor de acción
+    Para cada estado, $s$, y cada acción posible, $a$, podemos definir un **valor de acción óptimo** (o **valor** $Q$), $Q^∗(s, a)$, que mide la _bondad_ de la acción $a$ en el estado $s$ para ese agente.
+
+    Para este valor se tiene que $U^∗(s) = \max_{a} Q^∗(s, a)$, y una política óptima puede calcularse como:
+
+    \begin{equation}
+    \label{politica_q}
+    π^∗(s) = \arg \max_{a} Q^∗(s, a)
+    \end{equation}
+
+    que es una fórmula más sencilla que la ecuación $\eqref{politica_voraz}$ y además no requiere un modelo de transición. Más adelante veremos cómo calcular utilidades óptimas $U^∗(s)$ y valores de acción $Q^∗(s, a)$ en un mundo estocástico observable.
+
+!!!ejemplo:#ej-mundo Un mundo de juguete
+   Consideremos el mundo de la [[#mundo]], que representa un mundo bidimensional de 16 posiciones: $\{(1,a), (1,b),\dots,(4,d)\}$. Un agente situado en este mundo puede elegir una de las acciones $\{Arriba, Abajo, Izquierda, Derecha\}$ para representar el movimiento que hará (y que será decisivo para la siguiente posición que ocupe).
+
+   |   | a | b | c | d |
+   |---|:--:|:--:|:--:|:--:|
+   | 4 |   |   |   |   |
+   | 3 |   |   |   | 💰|
+   | 2 |   | 💣|   | 💣|
+   | 1 |🧍 |   |   |   |
+   [Tabla [mundo]: Un mundo con un estado deseable $(+1)$, dos no deseables $(-1)$, y un estado inicial.]
+
+   Suponemos que el mundo es totalmente observable (el agente siempre sabe dónde está), y estocástico en el siguiente sentido:
+
+   * Cada acción del agente hacia una dirección prevista tiene éxito con una probabilidad de $0{,}8$, pero con una probabilidad de $0{,}2$ el agente se mueve perpendicularmente a la dirección prevista ($0{,}1$ hacia cada lado).
+   * Al chocar contra el borde, la posición del agente no cambia.
+   * Hay tres estados terminales, uno deseado (el estado _objetivo_, 💰) con utilidad $+1$, y dos no deseados (💣) con utilidad $-1$.
+   * Cada movimiento cuesta un poco (recompensa $-0{,}04$), y las recompensas futuras valen algo menos que las inmediatas (factor de descuento $\gamma = 0{,}99$, que veremos más adelante).
+   * La posición inicial del agente es $(1,a)$ (marcada con 🧍 en la tabla).
+
+   Téngase en cuenta que, aunque el agente puede percibir su propia posición y, por tanto, el estado del mundo, no puede predecir los efectos de sus acciones en el mundo. Por ejemplo:
+
+   * Si el agente está en el estado $(2,c)$, sabe que está en el estado $(2,c)$.
+   * Sin embargo, si intenta acceder al estado $(3,c)$ por medio de la acción $Arriba$, puede alcanzar el estado $(3,c)$ previsto (con una probabilidad del $80\%$), pero también puede alcanzar el estado $(2,b)$ (con una probabilidad del $10\%$) o el estado $(2,d)$ (con una probabilidad del $10\%$).
+
+   Supongamos ahora que se han calculado las utilidades óptimas para todos los estados, como se muestra en la [[#mundo-politica]] (más adelante veremos cómo calcularlas, y lo haremos con la iteración del valor). Aplicando el principio de máxima utilidad esperada, el agente calcula que, por ejemplo, en el estado $(3,b)$ la acción óptima es $Arriba$. Nótese que esta es la única acción que evita una transición accidental al estado $(2,b)$. Del mismo modo, utilizando la ecuación $\eqref{politica_voraz}$, el agente puede calcular una acción óptima para cada estado, lo que da lugar a la política óptima que se muestra entre paréntesis.
+
+   |   | a         | b         | c         | d         |
+   |---|:---------:|:---------:|:---------:|:---------:|
+   | 4 | $0{,}737$ (→) | $0{,}803$ (→) | $0{,}870$ (→) | $0{,}930$ (↓) |
+   | 3 | $0{,}686$ (↑) | $0{,}752$ (↑) | $0{,}884$ (→) | $+1$        |
+   | 2 | $0{,}449$ (↑) | $-1$        | $0{,}462$ (↑) | $-1$        |
+   | 1 | $0{,}369$ (↑) | $0{,}170$ (←) | $0{,}359$ (↑) | $0{,}161$ (←) |
+   [Tabla [mundo-politica]: Utilidades óptimas y una política óptima del agente (con una recompensa de $-0{,}04$ por cada movimiento y $\gamma = 0{,}99$).]
+
+### Recompensas como Utilidades
+
+Uno de los problemas principales que nos encontramos cuando modelamos un mundo por medio de un MDP es cómo asignar las utilidades a los diversos estados del mundo. Habitualmente, no tendremos una descripción de algo tan útil para todos los estados, pero sí podemos encontrar algo parecido a una recompensa en algunos de ellos (por ejemplo, una ganancia o pérdida muy clara en estados muy concretos).
+
+Para estos estados *recompensados*, podemos pensar que la utilidad podría venir dada por esta recompensa, pero ¿qué hacer con el resto de estados para los que no tenemos una recompensa? Una opción es darle un valor de interés a esos otros estados en función de cómo nos orientan hacia las recompensas (por ejemplo, un estado desde el que podemos acceder a otro con una gran ganancia debe tener una utilidad más alta que otro que nos lleva a una gran pérdida).
+
+Podemos observar que el valor de la utilidad calculada de esta forma está íntimamente entrelazado con la estructura básica del MDP, por lo que tiene sentido extender la definición anterior a una que capture estos mecanismos de recompensa:
+
+!!!def:#mdp2 Proceso de Decisión de Markov (II)
+   ![](img/Andrei_Markov.jpg align="right" width="13%") Un **Proceso de Decisión de Markov** está definido por los siguientes elementos:
+
+   1. **Conjunto de estados ($S$)**: representa todas las posibles situaciones en las que puede encontrarse el sistema.
+   2. **Conjunto de acciones ($A$)**: el conjunto de decisiones o acciones disponibles para el agente.
+   3. **Probabilidades de transición ($T$)**: definen la probabilidad de moverse de un estado a otro al ejecutar una acción específica, respetando la propiedad de **Markov**.
+   4. **Función de recompensa ($R$)**: asigna una recompensa a cada par estado-acción (o a cada transición entre estados), lo que guía al agente hacia acciones que maximicen su beneficio a largo plazo.
+   5. **Factor de descuento ($γ$)**: define cuánto valor se da a las recompensas futuras, influyendo en la estrategia del agente.
+
+!!!ejemplo:# Un MDP con cuatro estados
+   La [[#mdp4]] muestra una representación de un MDP, en este caso, con $4$ estados, donde las acciones del agente están limitadas en función del estado.
+
+   ![Figura [mdp4]: Ejemplo sencillo de MDP. Cada flecha lleva las acciones que producen esa transición y su probabilidad; los círculos pequeños son las transiciones que dejan al agente en el mismo estado.](img/mdp_cuatro_estados.png width=65%)
+
+   Por ejemplo, en el estado $s_1$ el agente solo puede realizar las acciones $a_1$ y $a_2$. En este estado, si realiza la acción $a_1$ hay una probabilidad de $0{,}2$ de que se quede en el mismo estado, y de $0{,}8$ de que acabe en el estado $s_2$. Además, recibe una recompensa de $1$ solo cuando llega a $s_3$, momento en el que su única opción es abandonar $s_3$ (por medio de las acciones $a_3$ o $a_4$).
+
+   La [[#mdp4-r]] muestra la recompensa inmediata que el agente recibe al visitar cada uno de los estados, y la [[#mdp4-T]] recoge la misma función de transición que la figura, en forma de tabla.
+
+   | $s$ | $r(s)$ |
+   |:---:|:---:|
+   | $s_1$ | $0$ |
+   | $s_2$ | $0$ |
+   | $s_3$ | $1$ |
+   | $s_4$ | $0$ |
+   [Tabla [mdp4-r]: Recompensa inmediata de cada estado.]
+
+   | $s$ | $a$ | $s'$ | $T(s' \mid s,a)$ |
+   |:---:|:---:|:---:|:---:|
+   | $s_1$ | $a_1$ | $s_1$ | $0{,}2$ |
+   | $s_1$ | $a_1$ | $s_2$ | $0{,}8$ |
+   | $s_1$ | $a_2$ | $s_1$ | $0{,}2$ |
+   | $s_1$ | $a_2$ | $s_4$ | $0{,}8$ |
+   | $s_2$ | $a_2$ | $s_2$ | $0{,}2$ |
+   | $s_2$ | $a_2$ | $s_3$ | $0{,}8$ |
+   | $s_2$ | $a_3$ | $s_2$ | $0{,}2$ |
+   | $s_2$ | $a_3$ | $s_1$ | $0{,}8$ |
+   | $s_3$ | $a_3$ | $s_4$ | $1$ |
+   | $s_3$ | $a_4$ | $s_2$ | $1$ |
+   | $s_4$ | $a_1$ | $s_4$ | $0{,}1$ |
+   | $s_4$ | $a_1$ | $s_3$ | $0{,}9$ |
+   | $s_4$ | $a_4$ | $s_4$ | $0{,}2$ |
+   | $s_4$ | $a_4$ | $s_1$ | $0{,}8$ |
+   [Tabla [mdp4-T]: Función de transición: solo aparecen las transiciones con probabilidad no nula.]
+
+La mayoría de las veces la función de recompensa se presenta como una función determinista de $s$ y $a$, pero las recompensas pueden generarse estocásticamente en el entorno o incluso depender del siguiente estado resultante.
+
+Las recompensas en un MDP se tratan como componentes de una función de utilidad descompuesta aditivamente:
+
+!!!side:#
+   El factor de descuento hace que las recompensas en el presente valgan más que las recompensas en el futuro, un concepto que también aparece en economía.
+!!!def:# Rendimiento, rendimiento descontado y rendimiento medio
+   En un problema de **horizonte finito** con $n$ decisiones, el **rendimiento** asociado a una secuencia de recompensas $r_{1:n}$ es, simplemente:
+
+   \begin{equation}
+   \label{eq1}
+   \sum_{t=1}^n r_t
+   \end{equation}
+
+   En un problema de **horizonte infinito** en el que el número de decisiones es ilimitado, la suma de recompensas puede llegar a ser infinita. Hay varias formas de definir la utilidad en términos de recompensas individuales en problemas de horizonte infinito; la más habitual es imponer un **factor de descuento** $^#$, $\gamma \in [0,1)$ (en problemas en los que todo episodio termina se puede tomar $\gamma = 1$), y entonces el **rendimiento descontado**, o **utilidad**, viene dado por:
+
+   \begin{equation}
+   \label{eq2}
+   \sum_{t=1}^\infty \gamma^{t-1}r_t
+   \end{equation}
+
+   Otra forma de definir la utilidad en problemas de horizonte infinito es utilizar el **rendimiento medio**, dado por:
+
+   \begin{equation}
+   \label{eq3}
+   \lim_{n\to \infty} \frac{1}{n}\sum_{t=1}^n r_t
+   \end{equation}
+
+!!!teorema:# Utilidad finita
+   Cuando $\gamma \in [0,1)$ y las recompensas están acotadas, la utilidad es finita.
+
+El rendimiento medio puede ser atractivo porque no tenemos que elegir un factor de descuento, pero a menudo no hay ninguna diferencia práctica entre esta formulación y un rendimiento descontado con un factor de descuento cercano a $1$. Como el rendimiento descontado es a menudo computacionalmente más sencillo de trabajar, nos centraremos en la formulación descontada.
+
+### Un MDP en Julia: MDP.jl
+
+La librería del libro [`MDP.jl`](../../Julia/IALib/MDP.jl) representa un MDP con exactamente los elementos de la [[#mdp2]]: los estados, las acciones (que pueden depender del estado), las transiciones, las recompensas y el factor de descuento. Las transiciones se dan como una función que, para cada estado $s$ y acción $a$, devuelve solo los sucesores posibles con su probabilidad, es decir, los pares $s' \Rightarrow T(s'|s,a)$ con probabilidad no nula. Un estado sin acciones es **absorbente**: el proceso termina en él.
+
+!!!code:# Un MDP en MDP.jl
+   ~~~~ Julia linenumbers
+   struct MDP
+       estados::Vector
+       acciones     # vector de acciones, o función s -> acciones disponibles en s
+       T            # función (s, a) -> vector de pares s′ => T(s′ | s, a)
+       R            # función (s, a) -> recompensa
+       γ::Float64   # factor de descuento
+   end
+   ~~~~
+
+Por ejemplo, una **cadena** de 5 estados en la que, en cada uno, podemos quedarnos o continuar al siguiente, y solo continuar desde el estado 4 da recompensa (10). El estado 5 es el final de la cadena, del que ya no se sale:
+
+~~~~ Julia live
+include("MDP.jl")
+include("Vis.jl")
+
+T_cadena(s, a) = (s == 5 || a == :quedarse) ? [s => 1.0] : [s + 1 => 1.0]
+R_cadena(s, a) = (s == 4 && a == :continuar) ? 10.0 : 0.0
+cadena = MDP(collect(1:5), [:quedarse, :continuar], T_cadena, R_cadena, 0.9)
+sucesores(cadena, 4, :continuar), recompensa(cadena, 4, :continuar)
+~~~~
+
+Para los mundos de casillas como el del [[#ej-mundo]], la función `mundo_rejilla` construye el MDP completo: cada movimiento tiene éxito con probabilidad $0{,}8$ y se desvía a cada lado con probabilidad $0{,}1$; en una casilla terminal la única acción es `:salir`, que da su recompensa y lleva al estado absorbente `:fin`; y cada movimiento tiene una recompensa `r_paso` (normalmente negativa: un pequeño coste que anima a terminar pronto). Las casillas se indican como `(i, j)`, fila $i$ empezando por arriba y columna $j$: la casilla $(1,a)$ de la [[#mundo]] es la $(4, 1)$.
+
+~~~~ Julia live
+mundo = mundo_rejilla(4, 4; terminales = Dict((2, 4) => 1.0, (3, 2) => -1.0, (3, 4) => -1.0),
+                      r_paso = -0.04, γ = 0.99)
+println(length(mundo.estados), " estados")
+sucesores(mundo, (3, 3), :arriba)        # la casilla (2,c) del ejemplo, intentando subir
+~~~~
+
+Como en el ejemplo, intentar subir desde $(2,c)$ lleva a $(3,c)$ con probabilidad $0{,}8$, y a $(2,b)$ o $(2,d)$ con probabilidad $0{,}1$ cada una.
+
+## Algoritmos para Toma de Decisiones
+
+!!!note: Procedencia
+   Las secciones de este apartado siguen el capítulo 7 (*Exact Solution Methods*) de {@kochenderfer2022}, disponible gratuitamente en la web de los autores. El código es el de la librería del libro, `MDP.jl`.
+
+Tras presentar el marco formal en el que podemos representar sistemas que funcionan bajo incertidumbre, vamos a abordar los algoritmos más sencillos para guiar una toma de decisiones con ciertas garantías respecto a la calidad de los resultados obtenidos.
+
+### Políticas y Funciones de Valor
+
+!!!side:#estocasticas
+   Hay también **políticas estocásticas**, donde $\pi_t(a_t | s_t)$ denota la probabilidad que la política asigna a tomar la acción $a_t$ en el estado $s_t$ en el tiempo $t$.
+!!!side:#estacionarias
+   En los problemas de horizonte finito, sin embargo, puede ser beneficioso seleccionar una acción diferente dependiendo de cuántos pasos de tiempo queden (por ejemplo, cuando se juega al baloncesto, generalmente no es una buena estrategia intentar un tiro de 3 puntos a menos que solo queden un par de segundos en el juego). Podemos hacer que las políticas estacionarias tengan en cuenta el tiempo incorporándolo como una variable del estado.
+!!!def:# Políticas
+   Una **política** es una función que determina qué acción seleccionar a partir de la historia pasada de estados y acciones. La acción a seleccionar en el momento $t$, dada la **historia** $h_t = (s_{1:t}, a_{1:t-1})$, se escribe $\pi_t(h_t)$.
+
+   Como los estados y las recompensas futuras solo dependen del estado y la acción actuales, podemos limitar nuestra atención a las políticas que solo dependen del estado actual.
+
+   Además, nos centraremos principalmente en las **políticas deterministas**, porque está garantizada la existencia de una política óptima en los MDP que es determinista $^{#estocasticas}$.
+
+   En los problemas de horizonte infinito con transiciones y recompensas estacionarias, podemos restringir aún más nuestra atención a las **políticas estacionarias**, que no dependen del tiempo. Escribiremos la acción asociada a la política estacionaria $\pi$ en el estado $s$ como $\pi(s)$, sin el subíndice temporal $^{#estacionarias}$.
+
+!!!def:# Funciones de valor y políticas óptimas
+   La **utilidad esperada** de ejecutar $\pi$ desde el estado $s$ se denota como $U^\pi(s)$. En el contexto de los MDP, $U^\pi$ se denomina **función de valor**.
+
+   Una **política óptima** $\pi^*$ es una política que maximiza la utilidad esperada o función de valor:
+
+   \begin{equation}
+   \label{eq4}
+   \pi^*(s)=\arg \max_\pi U^\pi(s),\ \forall s\in S
+   \end{equation}
+
+   Dependiendo del modelo, puede haber múltiples políticas que sean óptimas. La función de valor asociada a una política óptima $\pi^*$ se denomina **función de valor óptima** y se denota como $U^*$.
+
+En `MDP.jl`, tanto las funciones de valor como las políticas son **diccionarios**: `U[s]` es el valor del estado `s`, y `π[s]`, la acción que la política elige en `s`. Se puede encontrar una **política óptima** utilizando **programación dinámica**: calcular el valor de cada estado a partir del de sus sucesores, en lugar de enumerar todas las políticas posibles. Es lo que hacen la evaluación iterativa, la iteración de la política y la iteración del valor de los apartados siguientes. En general, los algoritmos que utilizan programación dinámica para resolver MDP son mucho más eficientes que los métodos de fuerza bruta.
+
+### Evaluación de políticas
+
+Antes de hablar de cómo calcular una política óptima, hablaremos de la **evaluación de la política**, donde calculamos la función de valor $U^\pi$.
+
+!!!note: Evaluación iterativa
+   La evaluación de la política puede hacerse de forma iterativa:
+
+   * Si la política se ejecuta para un solo paso, la utilidad es $U^\pi_1(s) = R(s, \pi(s))$.
+
+   * Los pasos posteriores pueden obtenerse a partir de la ecuación de **anticipación** (*lookahead*):
+
+   \begin{equation}
+   \label{eq5}
+   U^\pi_{k+1}(s) = R(s, \pi(s)) + \gamma \sum_{s'} T(s' | s, \pi(s))U^\pi_k(s')
+   \end{equation}
+
+La anticipación de un estado y una acción, y la evaluación iterativa, se implementan así:
+
+!!!code:#lookahead Anticipación y evaluación iterativa (MDP.jl)
+   ~~~~ Julia linenumbers
+   # Q(s, a) = R(s, a) + γ Σ T(s′|s,a) U(s′): hacer a en s y seguir según U
+   function anticipacion(mdp::MDP, U, s, a)
+       futuro = sum(p * U[s′] for (s′, p) in sucesores(mdp, s, a))
+       return recompensa(mdp, s, a) + mdp.γ * futuro
+   end
+
+   function evaluar_politica_iterativa(mdp::MDP, π; iteraciones = 100)
+       U = Dict(s => 0.0 for s in mdp.estados)
+       for k in 1:iteraciones
+           U = Dict(s => es_absorbente(mdp, s) ? 0.0 : anticipacion(mdp, U, s, _accion(mdp, π, s))
+                    for s in mdp.estados)
+       end
+       return U
+   end
+   ~~~~
+
+`_accion(mdp, π, s)` es la acción que la política elige en `s`. Si la política no dice nada de un estado, o propone una acción que no está disponible en él (como `:arriba` en una casilla terminal), y el estado solo tiene una acción posible, se usa esa: así no hace falta escribir la acción `:salir` de cada casilla terminal.
+
+Evaluemos una política muy mala en el mundo del ejemplo: ir **siempre hacia arriba**. Desde la fila de arriba el agente ya no puede bajar: se queda en ella para siempre, sin llegar nunca a un estado terminal, y acumula el coste de $-0{,}04$ por paso. Su utilidad es $-0{,}04/(1 - 0{,}99) = -4$ (es la suma de una serie geométrica). Desde las demás casillas acaba casi siempre allí, pero un desvío puede llevarlo antes a una bomba o a la meta. Por eso valen algo más, y las que están junto a una bomba, mucho más: caer en ella ($-1$) es mejor que pagar $-0{,}04$ para siempre.
+
+~~~~ Julia live
+arriba = Dict(s => :arriba for s in mundo.estados if s isa Tuple)
+U_arriba = evaluar_politica_iterativa(mundo, arriba; iteraciones = 3000)
+dibujar_valores(U_arriba; politica = arriba, flechas = FLECHAS, titulo = "Siempre hacia arriba")
+~~~~
+
+!!!teorema:#bellman Ecuación de Bellman
+   La convergencia está garantizada porque la actualización de la ecuación $\eqref{eq5}$ es una contracción si $\gamma < 1$ y $R$ está acotada. En la convergencia se verifica la igualdad (basta tomar límites en ambos términos):
+
+   \begin{equation}
+   \label{eq6}
+   U^\pi(s) = R(s, \pi(s)) + \gamma \sum_{s'} T(s' | s, \pi(s))U^\pi(s')
+   \end{equation}
+
+   a la que se denomina **ecuación de Bellman**.
+
+La evaluación de la política puede hacerse sin iteración resolviendo directamente el sistema de ecuaciones que refleja la ecuación de Bellman. La ecuación $\eqref{eq6}$ define un conjunto de $|S|$ ecuaciones lineales con $|S|$ incógnitas correspondientes a los valores de cada estado. Una forma de resolver este sistema de ecuaciones es convertirlo primero a forma matricial:
+
+\begin{equation}
+\label{eq7}
+{\mathbf U}^\pi = {\mathbf R}^\pi + \gamma\mathbf{T}^\pi \mathbf{U}^\pi
+\end{equation}
+
+donde ${\mathbf U}^\pi$ y ${\mathbf R}^\pi$ son las **funciones de utilidad y recompensa** representadas en forma vectorial con $|S|$ componentes. La matriz (de tamaño $|S|\times|S|$) $\mathbf{T}^\pi$ contiene las probabilidades de transición de los estados, donde $T^\pi_{ij}$ es la probabilidad de transición del estado $s_i$ al estado $s_j$.
+
+La función de valor se obtiene como sigue:
+
+\begin{equation}
+\label{eq8}
+({\mathbf I}- \gamma {\mathbf T}^\pi) {\mathbf U}^\pi = {\mathbf R}^\pi
+\quad\Longrightarrow\quad
+{\mathbf U}^\pi = ({\mathbf I} - \gamma {\mathbf T}^\pi)^{-1} {\mathbf R}^\pi
+\end{equation}
+
+Este método requiere un tiempo $O(|S|^3)$ (el de resolver un sistema lineal). En la librería se construyen $\mathbf{T}^\pi$ y $\mathbf{R}^\pi$ y se resuelve el sistema con el operador `\` de Julia:
+
+!!!code:#eval-exacta Evaluación exacta de una política (MDP.jl)
+   ~~~~ Julia linenumbers
+   function evaluar_politica(mdp::MDP, π)
+       S = mdp.estados
+       indice = Dict(s => i for (i, s) in enumerate(S))
+       n = length(S)
+       Tπ = zeros(n, n)                       # Tπ[i, j] = T(s_j | s_i, π(s_i))
+       Rπ = zeros(n)
+       for (i, s) in enumerate(S)
+           es_absorbente(mdp, s) && continue  # fila de ceros: U(s) = 0
+           a = _accion(mdp, π, s)
+           Rπ[i] = recompensa(mdp, s, a)
+           for (s′, p) in sucesores(mdp, s, a)
+               Tπ[i, indice[s′]] += p
+           end
+       end
+       valores = (I - mdp.γ * Tπ) \ Rπ
+       return Dict(s => valores[i] for (i, s) in enumerate(S))
+   end
+   ~~~~
+
+Las dos evaluaciones dan lo mismo (la iterativa, con suficientes iteraciones):
+
+~~~~ Julia live
+U_exacta = evaluar_politica(mundo, arriba)
+maximum(abs(U_exacta[s] - U_arriba[s]) for s in mundo.estados)
+~~~~
+
+La utilidad es una **esperanza**: la media de lo que se obtiene al seguir la política muchas veces. Lo comprobamos simulando, con `simular`, una política mejor: desde la casilla de salida, primero hacia arriba y después hacia la derecha:
+
+~~~~ Julia live
+hacia_meta = Dict(s => (s[1] > 1 && s[2] == 1) ? :arriba : (s[1] == 1 ? (s[2] < 4 ? :derecha : :abajo) : :arriba)
+                  for s in mundo.estados if s isa Tuple)
+U_meta = evaluar_politica(mundo, hacia_meta)
+una = simular(mundo, hacia_meta, (4, 1); semilla = 1)
+println("Una simulación: ", una.estados, "\nutilidad ", round(una.utilidad, digits = 3))
+media = sum(simular(mundo, hacia_meta, (4, 1); semilla = k).utilidad for k in 1:5000) / 5000
+println("Media de 5000 simulaciones: ", round(media, digits = 3), "   U(4, 1) = ", round(U_meta[(4, 1)], digits = 3))
+~~~~
+
+### Políticas a partir de una función de valor
+
+La sección anterior mostraba cómo calcular una función de valor asociada a una política. Ahora vamos a mostrar cómo extraer una política a partir de una función de valor, que posteriormente utilizaremos para generar políticas óptimas. Dada una función de valor $U$, que puede corresponder o no a la función de valor óptima, podemos construir una política $\pi$ que maximice la ecuación de anticipación $\eqref{eq5}$:
+
+\begin{equation}
+\label{eq11}
+\pi(s) = \arg \max_a \Big( R(s, a) + \gamma \sum_{s'} T(s' | s, a) U(s') \Big)
+\end{equation}
+
+Nos referimos a esta política como una **política voraz** con respecto a $U$, ya que optimiza la acción considerando solo un paso adelante. Si $U$ es la función de valor óptima, entonces la política extraída es óptima. Es la versión general de la ecuación $\eqref{politica_voraz}$: cuando la recompensa depende de la acción, hay que sumarla dentro del $\arg\max$, y el descuento $\gamma$ ya no se puede omitir.
+
+!!!code:#voraz Política voraz de una función de valor (MDP.jl)
+   ~~~~ Julia linenumbers
+   function politica_voraz(mdp::MDP, U)
+       π = Dict()
+       for s in mdp.estados
+           es_absorbente(mdp, s) && continue
+           acc = acciones(mdp, s)
+           valores = [anticipacion(mdp, U, s, a) for a in acc]
+           π[s] = acc[argmax(valores)]
+       end
+       return π
+   end
+   ~~~~
+
+Una forma alternativa de representar una política es utilizar la **función de valor de la acción**, a veces llamada **$Q$-función**, que representa el rendimiento esperado cuando se empieza en el estado $s$, se toma la acción $a$, y luego se continúa con la política voraz con respecto a $Q$:
+
+!!!def:# $Q$-función
+   \begin{equation}
+   \label{eq12}
+   Q(s, a) = R(s, a) + \gamma \sum_{s'} T(s' | s, a) U(s')
+   \end{equation}
+
+!!!note: De $Q$ a $U$ y a $\pi$
+   A partir de esta función de valor de la acción obtenemos el valor de actuar de forma voraz un paso,
+
+   \begin{equation}
+   \label{eq13}
+   \max_a Q(s, a)
+   \end{equation}
+
+   que coincide con $U(s)$ cuando $U$ es la función de valor óptima (es la ecuación de optimalidad de Bellman, que veremos con la iteración del valor), así como la política voraz,
+
+   \begin{equation}
+   \label{eq14}
+   \pi(s) = \arg \max_a Q(s, a)
+   \end{equation}
+
+Almacenar $Q$ explícitamente para problemas discretos requiere $O(|S| \times |A|)$ de almacenamiento en lugar de $O(|S|)$ para $U$, pero no tenemos que usar $R$ y $T$ para extraer la política.
+
+Las políticas también pueden representarse mediante la **función de ventaja**, que cuantifica la ventaja de tomar una acción en comparación con la acción voraz. Se define como la diferencia entre el valor $Q$ de la acción y el de la mejor acción:
+
+!!!def:# Función de ventaja
+   \begin{equation}
+   \label{eq15}
+   A(s, a) = Q(s, a) - \max_{a'} Q(s, a')
+   \end{equation}
+
+   Cuando $U$ es la función de valor óptima, $\max_{a'} Q(s, a') = U(s)$ y la ventaja es simplemente $A(s, a) = Q(s, a) - U(s)$.
+
+Las acciones voraces tienen ventaja cero, y las acciones no voraces tienen ventaja negativa. (Si en lugar de eso se resta $U^\pi(s)$, el valor de una política $\pi$ que no es óptima, una ventaja positiva señala una acción mejor que la de $\pi$: es lo que aprovecha la iteración de la política del apartado siguiente). Por ejemplo, con $Q$ calculada a partir de la función de valor de la política anterior, en la casilla de salida:
+
+~~~~ Julia live
+Q = valores_Q(mundo, U_meta)
+A = ventaja(mundo, U_meta)
+for a in acciones(mundo, (4, 1))
+    println(rpad(a, 10), "Q = ", round(Q[((4, 1), a)], digits = 3), "    A = ", round(A[((4, 1), a)], digits = 3))
+end
+politica_voraz(mundo, U_meta)[(4, 1)]
+~~~~
+
+### Iteración de la Política
+
+La **iteración de la política** ([[#iter-politica]]) es una forma de calcular una política óptima. Consiste en iterar entre la evaluación de la política que vimos anteriormente y la mejora de la política mediante una política voraz ([[#voraz]]). Se garantiza que la iteración de la política converge para cualquier política inicial, y en un número finito de iteraciones cuando hay un número finito de políticas, y además cada iteración mejora la política si puede ser mejorada. Aunque el número de políticas posibles es exponencial en el número de estados, la iteración de políticas suele converger rápidamente.
+
+!!!code:#iter-politica Iteración de la política (MDP.jl, simplificado)
+   ~~~~ Julia linenumbers
+   function iteracion_politica(mdp::MDP; π, max_iteraciones = 100)
+       U = evaluar_politica(mdp, π)              # evaluación
+       for k in 1:max_iteraciones
+           nueva = politica_voraz(mdp, U)        # mejora
+           nueva == π && break                   # si no cambia, es óptima
+           π = nueva
+           U = evaluar_politica(mdp, π)
+       end
+       return (U = U, π = π)
+   end
+   ~~~~
+
+La versión de la librería devuelve además `historial`, la lista de políticas de cada iteración (empezando por la inicial). Y si en un estado la acción actual empata con la mejor, la conserva, para no oscilar entre empates.
+
+Partiendo de esa política tan mala, "siempre arriba", basta con unas pocas mejoras para llegar a la óptima:
+
+~~~~ Julia live
+ip = iteracion_politica(mundo; π = arriba)
+println(length(ip.historial), " políticas")
+figuras = [dibujar_valores(evaluar_politica(mundo, π); politica = π, flechas = FLECHAS, titulo = "Política $k")
+           for (k, π) in enumerate(ip.historial)]
+juntar(figuras[[1, 2, 3, end]]...; columnas = 4)
+~~~~
+
+La iteración de políticas tiende a ser costosa porque debemos evaluar la política en cada iteración. Una variación de la iteración de políticas, llamada **iteración de políticas modificada**, aproxima la función de valor utilizando una evaluación de políticas iterativa en lugar de una evaluación de políticas exacta. Podemos elegir el número de iteraciones de evaluación de la política entre los pasos de mejora de la política. Si utilizamos solo una iteración entre pasos, este enfoque es idéntico a la iteración del valor.
+
+### Iteración del Valor
+
+La **iteración del valor** es una alternativa a la iteración de la política que se utiliza a menudo debido a su simplicidad. A diferencia de la iteración de la política, la iteración del valor actualiza la función de valor directamente. Comienza con cualquier función de valor $U$ acotada. Una inicialización común es $U(s) = 0$ para todo $s$.
+
+La función de valor puede mejorarse aplicando la **actualización de Bellman**:
+
+\begin{equation}
+\label{eq16}
+U_{k+1}(s) = \max_a \Big( R(s, a) + \gamma \sum_{s'} T(s' | s, a) U_k(s') \Big)
+\end{equation}
+
+La aplicación repetida de esta actualización garantiza la convergencia a la función de valor óptima. Al igual que en la evaluación iterativa de políticas, podemos utilizar el hecho de que la actualización es contractiva para demostrar la convergencia. Se garantiza que esta función de valor óptima satisface la **ecuación de optimalidad de Bellman**:
+
+\begin{equation}
+\label{eq17}
+U^*(s) = \max_a \Big( R(s, a) + \gamma \sum_{s'} T(s' | s, a) U^*(s') \Big)
+\end{equation}
+
+Se puede extraer una política óptima de $U^*$ utilizando la ecuación $\eqref{eq11}$.
+
+!!!code:#iter-valor Iteración del valor (MDP.jl, simplificado)
+   ~~~~ Julia linenumbers
+   # max_a [R(s, a) + γ Σ T(s′|s,a) U(s′)]  (0 en un estado absorbente)
+   actualizacion_bellman(mdp, U, s) =
+       es_absorbente(mdp, s) ? 0.0 : maximum(anticipacion(mdp, U, s, a) for a in acciones(mdp, s))
+
+   function iteracion_valor(mdp::MDP; tolerancia = 1e-6, max_iteraciones = 1000)
+       U = Dict(s => 0.0 for s in mdp.estados)
+       for k in 1:max_iteraciones
+           nuevo = Dict(s => actualizacion_bellman(mdp, U, s) for s in mdp.estados)
+           residuo = maximum(abs(nuevo[s] - U[s]) for s in mdp.estados)   # residuo de Bellman
+           U = nuevo
+           residuo < tolerancia && break
+       end
+       return (U = U, π = politica_voraz(mdp, U))
+   end
+   ~~~~
+
+La versión de la librería guarda además la función de valor de cada iteración (`historial`) y los residuos. Así se ve cómo la recompensa se **propaga** desde los estados terminales hacia el resto, una casilla más en cada iteración:
+
+~~~~ Julia live
+vi = iteracion_valor(mundo)
+println(length(vi.residuos), " iteraciones")
+animar(vi.historial[1:12], U -> dibujar_valores(U; titulo = "Iteración del valor"); archivo = "iteracion_valor.gif")
+~~~~
+
+El resultado final es la [[#mundo-politica]] del ejemplo, con la misma política que encuentra la iteración de la política:
+
+~~~~ Julia live
+println("¿La misma política que la iteración de la política? ", vi.π == ip.π)
+dibujar_valores(vi.U; politica = vi.π, flechas = FLECHAS, decimales = 3, titulo = "U* y π*")
+~~~~
+
+La implementación del [[#iter-valor]] se detiene cuando el cambio máximo en el valor, $||U_{k+1} - U_k||_\infty$, llamado el **residuo de Bellman**, cae por debajo de un umbral $\delta$. Un residuo de Bellman de $\delta$ garantiza que $||U_{k+1} - U^*||_\infty \leq \epsilon=\delta \gamma/(1 - \gamma)$. Si $\gamma$ es cercano a $1$, la convergencia es más lenta; si $\gamma$ es más cercano a $0$, entonces no necesitamos realizar tantas iteraciones. Como la actualización es una contracción, el residuo decrece (a la larga) de forma geométrica, lo que en escala logarítmica se ve como una recta:
+
+~~~~ Julia live
+lento = iteracion_valor(mundo_rejilla(4, 4; terminales = Dict((2, 4) => 1.0, (3, 2) => -1.0, (3, 4) => -1.0),
+                                      r_paso = 0.0, γ = 0.99))
+rapido = iteracion_valor(mundo_rejilla(4, 4; terminales = Dict((2, 4) => 1.0, (3, 2) => -1.0, (3, 4) => -1.0),
+                                       r_paso = 0.0, γ = 0.8))
+dibujar_curvas(["γ = 0.99" => lento.residuos, "γ = 0.8" => rapido.residuos];
+               escala_log = true, ylabel = "Residuo de Bellman", titulo = "Convergencia de la iteración del valor")
+~~~~
+
+Conocer la desviación máxima de la función de valor estimada respecto a la función de valor óptima, $|| U_{k+1} - U^*||_\infty \leq \epsilon$, nos permite acotar la desviación máxima de la recompensa obtenida bajo la política extraída $\pi$ respecto a una política óptima $\pi^*$. Esta **pérdida de política**, $||U^\pi - U^*||_\infty$, está acotada por $2\epsilon\gamma/(1-\gamma)$.
+
+!!!note: Recompensas, descuento y riesgo
+   La política óptima depende de las recompensas y del factor de descuento, y a veces de forma muy llamativa. Con un coste por paso grande, al agente le compensa arriesgarse a pasar junto a las bombas (o incluso tirarse a una, si el camino es largo); con un coste pequeño, da un rodeo seguro; y con una recompensa positiva por paso, ¡no quiere terminar nunca!
+
+~~~~ Julia live
+bombas = Dict((2, 4) => 1.0, (3, 2) => -1.0, (3, 4) => -1.0)
+figs = [begin
+            sol = iteracion_valor(mundo_rejilla(4, 4; terminales = bombas, r_paso = r, γ = 0.99))
+            dibujar_valores(sol.U; politica = sol.π, flechas = FLECHAS, titulo = "r_paso = $r")
+        end for r in [-0.6, -0.04, -0.001, 0.02]]
+juntar(figs...; columnas = 4)
+~~~~
+
+### Iteración asíncrona del valor
+
+La iteración del valor tiende a ser computacionalmente intensiva, ya que cada entrada de la función de valor $U_k$ se actualiza en cada iteración para obtener $U_{k+1}$. En la **iteración asíncrona del valor**, solo se actualiza un subconjunto de estados en cada iteración. La iteración asíncrona del valor sigue garantizando la convergencia a la función de valor óptima, siempre que cada estado se actualice un número infinito de veces.
+
+Un método común de iteración asíncrona del valor, la **iteración del valor de Gauss-Seidel** ([[#gauss-seidel]]), hace un barrido a través de una ordenación de los estados y aplica la actualización de Bellman sobre la propia función de valor:
+
+\begin{equation}
+\label{eq18}
+U(s) \leftarrow \max_a \Big( R(s, a) + \gamma \sum_{s'} T(s' | s, a) U(s')\Big)
+\end{equation}
+
+El ahorro computacional reside en no tener que construir una segunda función de valor en memoria con cada iteración, y en que los estados que se actualizan después ya aprovechan los valores nuevos. La iteración del valor de Gauss-Seidel puede converger más rápidamente que la iteración del valor estándar, dependiendo del orden elegido. En algunos problemas, el estado contiene un índice de tiempo que se incrementa de forma determinista hacia adelante en el tiempo. Si aplicamos la iteración del valor de Gauss-Seidel empezando por el último índice de tiempo y trabajando hacia atrás, este proceso se llama a veces **iteración del valor por inducción hacia atrás**.
+
+!!!code:#gauss-seidel Iteración asíncrona del valor: Gauss-Seidel (MDP.jl, simplificado)
+   ~~~~ Julia linenumbers
+   function gauss_seidel(mdp::MDP; tolerancia = 1e-6, max_iteraciones = 1000)
+       U = Dict(s => 0.0 for s in mdp.estados)
+       for k in 1:max_iteraciones
+           residuo = 0.0
+           for s in mdp.estados
+               nuevo = actualizacion_bellman(mdp, U, s)
+               residuo = max(residuo, abs(nuevo - U[s]))
+               U[s] = nuevo                     # se actualiza en el sitio
+           end
+           residuo < tolerancia && break
+       end
+       return (U = U, π = politica_voraz(mdp, U))
+   end
+   ~~~~
+
+Como `iteracion_valor`, la versión de la librería devuelve también `historial` y `residuos`.
+
+En el mundo del ejemplo, Gauss-Seidel necesita bastantes menos barridos que la iteración del valor para llegar a la misma solución:
+
+~~~~ Julia live
+gs = gauss_seidel(mundo)
+println("Iteración del valor: ", length(vi.residuos), " iteraciones;  Gauss-Seidel: ", length(gs.residuos))
+println("Diferencia máxima entre las dos U: ", maximum(abs(gs.U[s] - vi.U[s]) for s in mundo.estados))
+~~~~
+
+### Formulación como programa lineal
+
+El problema de encontrar una política óptima puede formularse como un **programa lineal**, que es un problema de optimización con una función objetivo lineal y un conjunto de restricciones lineales de igualdad o desigualdad. Una vez que el problema se representa como un programa lineal, podemos utilizar uno de los muchos resolutores de programación lineal disponibles en las librerías de programación.
+
+Para mostrar cómo podemos convertir la ecuación de optimalidad de Bellman en un programa lineal, empezamos sustituyendo la igualdad en la ecuación de optimalidad de Bellman por un conjunto de restricciones de desigualdad mientras se minimiza $U(s)$ en cada estado $s$:
+
+\begin{equation}
+\label{eq19}
+\begin{aligned}
+&\text{minimizar }\sum_s U(s)\\
+&\text{sujeto a } U(s) \geq \max_a \Big( R(s, a) + \gamma \sum_{s'}T(s' | s, a) U(s')\Big), \text{ para todo } s
+\end{aligned}
+\end{equation}
+
+Las variables de la optimización son las utilidades en cada estado. Una vez que conocemos esas utilidades, podemos extraer una política óptima utilizando la ecuación $\eqref{eq11}$. La maximización en las restricciones de desigualdad puede sustituirse por un conjunto de restricciones lineales, convirtiéndolo en un programa lineal:
+
+\begin{equation}
+\label{eq20}
+\begin{aligned}
+& \text{minimizar }\sum_s U(s)\\
+&\text{sujeto a } U(s) \geq R(s, a) + \gamma \sum_{s'} T(s' | s, a) U(s') , \text{ para todo } s, \text{ para todo } a
+\end{aligned}
+\end{equation}
+
+En este último programa lineal, el número de variables es igual a $|S|$ y el número de restricciones es $|S|\times |A|$. Dado que los programas lineales pueden resolverse en tiempo polinómico, los MDP también pueden resolverse en tiempo polinómico. Aunque un enfoque de programación lineal proporciona esta garantía de complejidad asintótica, a menudo es más eficiente en la práctica utilizar simplemente la iteración del valor. (En Julia, el paquete `JuMP.jl`, que no forma parte del entorno del libro, permite escribir este programa lineal casi tal cual y resolverlo con distintos resolutores.)
+
+## Observabilidad parcial: POMDP
+
+Hasta ahora, el agente sabe en cada momento en qué estado está: el azar afecta a lo que hacen sus acciones, pero no a lo que **percibe**. En muchos problemas reales no es así. Un médico no ve la enfermedad, solo los síntomas y los resultados de las pruebas; un robot no sabe exactamente dónde está, solo lo que miden sus sensores, que se equivocan. Si el estado solo se conoce a través de **observaciones** imperfectas, el problema es un **proceso de decisión de Markov parcialmente observable** (**POMDP**) [@kaelbling1998].
+
+!!!def:#pomdp POMDP
+   Un **POMDP** es un MDP $(S, A, T, R, \gamma)$ al que se añaden:
+   * un conjunto de **observaciones** $\Omega$;
+   * un **modelo de observación** $O(o | a, s')$: la probabilidad de observar $o$ al llegar al estado $s'$ tras hacer la acción $a$.
+
+   En cada paso, el agente hace una acción $a$, el entorno pasa del estado $s$ a $s'$ según $T(s' | s, a)$, el agente recibe la recompensa $R(s, a)$ y observa $o$ según $O(o | a, s')$. El agente **no ve** $s$ ni $s'$: solo sus acciones y sus observaciones.
+
+El ejemplo clásico es el **problema del tigre** [@kaelbling1998]. Hay dos puertas; detrás de una hay un tigre y detrás de la otra, un tesoro. El agente puede **abrir** una puerta (recompensa $+10$ si encuentra el tesoro y $-100$ si encuentra al tigre; después, el problema vuelve a empezar con el tigre en una puerta al azar) o **escuchar** (recompensa $-1$), y entonces oye al tigre en el lado correcto con probabilidad $0{,}85$. Escuchar es barato, pero no es definitivo: ¿cuántas veces hay que escuchar antes de abrir?
+
+### Estados de creencia
+
+Como el agente no ve el estado, decide con lo que **cree** sobre él: una **creencia** $b$, la distribución de probabilidad sobre los estados ($b(s)$ es la probabilidad de estar en $s$). Tras hacer $a$ y observar $o$, la creencia se actualiza con la regla de Bayes, en dos pasos: primero se **predice** adónde lleva la acción y después se **corrige** con lo observado:
+
+$$b'(s') = \frac{O(o \mid a, s') \sum_{s} T(s' \mid s, a)\, b(s)}{P(o \mid b, a)}$$
+
+donde el denominador, $P(o \mid b, a) = \sum_{s'} O(o \mid a, s') \sum_{s} T(s' \mid s, a)\, b(s)$, es la probabilidad de esa observación (y normaliza la creencia). Es exactamente el **filtrado** de los [modelos ocultos de Markov](../Razonamiento_Probabilistico/index.html#razonar_en_el_tiempo/modelos_ocultos_de_markov) del capítulo de Razonamiento Probabilístico, con una diferencia: aquí la transición depende de la acción que elige el agente. La creencia resume todo lo que el agente ha visto: no necesita recordar la historia de acciones y observaciones, porque la creencia actual contiene todo lo que importa de ella para el futuro.
+
+!!!code: Pruébalo: escuchar al tigre
+   `problema_tigre` de [`MDP.jl`](../../Julia/IALib/MDP.jl) construye el problema como un `POMDP`, y `actualizar_creencia` hace la actualización anterior. Partiendo de no saber nada ($b = (0{,}5;\ 0{,}5)$), el agente escucha cuatro veces. Una creencia es un vector, en el orden de `p.estados`:
+
+   ~~~~ Julia live
+   tigre = problema_tigre()                    # acierto = 0.85, γ = 0.95
+   println("Estados: ", tigre.estados, "   acciones: ", tigre.acciones)
+   b = [0.5, 0.5]
+   for o in (:oye_izq, :oye_izq, :oye_der, :oye_izq)
+       global b = actualizar_creencia(tigre, b, :escuchar, o)
+       print(rpad(o, 9), " → ")
+       mostrar_creencia(tigre, b)
+   end
+   ~~~~
+
+   Oírlo dos veces en el mismo lado deja la creencia en $0{,}97$; una observación en sentido contrario la devuelve a $0{,}85$: en el tigre, la creencia solo depende de la **diferencia** entre las veces que se ha oído a cada lado.
+
+### El MDP de las creencias
+
+Con la creencia, un POMDP se convierte en un MDP: sus estados son las **creencias**, la recompensa de hacer $a$ en $b$ es la esperada, $R(b, a) = \sum_s b(s) R(s, a)$, y la transición lleva de $b$ a cada creencia $b'$ posible (una por observación) con probabilidad $P(o \mid b, a)$. Todo lo visto en el capítulo vale para él, empezando por la ecuación de optimalidad de Bellman:
+
+$$U^*(b) = \max_a \Big[ R(b, a) + \gamma \sum_{o} P(o \mid b, a)\, U^*(b'_{a,o}) \Big]$$
+
+El problema es que hay **infinitas creencias** (todos los puntos del símplex de probabilidades), así que no podemos guardar $U(b)$ en una tabla. Pero la función de valor tiene una forma muy particular [@smallwood1973]:
+
+!!!teorema:#alfa Vectores alfa
+   Con un horizonte finito, la función de valor óptima de un POMDP es **lineal a trozos y convexa** en la creencia: es el máximo de un conjunto finito de funciones lineales,
+   $$U(b) = \max_{\alpha \in \Gamma} \sum_s \alpha(s)\, b(s) = \max_{\alpha \in \Gamma} \alpha \cdot b,$$
+   y cada **vector alfa** $\alpha \in \Gamma$ lleva asociada una acción: la política óptima en $b$ es la acción del vector que da el máximo. Con horizonte infinito, la función de valor es el límite de estas.
+
+La intuición es que cada vector alfa es el valor, estado a estado, de un **plan condicional**: hacer una acción y, según lo que se observe, seguir con uno u otro plan. El valor de un plan fijo es lineal en la creencia (una media de su valor en cada estado), y el agente elige en cada creencia el mejor plan. La **convexidad** dice que las creencias seguras valen más que las inseguras: la información tiene valor.
+
+Para el tigre, con horizonte $1$ (una sola decisión), hay tres vectores alfa, uno por acción, que se leen directamente de las recompensas: escuchar vale $-1$ en los dos estados, $\alpha = (-1, -1)$; abrir la puerta izquierda, $\alpha = (-100, 10)$ (en el orden tigre a la izquierda, tigre a la derecha); y abrir la derecha, $\alpha = (10, -100)$. Con $b(\text{tigre a la izquierda}) = 0{,}5$, escuchar ($-1$) vale más que abrir ($-45$).
+
+### Iteración del valor basada en puntos
+
+Calcular el conjunto exacto de vectores alfa es posible, pero muy costoso: con cada paso de horizonte el número de planes condicionales crece de forma exponencial, y la mayor parte del trabajo se dedica a descartar los que no son máximos en ninguna creencia. La **iteración del valor basada en puntos** (**PBVI**) [@pineau2003] se conforma con algo más modesto: elige un conjunto finito de creencias $B$ y solo calcula, para cada una, el vector alfa que es óptimo **en ella**. Así el número de vectores nunca pasa de $|B|$.
+
+!!!alg:# Iteración del valor basada en puntos (PBVI)
+   ~~~~none
+   PBVI(POMDP, B)
+       Γ = { el vector pesimista min R / (1 - γ) en todos los estados }
+       Repetir hasta que los valores de las creencias de B no cambien:
+           Γ' = { }
+           Para cada creencia b de B:
+               Para cada acción a:
+                   Para cada observación o:
+                       Para cada α de Γ:  g_α(s) = Σ_s' T(s'|s,a) O(o|a,s') α(s')
+                       g_o = el g_α que da más valor en b  (g_α · b máximo)
+                   α_a = R(·, a) + γ · Σ_o g_o
+               Añadir a Γ' el α_a de mayor valor en b, con su acción a
+           Γ = Γ'
+       Devolver Γ
+   ~~~~
+
+Cada iteración es una actualización de Bellman, hecha solo en los puntos de $B$, y, como en la iteración del valor, alarga el horizonte en un paso. El vector $g_\alpha$ es el valor, visto desde el estado $s$ antes de actuar, de seguir el plan de $\alpha$ si tras hacer $a$ se observa $o$: por eso se proyecta hacia atrás con $T$ y $O$. La aproximación es buena si $B$ cubre bien las creencias **por las que pasa** el agente; `creencias_alcanzables` las obtiene simulando acciones al azar desde la creencia inicial.
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   `pbvi` de [`MDP.jl`](../../Julia/IALib/MDP.jl). Al construir el `POMDP` se calculan las matrices de transición `p.Tm[a][s, s′]`, de observación `p.Om[a][s′, o]` y de recompensas `p.Rm[s, a]`, por índices, de modo que la proyección $g_\alpha$ es un producto de matriz por vector:
+
+   ~~~Julia
+   function pbvi(p::POMDP, creencias; tolerancia = 1e-4, max_iteraciones::Int = 1000)
+       nS = length(p.estados)
+       # Al principio, un único vector pesimista: la peor recompensa para siempre
+       alfas = [p.acciones[1] => fill(minimum(p.Rm) / (1 - p.γ), nS)]
+       valores = [valor_creencia(alfas, b) for b in creencias]
+       for _ in 1:max_iteraciones
+           nuevos = Pair{Any, Vector{Float64}}[]
+           for b in creencias
+               mejor, mejor_valor = nothing, -Inf
+               for a in p.acciones
+                   α_a = p.Rm[:, _ia(p, a)]
+                   for k in eachindex(p.observaciones)
+                       # proyecciones de los vectores anteriores con (a, o)
+                       proyecciones = [p.Tm[a] * (p.Om[a][:, k] .* α) for (_, α) in alfas]
+                       g = proyecciones[argmax([sum(g .* b) for g in proyecciones])]
+                       α_a = α_a .+ p.γ .* g
+                   end
+                   v = sum(α_a .* b)
+                   v > mejor_valor && ((mejor, mejor_valor) = (a => α_a, v))
+               end
+               any(x -> first(x) == first(mejor) && isapprox(last(x), last(mejor); atol = 1e-9), nuevos) ||
+                   push!(nuevos, mejor)
+           end
+           alfas = nuevos
+           nuevos_valores = [valor_creencia(alfas, b) for b in creencias]
+           cambio = maximum(abs.(nuevos_valores .- valores))
+           valores = nuevos_valores
+           cambio < tolerancia && break
+       end
+       return alfas
+   end
+   ~~~
+   `valor_creencia(alfas, b)` es $\max_\alpha \alpha \cdot b$, y `accion_creencia(alfas, b)`, la acción del vector que da ese máximo: la política.
+   </details>
+
+!!!code: Pruébalo: la política del tigre
+   PBVI con $101$ creencias repartidas entre $b = 0$ y $b = 1$ (la probabilidad de que el tigre esté a la izquierda). `dibujar_vectores_alfa` de `Vis.jl` dibuja cada vector alfa como una recta sobre $b$, con el color de su acción, y su máximo, la función de valor, en negro; abajo, la acción que elige la política en cada creencia:
+
+   ~~~~ Julia live
+   B = [[x, 1 - x] for x in 0:0.01:1]
+   alfas = pbvi(tigre, B)
+   println(length(alfas), " vectores alfa; U(0,5) = ", round(valor_creencia(alfas, [0.5, 0.5]), digits = 2))
+   umbral = minimum(x for x in 0:0.001:1 if accion_creencia(alfas, [x, 1 - x]) == :abrir_der)
+   println("Abre la puerta derecha si b(tigre a la izquierda) ≥ ", umbral)
+   dibujar_vectores_alfa(alfas; titulo = "El problema del tigre (γ = 0,95)", xlabel = "b(tigre a la izquierda)")
+   ~~~~
+
+   La función de valor tiene la forma de "V" que anunciaba la convexidad: vale menos donde el agente no sabe nada y más cuanto más seguro está. La política es de **umbral**: escuchar mientras la creencia esté entre $0{,}04$ y $0{,}96$, y abrir la puerta contraria al tigre en cuanto la supera. Como tras oírlo dos veces en el mismo lado la creencia es $0{,}97$, la política es: **escuchar hasta oírlo dos veces más en un lado que en el otro**. Lo comprobamos simulando $200$ episodios de $200$ pasos con `simular_pomdp`, en la que el agente decide solo con su creencia:
+
+   ~~~~ Julia live
+   politica = b -> accion_creencia(alfas, b)
+   ejemplo = simular_pomdp(tigre, politica, :tigre_der, [0.5, 0.5]; pasos = 8, semilla = 3)
+   for t in 1:8
+       println(rpad(ejemplo.acciones[t], 10), " ", rpad(ejemplo.observaciones[t], 8), " recompensa ", lpad(ejemplo.recompensas[t], 6),
+               "   b(tigre a la izquierda) = ", round(ejemplo.creencias[t + 1][1], digits = 3))
+   end
+   utilidades = [simular_pomdp(tigre, politica, rand(MersenneTwister(k), tigre.estados), [0.5, 0.5];
+                               pasos = 200, semilla = k).utilidad for k in 1:200]
+   println("Utilidad media en 200 simulaciones: ", round(sum(utilidades) / 200, digits = 2))
+   ~~~~
+
+   La utilidad media de las simulaciones se parece a $U(0{,}5)$, que es lo que espera obtener el agente desde la creencia inicial. (Tras abrir una puerta, el tigre vuelve a una al azar y la observación no informa: la creencia vuelve a $0{,}5$.)
+
+### Una aproximación: QMDP
+
+PBVI necesita elegir bien las creencias y su coste crece con ellas. Una aproximación mucho más barata es **QMDP** [@littman1995]: resolver el MDP **subyacente**, como si el agente viera el estado, y actuar con la acción que maximiza el valor esperado según la creencia:
+
+$$\pi_{QMDP}(b) = \arg\max_a \sum_s b(s)\, Q^*(s, a)$$
+
+donde $Q^*$ es la función $Q$ óptima de ese MDP, que se calcula con la iteración del valor. Es lo que hace `qmdp` (y `politica_qmdp` da la política). En el tigre funciona bien: su umbral es $0{,}90$ en lugar de $0{,}96$, pero las creencias por las que pasa el agente son $0{,}5$, $0{,}85$, $0{,}97$..., así que las dos políticas hacen lo mismo.
+
+Pero QMDP tiene un defecto de fondo: supone que, a partir del paso siguiente, el agente **verá el estado**. Para QMDP, la incertidumbre desaparecerá sola, así que nunca hace nada **solo para informarse**. En el tigre no se nota porque escuchar, además de informar, es la acción prudente. Se nota en cuanto informarse exige un rodeo.
+
+!!!code: Pruébalo: leer el cartel
+   Un agente está en un cruce con dos salidas, $A$ y $B$; solo una es buena ($+10$; la otra, $-10$), y no sabe cuál. Puede ir a leer un **cartel** que lo indica ($-1$, y lo ve con certeza) y salir desde allí. Tras salir, el problema vuelve a empezar en el cruce con la salida buena al azar. Así se escribe un `POMDP` desde cero: los estados son parejas (posición, salida buena), y la observación depende de dónde se llega.
+
+   ~~~~ Julia live
+   estados = [(:cruce, :A), (:cruce, :B), (:cartel, :A), (:cartel, :B)]
+   T_cartel(s, a) = a == :ir_al_cartel ? [(:cartel, s[2]) => 1.0] : [(:cruce, :A) => 0.5, (:cruce, :B) => 0.5]
+   O_cartel(a, s′) = s′[1] == :cartel ? [(s′[2] == :A ? :ve_A : :ve_B) => 1.0] : [:nada => 1.0]
+   R_cartel(s, a) = a == :ir_al_cartel ? -1.0 : ((a == :salir_A) == (s[2] == :A) ? 10.0 : -10.0)
+   cartel = POMDP(estados, [:ir_al_cartel, :salir_A, :salir_B], [:nada, :ve_A, :ve_B],
+                  T_cartel, O_cartel, R_cartel, 0.95)
+   b0 = [0.5, 0.5, 0.0, 0.0]                    # en el cruce, sin saber la salida
+
+   Q = qmdp(cartel)
+   alfas_cartel = pbvi(cartel, creencias_alcanzables(cartel, b0))
+   for (nombre, π) in [("QMDP", politica_qmdp(cartel, Q)), ("PBVI", b -> accion_creencia(alfas_cartel, b))]
+       u = [simular_pomdp(cartel, π, estados[1 + k % 2], b0; pasos = 200, semilla = k).utilidad for k in 1:100]
+       println(rpad(nombre, 5), " primera acción: ", rpad(π(b0), 13), " utilidad media: ", round(sum(u) / 100, digits = 2))
+   end
+   ~~~~
+
+   QMDP sale a ciegas: en el MDP subyacente, en el que el agente sabe cuál es la salida buena, ir al cartel solo cuesta, así que su valor nunca supera al de salir, y en media no gana nada. PBVI, que valora la creencia a la que se llega tras leer el cartel, va a leerlo siempre: paga $-1$ y después acierta.
+
+Más allá de estos dos métodos, los POMDP grandes se resuelven **en línea**: en lugar de calcular la política para todas las creencias, se planifica desde la creencia actual con una búsqueda en árbol. El más conocido, **POMCP** [@silver2010], adapta el [MCTS](../Incertidumbre/index.html) del capítulo de Adversarios e Incertidumbre: simula episodios con estados muestreados de la creencia y representa la creencia con partículas (un **filtro de partículas**), como el muestreo del capítulo de Razonamiento Probabilístico. Los POMDP son el marco general de la decisión con incertidumbre, y aparecen, con más o menos formalidad, en la robótica, el diálogo, la medicina o los agentes que veremos en la tercera parte del libro.
+
+## Aprendizaje por refuerzo
+
+Todos los métodos anteriores **conocen el modelo**: usan $T$ y $R$ para anticipar qué pasará. Pero, como vimos al hablar de los [elementos de la toma de decisiones](#elementos_de_la_toma_de_decisiones), muchas veces el agente no dispone de un modelo del entorno: solo puede **actuar** y **observar** a qué estado llega y qué recompensa recibe. Es el problema del **aprendizaje por refuerzo** (*reinforcement learning*), y los métodos que lo resuelven sin construir un modelo se llaman **libres de modelo**.
+
+### Q-learning
+
+El método más conocido es **Q-learning** [@watkins1989]. En lugar de calcular $Q$ con la ecuación $\eqref{eq12}$, que necesita $T$ y $R$, la **estima** a partir de la experiencia: cada vez que el agente hace $a$ en $s$, recibe $r$ y llega a $s'$, compara lo que esperaba, $Q(s, a)$, con lo que ha observado, $r + \gamma \max_{a'} Q(s', a')$, y corrige su estimación un poco en esa dirección.
+
+!!!def:#q-learning Q-learning
+   Tras cada paso $(s, a, r, s')$ de la experiencia del agente:
+   $$Q(s, a) \leftarrow Q(s, a) + \alpha \Big( r + \gamma \max_{a'} Q(s', a') - Q(s, a) \Big)$$
+   donde $\alpha \in (0, 1]$ es la **tasa de aprendizaje**. La diferencia entre paréntesis se llama **error de diferencia temporal**. Si todos los pares $(s, a)$ se visitan infinitas veces y $\alpha$ decrece adecuadamente, $Q$ converge a $Q^*$, la $Q$-función óptima.
+
+Para que todos los pares se visiten, el agente no puede limitarse a hacer siempre lo que ahora le parece mejor: tiene que **explorar**. Es el mismo dilema entre **exploración y explotación** que resolvía UCB1 en el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html). La solución más sencilla es una política **$\varepsilon$-voraz**: con probabilidad $\varepsilon$ se elige una acción al azar y, si no, la mejor según $Q$.
+
+!!!code:#cod-q-learning Q-learning (MDP.jl, simplificado)
+   ~~~~ Julia linenumbers
+   # max_a′ Q(s′, a′) (0 en un estado absorbente)
+   _mejor_Q(Q, mdp, s) = es_absorbente(mdp, s) ? 0.0 : maximum(get(Q, (s, a), 0.0) for a in acciones(mdp, s))
+
+   function q_learning(mdp::MDP, s0; episodios = 500, α = 0.1, ε = 0.1, max_pasos = 200)
+       Q = Dict{Any, Float64}()                    # Q[(s, a)]; 0 si no se ha visto
+       for e in 1:episodios
+           s = s0
+           for t in 1:max_pasos
+               es_absorbente(mdp, s) && break
+               acc = acciones(mdp, s)
+               # ε-voraz: explorar (al azar) o explotar (la mejor acción conocida)
+               a = rand() < ε ? rand(acc) : acc[argmax([get(Q, (s, b), 0.0) for b in acc])]
+               s′, r = paso(mdp, s, a)             # el ENTORNO decide qué pasa
+               objetivo = r + mdp.γ * _mejor_Q(Q, mdp, s′)
+               Q[(s, a)] = get(Q, (s, a), 0.0) + α * (objetivo - get(Q, (s, a), 0.0))
+               s = s′
+           end
+       end
+       return Q
+   end
+   ~~~~
+
+La versión de la librería acepta además una `semilla` y devuelve `Q` y `utilidades`, la utilidad obtenida en cada episodio. Observa que el algoritmo nunca consulta `T` ni `R`: solo llama a `paso`, que representa al entorno (en un robot real, sería mover el robot y mirar dónde ha acabado). En el mundo del ejemplo, tras 5000 episodios desde la casilla de salida, la política aprendida es la óptima, o casi:
+
+~~~~ Julia live
+ql = q_learning(mundo, (4, 1); episodios = 5000, α = 0.1, ε = 0.2, semilla = 1)
+π_q = politica_de_Q(mundo, ql.Q)
+distintas = [s for s in keys(vi.π) if π_q[s] != vi.π[s]]
+println("Casillas en las que la política aprendida no es la óptima: ", distintas)
+juntar(dibujar_valores(valores_de_Q(mundo, ql.Q); politica = π_q, flechas = FLECHAS, titulo = "Q-learning"),
+       dibujar_valores(vi.U; politica = vi.π, flechas = FLECHAS, titulo = "Iteración del valor"))
+~~~~
+
+Los valores aprendidos se parecen a los óptimos sobre todo en las casillas por las que el agente pasa a menudo: en las que casi no visita, la estimación es pobre, pero eso apenas importa, porque no las necesita. La utilidad que obtiene el agente en cada episodio (media móvil de 100 episodios) muestra cómo aprende; no llega a la óptima, $U^*(4, 1)$, porque sigue explorando con probabilidad $\varepsilon$:
+
+~~~~ Julia live
+media_movil = [sum(ql.utilidades[k-99:k]) / 100 for k in 100:length(ql.utilidades)]
+dibujar_curvas(media_movil; x = 100:length(ql.utilidades), xlabel = "Episodio", ylabel = "Utilidad media",
+               umbral = vi.U[(4, 1)], titulo = "Q-learning en el mundo de casillas")
+~~~~
+
+### SARSA: aprender la política que se sigue
+
+Q-learning tiene una particularidad: el objetivo de su corrección usa $\max_{a'} Q(s', a')$, el valor de la **mejor** acción en $s'$, aunque el agente, que explora, no siempre hará esa acción. Aprende, por tanto, el valor de la política voraz, que no es la que está siguiendo: es un método **fuera de política** (*off-policy*). Una pequeña variación da un método **en política** (*on-policy*), que aprende el valor de la política que sigue de verdad, con su exploración incluida:
+
+!!!def:#sarsa SARSA
+   Tras cada paso $(s, a, r, s', a')$, donde $a'$ es la acción que el agente **va a hacer** en $s'$ (elegida también con la política $\varepsilon$-voraz):
+   $$Q(s, a) \leftarrow Q(s, a) + \alpha \Big( r + \gamma\, Q(s', a') - Q(s, a) \Big)$$
+   El nombre viene de los cinco elementos que usa cada corrección: **S**-tate, **A**-ction, **R**-eward, **S**-tate, **A**-ction.
+
+!!!side:#
+   El ejemplo está adaptado de {@sutton2018, ejemplo 6.6} (allí, caer al acantilado devuelve al agente a la salida en lugar de terminar el episodio), el libro de referencia del aprendizaje por refuerzo, disponible gratuitamente en la web de los autores.
+La diferencia parece pequeña, pero se nota cuando explorar es peligroso. El ejemplo clásico es el **acantilado** $^#$: un mundo de $4 \times 12$ casillas en el que hay que ir de una esquina inferior a la otra, con un coste de $-1$ por movimiento, y en el que todas las casillas intermedias de la fila inferior son un acantilado ($-100$, y fin del episodio).
+
+!!!code: Pruébalo: el acantilado
+   Q-learning y SARSA aprenden durante $500$ episodios con la misma exploración ($\varepsilon = 0{,}1$), movimientos deterministas y sin descuento ($\gamma = 1$: se puede, porque aquí todos los episodios terminan y el rendimiento es la suma de la ecuación $\eqref{eq1}$). Q-learning aprende el camino **óptimo**, pegado al borde del acantilado (el que dibuja su política voraz), pero mientras aprende se cae a menudo, porque sus movimientos al azar junto al borde son fatales: le va **peor** que a SARSA. SARSA tiene en cuenta que va a seguir explorando y aprende un camino **más seguro**, alejado del borde, aunque sea más largo. Prueba con $\varepsilon = 0{,}01$: ¿qué camino aprende ahora SARSA?
+
+   ~~~~ Julia live
+   borde = merge(Dict((4, 12) => 0.0), Dict((4, j) => -100.0 for j in 2:11))    # meta y acantilado
+   acantilado = mundo_rejilla(4, 12; terminales = borde, r_paso = -1.0, γ = 1.0, exito = 1.0)
+
+   ql_ac = q_learning(acantilado, (4, 1); episodios = 500, α = 0.5, ε = 0.1, semilla = 1)
+   sa_ac = sarsa(acantilado, (4, 1); episodios = 500, α = 0.5, ε = 0.1, semilla = 1)
+   media_movil20(v) = [sum(v[k-19:k]) / 20 for k in 20:length(v)]     # media móvil de 20 episodios
+   # Las dos políticas aprendidas (solo las flechas: el rojo de abajo es el acantilado)
+   display(juntar(dibujar_valores(valores_de_Q(acantilado, ql_ac.Q); politica = politica_de_Q(acantilado, ql_ac.Q),
+                                  flechas = FLECHAS, valores = false, titulo = "Q-learning"),
+                  dibujar_valores(valores_de_Q(acantilado, sa_ac.Q); politica = politica_de_Q(acantilado, sa_ac.Q),
+                                  flechas = FLECHAS, valores = false, titulo = "SARSA"); columnas = 1))
+   # Lo que obtiene cada uno MIENTRAS aprende
+   dibujar_curvas(["Q-learning" => media_movil20(ql_ac.utilidades), "SARSA" => media_movil20(sa_ac.utilidades)];
+                  xlabel = "Episodio", ylabel = "Utilidad (media móvil de 20)", ylims = (-120, 0),
+                  titulo = "Utilidad durante el aprendizaje")
+   ~~~~
+
+### Q-learning con una red neuronal
+
+!!!avanzado: ⏭ Requiere el capítulo de Redes Neuronales Feed-Forward
+   Esta sección usa las redes neuronales de la segunda parte del libro. Si sigues el libro en orden, puedes saltarla y volver a ella después del capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html): el resto del capítulo no depende de ella.
+
+Q-learning con una tabla solo sirve si hay pocos estados: necesita visitar cada par $(s, a)$ muchas veces, y lo que aprende en un estado no le sirve para los demás, por parecidos que sean. En problemas grandes (las posiciones de un juego, las imágenes de una cámara), la tabla no cabe en memoria y, aunque cupiera, casi todos los estados no se visitarían nunca. La solución es **aproximar** $Q$ con un modelo que aprende, un **aproximador de funciones**: una función $Q_w(s, a)$, con unos parámetros $w$, que recibe una **descripción** del estado (unas características) y predice el valor de cada acción. Así, el agente **generaliza**: estados con descripciones parecidas tendrán valores parecidos, aunque no los haya visitado.
+
+!!!side:#
+   {@mnih2015}. La red recibía directamente los píxeles de la pantalla del videojuego.
+Con una **red neuronal** como aproximador se obtiene el *Deep Q-learning* (**DQN**), con el que DeepMind consiguió en 2015 que un mismo programa aprendiera a jugar a $49$ videojuegos de Atari, en muchos de ellos mejor que un humano $^#$. Entrenar la red con cada paso de experiencia, según llega, es muy inestable (los pasos seguidos se parecen mucho, y los objetivos cambian a la vez que la red), y la clave de DQN fueron dos ideas: guardar la experiencia en una **memoria** y entrenar con ella una y otra vez (*experience replay*), y recalcular los objetivos solo de vez en cuando. Con ellas, el aprendizaje se convierte en una sucesión de problemas de **regresión** como los que veremos en la segunda parte del libro:
+
+!!!def:#q-ajustado Q-learning ajustado
+   Dada una memoria de experiencias $\{(s_i, a_i, r_i, s'_i)\}$, se repite:
+   1. Para cada experiencia, se calcula el **objetivo** con la red actual: $y_i = r_i + \gamma \max_{a'} Q_w(s'_i, a')$ (o solo $r_i$ si $s'_i$ es terminal).
+   2. Se **entrena** la red (unas cuantas épocas de descenso por gradiente) para que $Q_w(s_i, a_i)$ se acerque a $y_i$, como en cualquier problema de regresión con el error cuadrático.
+
+!!!code: Pruébalo: una red que aprende Q
+   En el mundo de casillas del capítulo, el agente actúa **al azar** para reunir unas $3000$ transiciones (con `experiencias`) y, después, una red de `NN.jl` aprende $Q$ con ellas. Las transiciones con `:salir` se descartan, porque la red tiene una salida por movimiento; quedan unas $2700$. Cuando una transición llega a una casilla terminal, su valor es conocido (su recompensa), así que el objetivo es $r_i + \gamma\,R(s'_i)$ en lugar de lo que diga la red. La red solo recibe las **coordenadas** de cada casilla (dos números), no una tabla: tiene que descubrir que las casillas vecinas tienen valores parecidos. Cada ronda calcula los objetivos con la red actual (solo cambia el de la acción que se hizo en cada experiencia) y entrena unas épocas. Tras $20$ rondas, la política voraz de la red ya coincide con la óptima en $10$ de las $13$ casillas, aunque sus valores aún están lejos de los óptimos ($-0{,}04$ frente a $0{,}37$ en la salida), y aunque el agente nunca ha seguido una política buena: solo ha explorado al azar. Es un método fuera de política, como Q-learning. Tarda unos segundos.
+
+   ~~~~ Julia live
+   include("NN.jl")                    # la librería de redes neuronales
+   using .NN
+   Random.seed!(1)
+
+   casillas = [s for s in mundo.estados if s isa Tuple && acciones(mundo, s) != [:salir]]
+   memoria = filter(e -> e[2] != :salir, experiencias(mundo, casillas; n = 3000))  # (s, a, r, s′) al azar
+   ACCIONES = [:arriba, :abajo, :izquierda, :derecha]
+   describir(s) = Float32[(s[1] - 2.5) / 1.5, (s[2] - 2.5) / 1.5]    # la red solo ve las coordenadas
+   X = reduce(vcat, [permutedims(describir(s)) for (s, a, r, s′) in memoria])
+
+   # Valor del estado siguiente de cada experiencia: lo da la red, salvo en las casillas terminales
+   sig_red = [i for (i, e) in enumerate(memoria) if acciones(mundo, e[4]) != [:salir]]
+   X_sig = reduce(vcat, [permutedims(describir(memoria[i][4])) for i in sig_red])
+   valor_final = [acciones(mundo, e[4]) == [:salir] ? Float32(recompensa(mundo, e[4], :salir)) : 0f0 for e in memoria]
+
+   red = Network([2, 32, 32, 4], [relu, relu, lineal])        # una salida por acción: Q(s, a)
+   for ronda in 1:20
+       siguiente = copy(valor_final)
+       siguiente[sig_red] = vec(maximum(predecir(red, X_sig), dims = 2))   # max_a′ Q(s′, a′)
+       Y = predecir(red, X)                                # objetivos: lo que ya predice la red...
+       for (k, (s, a, r, s′)) in enumerate(memoria)
+           Y[k, findfirst(==(a), ACCIONES)] = r + Float32(mundo.γ) * siguiente[k]   # ...salvo en la acción hecha
+       end
+       fit!(red, X, Y; epochs = 15, batch_size = 64, optimizer = Adam(eta = 0.003), verbose = false)
+   end
+
+   Q_red = predecir(red, reduce(vcat, [permutedims(describir(s)) for s in casillas]))
+   π_red = Dict(s => ACCIONES[argmax(Q_red[i, :])] for (i, s) in enumerate(casillas))
+   U_red = merge(Dict(s => Float64(maximum(Q_red[i, :])) for (i, s) in enumerate(casillas)),
+                 Dict(s => vi.U[s] for s in mundo.estados if s isa Tuple && !(s in casillas)))
+   println("Casillas en las que la red no elige la acción óptima: ", [s for s in casillas if π_red[s] != vi.π[s]])
+   juntar(dibujar_valores(U_red; politica = π_red, flechas = FLECHAS, titulo = "Q aprendida por la red"),
+          dibujar_valores(vi.U; politica = vi.π, flechas = FLECHAS, titulo = "Iteración del valor"))
+   ~~~~
+
+Con tan pocas rondas, los valores que aprende la red quedan bastante por debajo de los óptimos (lo que se parece es la política, no los números), y algunos fallos se deben solo a eso: los valores aún no se han ajustado. Con más rondas los valores se acercan, y los fallos que quedan aparecen, sobre todo, en casillas en las que dos acciones son casi igual de buenas, y en las que la red, que tiene que dar una función "suave" de las coordenadas, no distingue bien los detalles. En el proyecto *Q-learning con una red neuronal* se estudia este método en mundos más grandes, en los que la tabla ya no es viable.
+
+### Gradiente de la política: REINFORCE
+
+Todos los métodos anteriores aprenden **valores** ($U$ o $Q$) y deducen de ellos la política. Una alternativa es aprender **directamente la política**: una política **estocástica** $\pi_\theta(a | s)$ con unos parámetros $\theta$, que se ajustan para que la utilidad esperada sea máxima. Son los **métodos de gradiente de la política**, y tienen dos ventajas: funcionan bien con acciones continuas (el ángulo de un volante, la fuerza de un motor), en las que calcular $\max_a Q(s, a)$ es un problema de optimización en sí mismo, y pueden aprender políticas estocásticas, que en algunos problemas (como los juegos con información oculta) son las óptimas.
+
+La forma más sencilla de política parametrizada es una **softmax**, con una preferencia $\theta(s, a)$ por cada acción en cada estado:
+$$\pi_\theta(a | s) = \frac{e^{\theta(s, a)}}{\sum_b e^{\theta(s, b)}}$$
+(en problemas grandes, las preferencias las da una red neuronal a partir de una descripción del estado, como en el apartado anterior).
+
+!!!side:#
+   {@williams1992}.
+!!!def:#reinforce REINFORCE
+   Tras cada episodio $s_1, a_1, r_1, s_2, a_2, r_2, \dots$, jugado con la política actual, para cada paso $t$ se calcula la utilidad obtenida desde ese paso, $G_t = r_t + \gamma\, r_{t+1} + \gamma^2 r_{t+2} + \cdots$, y se actualizan los parámetros $^#$:
+   $$\theta \leftarrow \theta + \alpha\, \gamma^{t-1} \big(G_t - b\big)\, \nabla_\theta \log \pi_\theta(a_t | s_t)$$
+   donde $b$ es una **línea base** (por ejemplo, la utilidad media de los episodios anteriores). Con la softmax, $\frac{\partial}{\partial \theta(s_t, a)} \log \pi_\theta(a_t | s_t) = \mathbf{1}[a = a_t] - \pi_\theta(a | s_t)$.
+
+La idea es muy intuitiva: si un episodio sale **mejor** de lo habitual ($G_t > b$), se aumenta la probabilidad de las acciones que se hicieron en él; si sale **peor**, se disminuye. El **teorema del gradiente de la política** garantiza que, en media, esta actualización sigue la dirección del gradiente de la utilidad esperada: es un **ascenso por gradiente**, como el descenso del gradiente que veremos en el capítulo de [Búsqueda por Optimización](../Optimizacion/index.html), pero **estocástico**: el gradiente no se calcula, se estima con episodios. Restar la línea base no cambia esa media, pero reduce mucho la **varianza** de la estimación: sin ella, como casi todas las utilidades son del mismo signo, todas las acciones se refuerzan (o se castigan) a la vez.
+
+!!!code: Pruébalo: REINFORCE en el mundo de casillas
+   REINFORCE aprende una política softmax en el mundo del capítulo durante $3000$ episodios. A la izquierda, la acción más probable en cada casilla (y el valor de esa política, calculado con `evaluar_politica`); a la derecha, la utilidad de cada episodio (media móvil de $100$), con y sin línea base. Al final, la política es casi determinista en las casillas del camino a la meta, pero puede ser mala en las que casi nunca visita: como Q-learning, solo aprende de donde pasa. Prueba con otras tasas de aprendizaje (`α = 0.02`, `α = 0.5`).
+
+   ~~~~ Julia live
+   rf = reinforce(mundo, (4, 1); episodios = 3000, α = 0.1, semilla = 1)
+   rf_sin = reinforce(mundo, (4, 1); episodios = 3000, α = 0.1, linea_base = false, semilla = 1)
+   println("Probabilidades de cada acción en la salida (", join(acciones(mundo, (4, 1)), ", "), "): ",
+           round.(politica_softmax(mundo, rf.θ, (4, 1)), digits = 3))
+   movil(v) = [sum(v[k-99:k]) / 100 for k in 100:length(v)]
+   juntar(dibujar_valores(evaluar_politica(mundo, rf.π); politica = rf.π, flechas = FLECHAS, titulo = "REINFORCE"),
+          dibujar_curvas(["con línea base" => movil(rf.utilidades), "sin línea base" => movil(rf_sin.utilidades)];
+                         xlabel = "Episodio", ylabel = "Utilidad (media móvil)", umbral = vi.U[(4, 1)]))
+   ~~~~
+
+Los métodos de gradiente de la política son la base de muchos de los grandes éxitos recientes del aprendizaje por refuerzo: las **redes de política** de AlphaGo (que también usaban MCTS, como el proyecto *Un pequeño AlphaZero*), los algoritmos *actor-crítico* (que combinan una política y una función de valor que hace de línea base) o el ajuste de los grandes modelos de lenguaje con las preferencias humanas (RLHF). En todos ellos, la política es una red neuronal, y aquí el aprendizaje por refuerzo se encuentra por completo con el aprendizaje automático, que veremos en la segunda parte del libro.
+
+## Referencias
+
+<div class="referencias" data-lecturas="sutton2018,kochenderfer2022,russell2020,puterman1994,watkins1992"></div>

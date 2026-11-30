@@ -1,0 +1,680 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Programar en Julia
+
+
+[Julia](http://julialang.org) es un lenguaje de programación científica gratuito y de código abierto. Es un lenguaje relativamente nuevo que se inspira en lenguajes como Python, MATLAB y R. Se seleccionó para su uso en el libro  porque es lo suficientemente de alto nivel (a diferencia de lenguajes como C++, Julia no requiere que los programadores se preocupen por la gestión de la memoria y otros detalles de bajo nivel, aunque permite el control de bajo nivel cuando es necesario) para que los algoritmos puedan expresarse de forma compacta y legible, a la vez que son rápidos (a diferencia de otros lenguajes de alto nivel, como Python, que solo pueden competir en velocidad apoyándose en librerías externas que dificultan la comprensión del código). En esta entrada introducimos los conceptos necesarios para entender el código usado en los distintos capítulos del libro, omitiendo muchas de las características avanzadas del lenguaje.
+
+!!!note: Pruébalo mientras lees
+   Los bloques de código de esta página se pueden **ejecutar y modificar** (botón **▶ Ejecutar**) con el [servidor del libro](../../Julia/Servidor/index.html): se ejecutan como en la consola de Julia, línea a línea, y debajo de cada una aparece su resultado (`julia>` y lo que respondería la consola). Una línea que termina en `;` no muestra su resultado. Los bloques de la página comparten la sesión: lo que define uno lo ven los siguientes. Sin el servidor, se muestran los resultados guardados.
+
+## Tipos
+Julia tiene una variedad de tipos básicos que pueden representar datos dados como valores de verdad, números, cadenas, matrices, tuplas y diccionarios. Los usuarios también pueden definir sus propios tipos. Esta sección explica cómo utilizar algunos de los tipos básicos y cómo definir nuevos tipos.
+
+### Booleanos
+El tipo booleano en Julia, escrito como `Bool`, incluye los valores `true` y `false`. Podemos asignar estos valores a las variables. Los nombres de las variables pueden ser cualquier cadena de caracteres, incluyendo Unicode, con algunas restricciones.
+~~~~ Julia live repl
+α = true
+done = false
+~~~~
+El nombre de la variable aparece a la izquierda del signo igual; el valor que se va a asignar a la variable está a la derecha.
+
+Podemos hacer asignaciones en la consola de Julia. La consola, o REPL (por read, eval, print, loop), devolverá una respuesta a la expresión evaluada. El símbolo `#` indica que el resto de la línea es un comentario.
+~~~~ Julia live repl
+x = true
+y = false;   # El punto y coma suprime la salida de la consola
+typeof(x)
+x == y       # test de igualdad
+~~~~
+Se admiten los operadores booleanos habituales:
+~~~~ Julia live repl
+!x       # not
+x && y   # and
+x || y   # or
+~~~~
+
+### Números
+Julia soporta números enteros y de punto flotante, como se muestra aquí:
+
+~~~~ Julia live repl
+typeof(42)
+typeof(42.0)
+~~~~
+
+Aquí, `Int64` denota un entero de 64 bits, y `Float64` denota un valor de punto flotante de 64 bits. Podemos realizar las operaciones matemáticas estándar:
+
+~~~~ Julia live repl
+x = 4
+y = 2
+x + y
+x - y
+x * y
+x / y
+x ^ y        # exponenciación
+x % y        # resto de la división
+div(x, y)    # La división truncada devuelve un número entero
+~~~~
+
+Ten en cuenta que el resultado de `x / y` es un `Float64`, incluso cuando `x` e `y` son enteros. También podemos realizar estas operaciones al mismo tiempo que una asignación. Por ejemplo, `x += 1` es la abreviatura de `x = x + 1`.
+
+También podemos hacer comparaciones:
+~~~~ Julia live repl
+3 > 4
+3 >= 4
+3 ≥ 4    # unicode también funciona, usa \ge[tab] en la consola
+3 < 4
+3 <= 4
+3 ≤ 4    # unicode también funciona, usa \le[tab] en la consola
+3 == 4
+3 < 4 < 5
+~~~~
+
+### Cadenas
+Una cadena es un array de caracteres. Las cadenas no se utilizan mucho en este libro, excepto para informar de ciertos errores. Un objeto de tipo `String` puede ser construido usando caracteres `"` . Por ejemplo:
+
+~~~~ Julia live repl
+x = "optimal"
+typeof(x)
+~~~~
+
+### Símbolos
+
+Un símbolo representa un identificador. Puede escribirse con el operador `:` o construirse a partir de cadenas:
+~~~~ Julia live repl
+:A
+:Battery
+Symbol("Failure")
+~~~~
+
+### Vectores
+
+Un vector es una matriz unidimensional que almacena una secuencia de valores. Podemos construir un vector utilizando corchetes, separando los elementos por comas:
+
+~~~~ Julia live repl
+x = [];                          # vector vacío
+x = trues(3);                    # Vector booleano que contiene tres trues
+x = ones(3);                     # vector de tres 1s
+x = zeros(3);                    # vector de tres 0s
+x = rand(3);                     # vector de tres números aleatorios entre 0 y 1
+x = [3, 1, 4];                   # vector de enteros
+x = [3.1415, 1.618, 2.7182];     # vector de flotantes
+~~~~
+
+Se puede utilizar el método de comprensión para crear vectores. Para ello, se recorre una colección (posiblemente con filtrado) con el fin de operar sobre sus elementos y generar un vector nuevo:
+
+~~~~ Julia live repl
+[sin(x) for x in 1:5]
+[x for x in 1:10 if x%2==0]
+~~~~
+
+Podemos inspeccionar el tipo de un vector (obsérvese que un vector es un alias para un tipo de array):
+
+~~~~ Julia live repl
+typeof([3, 1, 4]) # Matriz unidimensional de Int64s
+typeof([3.1415, 1.618, 2.7182]) # Matriz unidimensional de Float64s
+Vector{Float64} # alias para un array unidimensional
+~~~~
+
+La forma más común de acceder a los elementos de un vector es por medio del índice de sus elementos. Indexamos en vectores utilizando corchetes, y **el índice comienza en 1**:
+
+~~~~ Julia live repl
+x[1]     # el primer elemento está indexado por 1
+x[3]     # tercer elemento
+x[end]   # usa end para referirse al final de la matriz
+x[end-1] # esto devuelve el penúltimo elemento
+~~~~
+
+Podemos extraer un rango de elementos de un array. Los rangos se especifican utilizando la notación de dos puntos:
+
+~~~~ Julia live repl
+x = [1, 2, 5, 3, 1]
+x[1:3]    # saca los tres primeros elementos
+x[1:2:end] # saca todos los demás elementos
+x[end:-1:1] # saca todos los elementos en orden inverso
+~~~~
+
+#### Operaciones que mutan valores
+Podemos realizar diversas operaciones con matrices. En general, el signo de exclamación al final de los nombres de las funciones se utiliza para indicar que la función muta (es decir, cambia) la entrada:
+
+~~~~ Julia live repl
+length(x)
+[x, x]  # vector de vectores
+push!(x, -1)   # añade un elemento al final
+pop!(x)   # elimina un elemento del final
+append!(x, [2, 3])   # concatena [2, 3] al final de x
+sort!(x)   # ordena los elementos, alterando el mismo vector
+sort(x);   # ordena los elementos como un nuevo vector
+x[1] = 2; print(x) # cambia el primer elemento a 2
+x = [1, 2];
+y = [3, 4];
+x + y   # sumar vectores
+3x - [1, 2]   # multiplica por un escalar y resta
+using LinearAlgebra
+dot(x, y)    # producto escalar disponible después de usar LinearAlgebra
+x⋅y          # producto escalar utilizando el carácter unicode, usa \cdot[tab] en la consola
+prod(y)      # producto de todos los elementos de y
+~~~~
+
+#### Aplicación punto a punto
+
+A menudo es útil aplicar las funciones elemento a elemento a los vectores, lo que llama también **broadcasting**. Con los operadores infijos (p. ej., `+`, `*` y `^`), se antepone un punto para indicar la aplicación es elemento a elemento. Con funciones prefijo, como `sqrt` y `sin`, el punto se coloca después:
+
+~~~~ Julia live repl
+x .* y   # multiplicación elemento a elemento
+x .^ 2   # cuadrado elemento a elemento
+sin.(x)   # aplicación de sin elemento a elemento
+sqrt.(x) # aplicación de sqrt elemento a elemento
+~~~~
+
+### Matrices
+
+Una matriz es un conjunto bidimensional de valores. Al igual que un vector, se construye utilizando corchetes, y al igual que estos, son realmente un alias para un tipo particular de array. Utilizamos espacios para delimitar los elementos de una misma fila y punto y coma para delimitar las filas. También podemos indexar en la matriz y sacar submatrices utilizando rangos:
+
+~~~~ Julia live repl
+X = [1 2 3; 4 5 6; 7 8 9; 10 11 12];
+typeof(X)    # una matriz bidimensional de Int64s
+X[2]    # segundo elemento utilizando la ordenación columna-mayor
+X[3,2]   # elemento en la tercera fila y la segunda columna
+X[1,:]   # extrae la primera fila
+X[:,2]   # extrae la segunda columna
+X[:,1:2]   # extrae las dos primeras columnas
+X[1:2,1:2]  # extrae una submatriz de 2x2 de la parte superior izquierda de x
+Matrix{Float64} # alias para una matriz bidimensional
+~~~~
+
+También podemos construir una variedad de matrices especiales y utilizar comprensiones de matrices:
+
+~~~~ Julia live repl
+Matrix(1.0I, 3, 3)   # Matriz identidad 3x3
+Matrix(Diagonal([3, 2, 1]))   # Matriz diagonal 3x3 con 3, 2, 1 en la diagonal
+zeros(3,2)   # Matriz 3x2 de ceros
+rand(3,2)   # Matriz aleatoria 3x2
+[sin(x + y) for x in 1:3, y in 1:2] # comprensión matricial
+~~~~
+
+Las operaciones de matrices incluyen las siguientes:
+
+~~~~ Julia live repl
+X'    # transposición conjugada compleja
+3X .+ 2   # multiplicando por un escalar y sumando un escalar
+X = [1 3; 3 1]; # crear una matriz invertible
+inv(X)   # inversion
+pinv(X)   # pseudoinversa (requiere LinearAlgebra)
+det(X)   # determinante (requiere LinearAlgebra)
+[X X]   # concatenación horizontal, igual que hcat(X, X)
+[X; X]   # concatenación vertical, igual que vcat(X, X)
+sin.(X)   # aplicación de sin elemento a elemento
+map(sin, X)    # aplicación de sin elemento a elemento
+vec(X)   # reestructurar una matriz como un vector
+~~~~
+
+### Tuplas
+Una tupla es una lista ordenada de valores, potencialmente de diferentes tipos. Se construyen con paréntesis. Son similares a los vectores, pero no pueden ser mutados:
+
+~~~~ Julia live repl
+x = ()   # la tupla vacía
+isempty(x)
+x = (1,) # las tuplas de un elemento necesitan la coma final
+typeof(x)
+x = (1, 0, [1, 2], 2.5029, 4.6692) # el tercer elemento es un vector
+typeof(x)
+x[2]
+x[end]
+x[4:end]
+length(x)
+x = (1, 2)
+a, b = x;
+a
+b
+~~~~
+
+### Tuplas con nombre
+
+Una tupla con nombre es como una tupla, pero cada entrada tiene su propio nombre:
+
+~~~~ Julia live repl
+x = (a=1, b=-Inf)
+x isa NamedTuple
+x.a
+a, b = x;
+a
+(; :a=>10)
+(; :a=>10, :b=>11)
+merge(x, (d=3, e=10))
+~~~~
+
+### Diccionarios
+Un diccionario es una colección de pares *clave-valor*. Los pares clave-valor se indican con un operador de doble flecha `=>`. Podemos indexar en un diccionario utilizando corchetes, al igual que con las matrices y las tuplas:
+
+~~~~ Julia live repl
+x = Dict(); # diccionario vacío
+x[3] = 4 # asociar la clave 3 con el valor 4
+x = Dict(3=>4, 5=>1) # crear un diccionario con dos pares clave-valor
+x[5]   # devuelve el valor asociado a la clave 5
+haskey(x, 3) # comprueba si el diccionario tiene la clave 3
+haskey(x, 4) # comprueba si el diccionario tiene la clave 4
+~~~~
+
+### Tipos compuestos (estructuras)
+
+Un tipo compuesto, o estructura,  es una colección de campos con nombre. Por defecto, una instancia de un tipo compuesto es inmutable (es decir, no puede cambiar). Usamos la palabra clave `struct` y luego le damos un nombre al nuevo tipo y enumeramos los nombres de los campos:
+
+~~~~ Julia live repl
+struct A
+    a
+    b
+end
+~~~~
+
+Añadir la palabra clave `mutable` hace que una instancia pueda cambiar:
+
+~~~~ Julia live repl
+mutable struct B
+    a
+    b
+end
+~~~~
+
+Los tipos compuestos se construyen con paréntesis, entre los que se pasan valores para cada campo:
+
+~~~~ Julia live repl
+x = A(1.414, 1.732)
+~~~~
+
+El operador de doble punto puede utilizarse para especificar el tipo de cualquier campo (lo llamamos `ATipado`, porque en una misma sesión no se puede volver a definir `A`):
+
+~~~~ Julia live repl
+struct ATipado
+    a::Int64
+    b::Float64
+end
+ATipado(1, 2.5)
+~~~~
+
+Estas anotaciones de tipo requieren que pasemos un `Int64` para el primer campo y un `Float64` para el segundo. Por razones de compacidad, no utilizaremos anotaciones de tipo, pero es a expensas del rendimiento. Las anotaciones de tipo permiten a Julia mejorar el rendimiento en tiempo de ejecución porque el compilador puede optimizar el código subyacente para tipos específicos.
+
+### Tipos abstractos
+
+Hasta ahora hemos discutido los tipos concretos, que son tipos que podemos construir. Sin embargo, los tipos concretos son sólo una parte de la jerarquía de tipos. También hay tipos abstractos, que son supertipos de tipos concretos y otros tipos abstractos.
+
+Podemos explorar la jerarquía de tipos del tipo `Float64`, que se muestra en el esquema siguiente, utilizando las funciones de `supertype` y `subtype`:
+
+```none
+Any
+├─ Number
+│  ├─ Real
+│  │  ├─ AbstractFloat
+│  │  │  ├─ BigFloat
+│  │  │  ├─ Float16
+│  │  │  ├─ Float32
+│  │  │  └─ Float64
+│  │  └─ … (Integer, Rational...)
+│  └─ … (Complex)
+└─ … (String, Array...)
+```
+
+~~~~ Julia live repl
+supertype(Float64)
+supertype(AbstractFloat)
+supertype(Real)
+supertype(Number)
+supertype(Any)    # Any está en la cima de la jerarquía
+using InteractiveUtils   # necesario para utilizar subtipos en scripts
+subtypes(AbstractFloat) # diferentes tipos de AbstractFloats
+subtypes(Float64)   # Float64 no tiene subtipos
+~~~~
+
+Podemos definir nuestros propios tipos abstractos:
+
+~~~~ Julia live repl
+abstract type C end
+abstract type D <: C end    # D es un subtipo abstracto de C
+struct E <: D               # E es un tipo compuesto que es un subtipo de D
+    a
+end
+~~~~
+
+### Tipos paramétricos
+
+Julia soporta tipos paramétricos, que son tipos que toman parámetros. Los parámetros de un tipo paramétrico se dan entre llaves y delimitados por comas. Ya hemos visto un tipo paramétrico con nuestro ejemplo del diccionario:
+
+~~~~ Julia live repl
+x = Dict(3=>1.4, 1=>5.9)
+~~~~
+
+Para los diccionarios, el primer parámetro especifica el tipo de clave, y el segundo parámetro especifica el tipo de valor. El ejemplo tiene claves `Int64` y valores `Float64`, haciendo que el diccionario sea del tipo `Dict{Int64,Float64}`. Julia fue capaz de inferir estos tipos en base a la entrada, pero podríamos haberlo especificado explícitamente:
+
+~~~~ Julia live repl
+x = Dict{Int64,Float64}(3=>1.4, 1=>5.9);
+~~~~
+
+Aunque es posible definir nuestros propios tipos paramétricos, nosotros no lo haremos.
+
+## Funciones
+
+Una función asigna sus argumentos, dados como una tupla, a un resultado que se devuelve.
+
+### Funciones con nombre
+
+Una forma de definir una función con nombre es utilizar la palabra clave `function`, seguida del nombre de la función y una tupla de nombres de argumentos:
+
+~~~~ Julia live repl
+function f(x, y)
+    return x + y
+end
+~~~~
+
+También podemos definir funciones de forma compacta utilizando la forma de asignación:
+
+~~~~ Julia live repl
+f(x, y) = x + y;
+f(3, 0.1415)
+~~~~
+
+### Funciones anónimas
+
+Una función anónima no recibe un nombre, aunque puede ser asignada a una variable con nombre. Una forma de definir una función anónima es utilizar el operador `->`:
+
+~~~~ Julia live repl
+h = x -> x^2 + 1     # asignar una función anónima con entrada x a una variable h
+h(3)
+g(f, a, b) = [f(a), f(b)]; # aplica la función f a a y b y devuelve el array
+g(h, 5, 10)
+g(x->sin(x)+1, 10, 20)
+~~~~
+
+### Objetos invocables
+
+Podemos definir un tipo y asociar funciones a él, permitiendo que los objetos de ese tipo sean invocables:
+
+~~~~ Julia live repl
+(x::A)() = x.a + x.b     # añadir una función de cero argumentos al tipo A definido anteriormente
+(x::A)(y) = y*x.a + x.b  # añadir una función de un solo argumento
+x = A(22, 8);
+x()
+x(2)
+~~~~
+
+### Argumentos opcionales
+
+Podemos asignar un valor por defecto a un argumento, haciendo que la especificación de ese argumento sea opcional:
+
+~~~~ Julia live repl
+f(x=10) = x^2;
+f()
+f(3)
+f(x, y, z=1) = x*y + z;
+f(1, 2, 3)
+f(1, 2)
+~~~~
+
+### Argumentos de palabra clave
+
+Las funciones pueden utilizar argumentos de palabra clave, que son argumentos que se nombran cuando se llama a la función. Los argumentos de palabra clave se dan después de todos los argumentos posicionales. Se coloca un punto y coma antes de las palabras clave, separándolas de los demás argumentos:
+
+~~~~ Julia live repl
+f(; x = 0) = x + 1;
+f()
+f(x = 10)
+f(x, y = 10; z = 2) = (x + y)*z;
+f(1)
+f(2, z = 3)
+f(2, 3)
+f(2, 3, z = 1)
+~~~~
+
+### Dispatch
+
+Los tipos de los argumentos pasados a una función pueden ser especificados usando el operador de dos puntos dobles. Si se proporcionan múltiples métodos de la misma función, Julia ejecutará el método apropiado. El mecanismo para elegir el método a ejecutar se llama _dispatch_:
+
+~~~~ Julia live repl
+f(x::Int64) = x + 10;
+f(x::Float64) = x + 3.1415;
+f(1)
+f(1.0)
+f(1.3)
+~~~~
+
+Se utilizará el método con la signatura de tipo que mejor se ajuste a los tipos de los argumentos dados:
+
+~~~~ Julia live repl
+f(x) = 5;
+f(x::Float64) = 3.1415;
+f([3, 2, 1])
+f(0.00787499699)
+~~~~
+
+### Splatting
+
+A menudo es útil dividir los elementos de un vector o una tupla en los argumentos de una función utilizando el operador `...`:
+
+~~~~ Julia live repl
+f(x,y,z) = x + y - z;
+a = [3, 1, 2];
+f(a...)
+b = (2, 2, 0);
+f(b...)
+c = ([0,0],[1,1]);
+f([2,2], c...)
+~~~~
+
+## Control de flujo
+
+Podemos controlar el flujo de nuestros programas utilizando la evaluación condicional y los bucles.
+
+### Evaluación condicional
+
+La evaluación condicional comprobará el valor de una expresión booleana y luego evaluará el bloque de código apropiado. Una de las formas más comunes de hacer esto es con una sentencia `if`:
+
+~~~~ Julia live repl
+x, y = 3, 5
+if x < y
+    println("x es menor que y")     # se ejecuta si x < y
+elseif x > y
+    println("x es mayor que y")     # se ejecuta si x > y
+else
+    println("x e y son iguales")    # se ejecuta si x == y
+end
+~~~~
+
+También podemos utilizar el operador ternario con su sintaxis de signos de interrogación y dos puntos. Comprueba la expresión booleana antes del signo de interrogación. Si la expresión se evalúa como verdadera, entonces devuelve lo que viene antes de los dos puntos; de lo contrario, devuelve lo que viene después de los dos puntos:
+
+~~~~ Julia live repl
+positivo(x) = x > 0 ? x : 0;
+positivo(-10)
+positivo(10)
+~~~~
+
+### Bucles
+
+Un bucle permite la evaluación repetida de expresiones. Un tipo de bucle es el bucle `while`, que evalúa repetidamente un bloque de expresiones hasta que se cumpla la condición especificada tras la palabra clave `while`. El siguiente ejemplo suma los valores del array `x`:
+
+~~~~ Julia live repl
+X = [1, 2, 3, 4, 6, 8, 11, 13, 16, 18]
+s = 0
+while !isempty(X)
+    s += pop!(X)
+end
+s
+X               # pop! lo ha vaciado
+~~~~
+
+Otro tipo de bucle es el bucle `for`, que utiliza la palabra clave `for`. El siguiente ejemplo también sumará los valores del array `x` pero no modificará `x`:
+
+~~~~ Julia live repl
+X = [1, 2, 3, 4, 6, 8, 11, 13, 16, 18]
+s = 0
+for y in X
+    s += y
+end
+s
+X               # sin cambios
+~~~~
+
+La palabra clave `in` puede sustituirse por `=` o `∈`. El siguiente bloque de código es equivalente:
+
+~~~~ Julia live repl
+X = [1, 2, 3, 4, 6, 8, 11, 13, 16, 18]
+s = 0
+for i = 1:length(X)
+    s += X[i]
+end
+s
+~~~~
+
+### Iteradores
+
+Podemos iterar sobre colecciones en contextos como los bucles `for` y las comprensiones de arrays. Para demostrar varios iteradores, utilizaremos la función `collect`, que devuelve un array de todos los elementos generados por un iterador:
+
+~~~~ Julia live repl
+X = ["feed", "sing", "ignore"];
+collect(enumerate(X))            # devuelve el recuento y el elemento
+collect(eachindex(X))            # equivalente a 1:length(X)
+Y = [-5, -0.5, 0];
+collect(zip(X, Y))               # iterar sobre múltiples iteradores simultáneamente
+using Combinatorics                     # (paquete Combinatorics, del entorno del libro)
+collect(powerset(X))                    # iterar sobre todos los subconjuntos
+collect(eachindex(X))            # iterar sobre los índices de una colección
+Z = [1 2; 3 4; 5 6];
+import Base.Iterators: product
+collect(product(X,Y))            # iterar sobre el producto cartesiano de múltiples iteradores
+~~~~
+
+## Salidas
+
+### Salida a ficheros
+
+Una opción para una salida diferente es enviar las salidas a un archivo en lugar de a la consola. Esto se hace en tres pasos:
+
+1. Abrir un archivo en el que se pueda escribir (denotado por el parámetro `"w"`) y guardarlo en una variable, para poder referirnos a él. El nombre de archivo es una ruta relativa a la carpeta actual, que puede verse con `pwd()`. Si no existe ningún fichero con esa ruta, se crea.
+2. Escribir en el fichero, utilizando funciones como `print`, `println` o `show` con el fichero como primer argumento.
+3. Cerrar el fichero, para que se grabe.
+
+~~~~ Julia live repl
+a = [1, 2, 3, 4]
+fichero = open("texto.txt", "w")     # 1. abrir para escribir
+println(fichero, a)                  # 2. escribir
+close(fichero)                       # 3. cerrar (y grabar)
+read("texto.txt", String)            # leemos el fichero entero, para comprobarlo
+~~~~
+
+Si todo lo que hay que escribir está listo, se puede hacer en una única sentencia `do`, que cierra el fichero automáticamente al terminar (aunque se produzca un error):
+
+~~~~ Julia live repl
+open("texto.txt", "w") do fichero
+    println(fichero, a)
+    println(fichero, "otra línea")
+end
+readlines("texto.txt")               # el contenido, línea a línea
+~~~~
+
+(Los bloques de esta página escriben sus ficheros en una carpeta temporal del servidor; en VS Code, en la carpeta actual.)
+
+### Tablas
+
+Para trabajar con datos en forma de tabla usaremos el paquete `DataFrames` (lo usan las prácticas de *Machine Learning*): cada columna tiene un nombre y un tipo, y se pueden seleccionar filas, añadir columnas calculadas, ordenar, agrupar...
+
+~~~~ Julia live repl
+using DataFrames
+tabla = DataFrame(nombre = ["Ana", "Luis", "Eva", "Juan"], nota = [7.5, 4.0, 9.2, 6.1])
+tabla.aprobado = tabla.nota .>= 5;       # una columna nueva, calculada a partir de otra
+tabla
+tabla[tabla.aprobado, :]                 # solo las filas de los aprobados
+sort(tabla, :nota, rev = true)           # ordenada por la nota, de mayor a menor
+~~~~
+
+Con el paquete `CSV` se guardan en ficheros de texto y se leen de vuelta (las prácticas leen así sus datos, con `leer_dataset` de [`ML_Utils.jl`](../../Julia/IALib/ML_Utils.jl)):
+
+~~~~ Julia live repl
+using CSV
+CSV.write("notas.csv", tabla)
+read("notas.csv", String)                # el fichero, tal cual
+CSV.read("notas.csv", DataFrame)         # y de vuelta como tabla
+~~~~
+
+Para escribir números con un formato concreto (decimales, ancho de columna...), la macro `@printf` del paquete `Printf` funciona como en C:
+
+~~~~ Julia live repl
+using Printf
+for fila in eachrow(tabla)
+    @printf("%-6s %5.2f\n", fila.nombre, fila.nota)
+end
+~~~~
+
+### Gráficas
+
+Las gráficas se hacen con el paquete `Plots`. La función `plot` crea una figura y `plot!` (con `!`, porque modifica la figura) le añade más elementos:
+
+~~~~ Julia live repl
+using Plots
+x = range(0, 2π, length = 100);
+plot(x, sin.(x), label = "sen(x)", xlabel = "x");
+plot!(x, cos.(x), label = "cos(x)")
+~~~~
+
+En el apéndice [Gráficos con Plots](../Graficos_con_Plots/index.html) hay muchos más ejemplos. Para dibujar lo que aparece en los capítulos (tableros, grafos, laberintos, fronteras de decisión, curvas de un entrenamiento...) no hace falta conocer Plots: la librería del libro [`Vis.jl`](../../Julia/IALib/Vis.jl) tiene funciones que lo hacen en una línea (su recorrido completo está en [`Ejemplos_Vis.jl`](../../Julia/Practicas/Visualizacion/Ejemplos_Vis.jl)):
+
+~~~~ Julia live repl
+include("Vis.jl")                       # en un fichero de prácticas: include("../../IALib/Vis.jl")
+dibujar_curvas(["sen" => sin.(x), "cos" => cos.(x)]; x = x, titulo = "Con Vis.jl")
+dibujar_reinas([2, 4, 1, 3])            # una solución del problema de las 4 reinas
+~~~~
+
+## Paquetes
+
+Un paquete es una colección de código de Julia (y, a veces, de otras bibliotecas) que se carga para disponer de funcionalidades adicionales. Para usar un paquete, se carga con `using`:
+
+~~~~ Julia live repl
+using Statistics                          # medias, varianzas, medianas...
+mean([2, 4, 9]), median([2, 4, 9]), std([2, 4, 9])
+~~~~
+
+Los paquetes que usa el libro (`Plots`, `DataFrames`, `CSV`, `StatsBase`, `DataStructures`, `Combinatorics`...) están en el **entorno del libro**: la lista está en el fichero `Project.toml` de la carpeta `IAJulia`, y las versiones exactas, en `Manifest.toml`. No hay que instalarlos uno a uno: se instalan todos la primera vez que se arranca el servidor del libro (o al abrir la carpeta `IAJulia` en VS Code), como se explica en [Empieza aquí](../../Julia/empieza.html).
+
+Para tus propios proyectos puedes añadir otros paquetes registrados, por ejemplo `Graphs` (para trabajar con grafos):
+
+~~~~ Julia
+using Pkg
+Pkg.add("Graphs")      # lo añade al entorno activo
+Pkg.update()           # actualiza los paquetes del entorno
+~~~~
+
+o, de forma equivalente, desde el **modo de paquetes** de la consola, al que se entra pulsando `]` (y del que se sale con la tecla de borrar); el indicador muestra el entorno activo:
+
+~~~~none
+julia> ]
+(IAJulia) pkg> add Graphs
+(IAJulia) pkg> status
+~~~~
+
+Tienes más información sobre los paquetes y los entornos en el apéndice [Instalar Julia, paquetes y entornos](../Instalar_Julia/index.html).
+
+### Módulos
+
+Un **módulo** es un espacio de nombres propio: lo que se define dentro no se mezcla con lo de fuera. Lo que el módulo **exporta** (`export`) queda disponible tras `using`; lo demás se alcanza escribiendo el nombre del módulo delante:
+
+~~~~ Julia live repl
+module Saludos
+export hola
+hola(nombre) = "¡Hola, $(nombre)!"
+adios(nombre) = "Adiós, $(nombre)"
+end
+using .Saludos           # el punto: un módulo definido aquí, no un paquete instalado
+hola("Ada")
+Saludos.adios("Ada")     # no exportado: con el nombre del módulo delante
+~~~~
+
+Los paquetes son módulos. Las **librerías del libro** (en `Julia/IALib`), en cambio, son casi todas ficheros sin módulo: tras `include("Search.jl")` todo lo que definen está a mano, sin más.
+
+¿Y si dos librerías usan el mismo nombre? Para las **funciones** no suele ser un problema: si sus argumentos son de tipos distintos, son dos métodos de la misma función y Julia elige el que corresponde ([dispatch](#funciones/dispatch)). Por ejemplo, `aplicar(σ, t::Termino)` de `LPO.jl` aplica una sustitución a un término, y `aplicar(a::Accion, s)` de `Planificacion.jl` aplica una acción a un estado: las dos conviven en la misma sesión. Lo que sí choca son dos **tipos** con el mismo nombre, o dos métodos con exactamente los mismos tipos de argumentos. Por eso solo son módulos:
+
+- `NN.jl` (módulo `NN`): es grande (tres ficheros) y comparte nombres con las de Machine Learning (`accuracy`, `reconstruir`...).
+- `PL.jl` (módulo `PropositionalLogic`): ella y la de lógica de primer orden, `LPO.jl`, tienen cada una su propio tipo `Literal`; basta con que una de las dos sea un módulo.
+
+Con estas dos, tras el `include` hay que escribir `using`:
+
+~~~~ Julia
+include("NN.jl"); using .NN
+include("PL.jl"); using .PropositionalLogic
+~~~~
+
+Si una función suya no está exportada, se escribe con el nombre del módulo delante, como `NN.accuracy`.

@@ -1,0 +1,127 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Epílogo
+
+El libro empezó con una definición: un **agente** es un sistema que percibe su entorno y actúa sobre él, y es **racional** si elige la acción que maximiza el valor esperado de su medida de rendimiento ([Presentación](../Presentacion/index.html#agentes_inteligentes)). Treinta capítulos después, conviene volver a ella para ver qué hemos construido, qué ha cambiado en la IA de los últimos años y hacia dónde apuntan algunas de sus líneas más activas.
+
+## De vuelta al agente
+
+Todo lo que hemos programado es, de una forma u otra, una pieza de un agente: algo que le ayuda a saber qué es cierto, a decidir qué hacer, a aprender o a convivir con otros agentes.
+
+| Lo que necesita el agente | Dónde lo hemos visto |
+|---|---|
+| Representar lo que sabe y deducir lo que se sigue de ello | [Lógica Proposicional](../Logica_Proposicional/index.html), [Lógica de Primer Orden](../Logica_Primer_Orden/index.html), [Representación del Conocimiento](../Representacion_Conocimiento/index.html) |
+| Decidir qué hacer cuando conoce cómo funciona el mundo | [Satisfacción de Restricciones](../Satisfaccion_de_Restricciones/index.html), [Espacios de Estados](../Espacios_de_Estados/index.html), [Planificación](../Planificacion/index.html), [Búsqueda por Optimización](../Optimizacion/index.html) |
+| Decidir con incertidumbre o frente a un adversario | [Adversarios e Incertidumbre](../Incertidumbre/index.html), [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html), [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html) |
+| Aprender lo que no le han dicho | Toda la Parte II, de los [Fundamentos de ML](../Fundamentos_de_ML/index.html) a los [Transformers](../Transformers/index.html) |
+| Organizarse por dentro y convivir con otros agentes | Toda la Parte III, de las [Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html) a los [Sistemas de Agentes LLM](../Sistemas_de_Agentes_LLM/index.html) |
+
+Detrás de esa tabla hay dos tradiciones que han convivido desde el principio de la disciplina, como se cuenta en la [Historia de la IA](../Historia_de_la_IA/index.html):
+
+* La **simbólica**, la de la Parte I: el conocimiento se escribe de forma explícita (fórmulas, estados, restricciones, redes bayesianas) y se razona sobre él con algoritmos que dan **garantías**: DPLL decide si una fórmula es satisfactible, $A^*$ con una heurística admisible encuentra el camino óptimo, la iteración de valor converge a la política óptima. Su debilidad es que alguien tiene que escribir ese conocimiento, y el mundo real es ruidoso, ambiguo y demasiado grande para describirlo a mano.
+* La **estadística** o **conexionista**, la de la Parte II: el conocimiento se **aprende** de los datos y queda repartido en los parámetros de un modelo. Aguanta el ruido y escala a problemas que nadie sabría describir (reconocer un dígito escrito a mano, continuar un texto), pero no da garantías, cuesta explicar lo que ha aprendido y puede fallar de formas sorprendentes en cuanto los datos se apartan de los de su entrenamiento.
+
+Las dos tienen lo que le falta a la otra, y buena parte de la investigación actual consiste en combinarlas.
+
+## Lo que ha cambiado: los modelos de lenguaje como agentes
+
+El cambio más visible de los últimos años son los **grandes modelos de lenguaje**: Transformers como el del [capítulo correspondiente](../Transformers/index.html), entrenados con cantidades enormes de texto para predecir la ficha siguiente. Al hacerlo aprenden, sin que nadie lo programe, mucho conocimiento sobre el mundo y una capacidad sorprendente para seguir instrucciones.
+
+En los capítulos de [Agentes basados en LLM](../Agentes_basados_en_LLM/index.html) y [Sistemas de Agentes LLM](../Sistemas_de_Agentes_LLM/index.html) los hemos usado como **programa de agente**: el modelo recibe la percepción en forma de texto, razona en lenguaje natural y decide la siguiente acción, que muchas veces es llamar a una herramienta [@yao2023; @schick2023]. Es un agente muy general (sirve para tareas que nadie previó al construirlo), pero hemos visto también sus límites: se equivoca con seguridad, no garantiza nada de lo que responde, cada decisión cuesta tiempo y dinero, y obedece instrucciones escondidas en los datos que lee (la inyección de instrucciones).
+
+Lo interesante es **cómo** hemos corregido esos límites en esos capítulos: casi siempre, poniendo al lado del modelo una pieza simbólica de la Parte I. Un programa de Prolog comprueba lo que el modelo deduce, un planificador verifica el plan que propone, el código que escribe se ejecuta para ver si funciona [@wang2024], y un protocolo, escrito como un autómata, vigila lo que se dicen varios agentes. El modelo aporta la flexibilidad; la pieza simbólica, las garantías.
+
+## Aprender y razonar a la vez
+
+Esa combinación tiene nombre: **IA neuro-simbólica** [@garcez2023; @kautz2022]. No es una técnica concreta, sino una familia de formas de unir una parte que aprende con otra que razona. Algunas ya han aparecido en el libro.
+
+### Percibir con una red, razonar con reglas
+
+Un sudoku de $4 \times 4$ escrito a mano: cada casilla es la imagen de un dígito del $1$ al $4$, y la cuadrícula cumple las reglas (cada fila, cada columna y cada caja de $2 \times 2$ tienen los cuatro dígitos). Una red neuronal puede leer cada casilla, pero lo hace **por separado**, sin saber nada de las demás: si se equivoca en una sola de las dieciséis, la lectura de la cuadrícula está mal. Las reglas del sudoku, en cambio, relacionan las casillas entre sí, y permiten corregir a la red: de todas las cuadrículas que cumplen las reglas, nos quedamos con la que la red considera **más probable**, la que maximiza
+
+$$\sum_{\text{casillas } c} \log P_{\text{red}}(\text{dígito de } c \mid \text{imagen de } c).$$
+
+Es un problema de [satisfacción de restricciones](../Satisfaccion_de_Restricciones/index.html) con una función que optimizar: como un sudoku de $4 \times 4$ solo tiene $288$ soluciones, basta con recorrerlas todas.
+
+!!!code: Pruébalo: un sudoku leído por una red y corregido por sus reglas
+   Una red pequeña ($784 \to 32 \to 4$, de [`NN.jl`](../../Julia/IALib/NN.jl)) entrenada con solo $300$ imágenes de los dígitos $1$ a $4$ de MNIST, para que se equivoque de vez en cuando. Después, $300$ sudokus al azar, cada casilla con una imagen de prueba de su dígito, leídos de dos formas: casilla a casilla con la red, y eligiendo la solución del sudoku más probable para la red.
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")          # cargar_mnist, onehot
+   include("NN.jl"); using .NN     # la red
+   using Random, Statistics, Combinatorics
+
+   # La red: lee una imagen y da la probabilidad de cada dígito, del 1 al 4
+   X, y = cargar_mnist(6000; conjunto = :train)
+   uno_a_cuatro = findall(in(1:4), y)
+   Xtr, ytr = X[uno_a_cuatro[1:300], :], y[uno_a_cuatro[1:300]]
+   Xp, yp = cargar_mnist(3000)                           # imágenes de prueba
+   Xp, yp = Xp[in(1:4).(yp), :], yp[in(1:4).(yp)]
+   Random.seed!(1)
+   red = Network([784, 32, 4], [relu, softmax_act])
+   fit!(red, Xtr, onehot(ytr, 1:4); epochs = 30, batch_size = 16, optimizer = Adam(eta = 0.002), verbose = false)
+   P = predecir(red, Xp)                                 # una fila por imagen: P(dígito | imagen)
+   println("La red acierta el ", round(100 * mean(argmax.(eachrow(P)) .== yp), digits = 1), " % de las imágenes")
+
+   # Las reglas: todas las soluciones de un sudoku 4 × 4
+   permutaciones = collect(permutations(1:4))
+   cuadricula(f) = permutedims(hcat(f...))               # cuatro filas → matriz 4 × 4
+   cumple(g) = all(length(Set(c)) == 4 for c in eachcol(g)) &&
+               all(length(Set(g[i:i+1, j:j+1])) == 4 for i in (1, 3), j in (1, 3))
+   soluciones = [cuadricula(f) for f in Iterators.product(permutaciones, permutaciones, permutaciones, permutaciones)
+                 if cumple(cuadricula(f))]
+   println("Un sudoku 4 × 4 tiene ", length(soluciones), " soluciones")
+
+   # 300 sudokus escritos a mano, leídos por la red sola y por la red con las reglas
+   rng = MersenneTwister(2)
+   imagenes_de = Dict(d => findall(==(d), yp) for d in 1:4)
+   bien_red, bien_reglas, mal_red, mal_reglas = 0, 0, 0, 0
+   for _ in 1:300
+       s = rand(rng, soluciones)
+       imagen = [rand(rng, imagenes_de[s[i, j]]) for i in 1:4, j in 1:4]
+       lectura = [argmax(P[imagen[i, j], :]) for i in 1:4, j in 1:4]
+       verosimilitud(g) = sum(log(P[imagen[i, j], g[i, j]] + 1e-12) for i in 1:4, j in 1:4)
+       corregida = soluciones[argmax(verosimilitud.(soluciones))]
+       global bien_red += lectura == s
+       global bien_reglas += corregida == s
+       global mal_red += count(lectura .!= s)
+       global mal_reglas += count(corregida .!= s)
+   end
+   println("Sudokus leídos sin ningún error: red sola ", bien_red, " de 300;  red + reglas ", bien_reglas, " de 300")
+   println("Casillas mal leídas: red sola ", mal_red, ";  red + reglas ", mal_reglas, "  (de 4800)")
+   ~~~~
+
+La red acierta el $95{,}8\,\%$ de las imágenes, que parece mucho, pero con dieciséis casillas por cuadrícula solo lee bien uno de cada dos sudokus ($163$ de $300$). Con las reglas, los lee bien **todos**: los $183$ errores de la red desaparecen, porque casi siempre la cuadrícula que cumple las reglas y se parece más a lo que ha leído la red es la correcta. Las reglas no se han aprendido de los datos ni se ha reentrenado la red: se han añadido, de forma explícita, después. Prueba a entrenar la red con menos imágenes (con $60$, por ejemplo): ¿hasta dónde aguantan las reglas?
+
+Es la forma más sencilla de combinación: una red **percibe** y una parte simbólica **razona** sobre lo percibido. Los sistemas más ambiciosos intentan que las reglas intervengan también **durante el entrenamiento**, para que la red aprenda a partir de ejemplos que solo están etiquetados en su conjunto (de un sudoku resuelto, sin saber qué dígito hay en cada casilla).
+
+### Buscar guiados por lo aprendido
+
+El camino inverso: un algoritmo de búsqueda que usa lo que ha aprendido una red. Es la idea de AlphaGo y AlphaZero [@silver2016; @silver2018], que en lugar de evaluar las posiciones con simulaciones al azar, como el MCTS del capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html), usan una red que estima el valor de cada posición y qué jugadas merece la pena explorar. La red se entrena con las partidas que juega el propio sistema contra sí mismo, y la búsqueda corrige los errores de la red mirando unas jugadas adelante. Los proyectos «Un pequeño AlphaZero» y «Aprender heurísticas para $A^*$» de los [proyectos del libro](../../Julia/Proyectos/index.html) siguen ese camino; las [bases de datos de patrones](../Espacios_de_Estados/index.html#m%C3%A1s_all%C3%A1_de/bases_de_datos_de_patrones) son una forma de aprender una heurística sin datos, del propio problema.
+
+### Generar con un modelo, comprobar con un verificador
+
+En muchos problemas es mucho más fácil **comprobar** una solución que **encontrarla**: verificar que una asignación satisface una fórmula es inmediato, aunque encontrarla pueda llevar un tiempo exponencial. Eso sugiere un reparto del trabajo: un modelo que aprende propone soluciones, quizá muchas y de forma barata, y un verificador simbólico se queda con las correctas. Es lo que hacían los agentes de los capítulos de LLM con Prolog, con un planificador o ejecutando el código que escribían, y es la idea de muchos sistemas actuales que resuelven problemas de matemáticas o de programación: el lenguaje natural para proponer, y un demostrador, un compilador o unas pruebas para decidir.
+
+### Conocimiento explícito y representaciones aprendidas
+
+Los [grafos de conocimiento](../Representacion_Conocimiento/index.html) guardan hechos de forma explícita y permiten consultarlos y deducir con reglas; los embeddings, como los de [Word2Vec](../Redes_Generativas/index.html), colocan palabras o entidades en un espacio en el que las parecidas quedan cerca, y sirven para completar lo que el grafo no dice (es el proyecto «Completar una base de conocimiento: reglas frente a embeddings»). La recuperación aumentada (RAG) del capítulo de [Agentes basados en LLM](../Agentes_basados_en_LLM/index.html) es otra forma de lo mismo: el modelo de lenguaje responde apoyándose en documentos que se recuperan de forma explícita, y que se pueden citar y comprobar. El asistente de este libro funciona así: busca en el texto de los capítulos y usa el [mapa de conceptos](../../Mapa/index.html), un grafo de conocimiento del propio libro, para saber qué hace falta para entender cada concepto.
+
+## Lo que queda abierto
+
+La IA avanza muy deprisa, y lo que hoy parece un límite puede no serlo dentro de unos años. Pero algunas preguntas que han aparecido a lo largo del libro siguen abiertas y conviene tenerlas presentes:
+
+* **Garantías.** ¿Cómo se puede confiar en un sistema que aprende, si no se puede demostrar nada de lo que hará? La verificación simbólica es una respuesta parcial: solo comprueba lo que se sabe especificar.
+* **Explicaciones y equidad.** Los métodos del capítulo de [Explicabilidad y Equidad](../Explicabilidad_Equidad/index.html) explican un modelo desde fuera y de forma aproximada, y los criterios de equidad no se pueden cumplir todos a la vez: siempre queda una decisión que no es técnica.
+* **Causas y no solo correlaciones.** Un modelo aprende las asociaciones de sus datos, y el [razonamiento causal](../Razonamiento_Probabilistico/index.html) muestra que predecir no es lo mismo que saber qué pasaría si se interviniera.
+* **Evaluar bien.** Con modelos que nadie entiende del todo, medir lo que hacen es la principal fuente de conocimiento sobre ellos, y la [metodología experimental](../Metodologia_Experimental/index.html) es lo que separa una medida de una anécdota.
+* **Agentes que actúan en el mundo.** Cuanta más autonomía tiene un agente (herramientas, acceso a datos, capacidad de escribir y ejecutar código), más importa su seguridad, como se vio con la inyección de instrucciones, y más difícil es coordinar a muchos agentes que persiguen objetivos distintos, el tema de toda la Parte III.
+
+## Cómo seguir
+
+* Los [proyectos del libro](../../Julia/Proyectos/index.html) son la mejor forma de comprobar lo aprendido: problemas abiertos que combinan técnicas de varios capítulos, cada uno con lo que hace falta haber estudiado montado como un curso.
+* El [mapa de conceptos](../../Mapa/index.html) permite construir un itinerario a medida: se eligen los conceptos que se quieren entender y el mapa reúne, en orden, todo lo que hace falta para llegar a ellos.
+* Para una visión de conjunto más amplia que la de este libro, el de Russell y Norvig [@russell2020] sigue siendo la referencia; para una mirada más reflexiva sobre lo que la IA es y no es, los libros de divulgación de Mitchell [@mitchell2019] y de Wooldridge [@wooldridge2020].
+
+## Referencias
+
+<div class="referencias" data-lecturas="russell2020,mitchell2019,wooldridge2020"></div>

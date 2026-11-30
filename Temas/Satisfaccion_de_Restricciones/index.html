@@ -1,0 +1,1717 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Problemas de Satisfacción de Restricciones: Definiciones y Métodos
+
+
+
+En muchas ocasiones, la resolución de problemas está sujeta a que ciertos elementos verifiquen un conjunto de restricciones. Problemas tan cotidianos como fijar una cita con unos amigos, comprar un coche, o preparar una receta de cocina pueden depender de muchos aspectos interdependientes, sujetos a un conjunto de **restricciones** que deben ser satisfechas (y que pueden presentar incompatibilidades cruzadas) para poder encontrar una solución al problema planteado.
+
+Cuando estos elementos se pueden representar con variables booleanas, lógicas como la [Lógica Proposicional](../Logica_Proposicional/index.html) ofrecen algunas herramientas tanto para su formalización como para su resolución. Pero también hemos visto las limitaciones expresivas y retos computacionales (de complejidad) que presentan.
+
+!!!side:#
+   Recordemos, del capítulo de [Lógica Proposicional](../Logica_Proposicional/index.html), que son los más difíciles de la clase NP: una solución propuesta se comprueba en tiempo polinomial, pero no se conoce ningún algoritmo polinomial para encontrarla.
+Históricamente, la representación y resolución de **Problemas de Satisfacción de Restricciones** (**CSP**, por sus siglas en inglés) ha generado una gran expectación entre expertos de muchas áreas debido a su potencial para la resolución de grandes problemas reales que caen, en muchas ocasiones, dentro de lo que se conocen como problemas **NP-completos** $^#$. Los primeros trabajos relacionados con la programación de restricciones datan de los años 60 y 70 en el campo de la Inteligencia Artificial, aunque las técnicas que se usan se han venido desarrollando desde mucho antes en diversas áreas de las Matemáticas y con aplicaciones a Economía, Ingeniería, Física, Biología, etc.
+
+![Tres CSP clásicos: colorear un mapa (aquí, su grafo de restricciones), un sudoku y las 4 reinas](img/ejemplos_csp.png width=100%)
+
+La idea central para resolver los CSP no es muy diferente de la presentada para el caso booleano: 
+* **identificar el conjunto de variables** que representan los diversos elementos significativos del problema (el conjunto de todas las combinaciones de posibles valores de estas variables formarían el espacio de posibles soluciones), 
+* **establecer las restricciones** que se deben verificar entre estas variables (en el caso booleano, las restricciones vienen dadas por las fórmulas que queremos que sean simultáneamente satisfactibles), 
+* y **buscar soluciones factibles** que satisfagan todas las restricciones (si las hay). A veces, se buscan soluciones que, además, optimicen algunos criterios adicionales (que suelen venir dados como funciones numéricas que dependen de esas mismas variables), en cuyo caso decimos que es un **Problema de Optimización de Restricciones** (**COP**, por sus siglas en inglés).
+
+La primera diferencia con respecto al caso booleano viene dado por cómo la resolución de problemas con restricciones puede dividirse en dos ramas claramente diferenciadas, donde se aplican metodologías fundamentalmente distintas:
+  1. aquella que trata con variables con **dominios finitos** (aquí entran los problemas como **SAT** de Lógica Proposicional), y 
+  2. la que trata con alguna variable sobre **dominios infinitos** o dominios más complejos. 
+
+El caso de dominios infinitos se ha venido estudiando tradicionalmente en áreas como Investigación Operativa y Análisis Matemático, donde los dominios no solo son infinitos, sino que (junto con las restricciones) poseen una fuerte estructura matemática que les dan propiedades que facilitan de alguna forma la tarea de búsqueda y optimización (por ejemplo, en problemas de programación lineal o en problemas donde la continuidad y derivabilidad son importantes).
+
+En este capítulo nos centraremos principalmente en problemas con dominios finitos, que básicamente consisten en un conjunto finito de variables, un dominio finito de valores para cada variable, y un conjunto finito de restricciones que acotan las posibles combinaciones de valores que estas variables pueden tomar en su dominio.
+
+!!!ejemplo:# Ejemplos
+   Ejemplos de problemas clásicos que se pueden modelar como CSP son:
+   1. El problema **SAT de la Lógica Proposicional** se puede modelar como un CSP. Por ejemplo, entre todas las posibles valoraciones de las variables de la fórmula, queremos saber si hay alguna que verifique la restricción expresada por la fórmula LP (o conjunto de fórmulas) que se construye a partir de conectivas lógicas. Además, el número de variables que intervienen es finito, el dominio de estas variables es finito ($\{0,1\}$), y el número de restricciones viene asociado por las fórmulas del conjunto que queremos verificar si es satisfactible.
+
+   1. El problema de la **deducción** o **inferencia** es también un CSP, ya que vimos que se reduce de forma sencilla al problema SAT.
+
+   1. ![](img/australia_grafo.png width="45%" align="right") El **Problema de Coloración de Mapas** es un problema clásico que se puede formular como un CSP finito. En este problema tenemos un mapa dividido en regiones y un conjunto de colores predefinido, y el objetivo es colorear cada región del mapa con uno de los colores disponibles de manera que regiones adyacentes tengan distintos colores. Una forma de modelar este problema dentro del CSP sería asociando una variable a cada región del mapa, el dominio de cada variable sería el conjunto de posibles colores disponibles, y para cada par de regiones contiguas añadir una restricción sobre los valores de las variables correspondientes que impida asignarles el mismo valor (color). Este mapa se puede representar mediante un grafo donde los nodos representan las diversas regiones del mapa y cada par de regiones adyacentes están unidas por una arista (esta proyección del problema del mapa en un problema matemático abstracto permite dar resultados en forma de teoremas que, en muchos casos, evitan realizar búsquedas combinatorias inabordables). Además, es habitual considerar la variante de optimización, donde se pide minimizar el número de colores necesarios para conseguir un coloreado válido.
+
+Veremos que esta representación en forma de grafo, que en el problema de coloración de mapas es natural, será usada como metodología general para dar una estructura a las restricciones de cualquier CSP.
+
+!!!note
+   En cierta forma, los CSP pueden verse como una extensión del problema SAT de la Lógica Proposicional, pero permitiendo introducir restricciones más expresivas (no únicamente las dadas por las conectivas lógicas) sobre un conjunto de variables que no tienen por qué ser únicamente booleanas y con un lenguaje no restringido (a priori).
+
+Al igual que en el caso de la Lógica Proposicional, complementaremos las aproximaciones teóricas a CSP por medio de implementaciones prácticas desarrolladas en Julia, y que nos permitirán experimentar con los conceptos y técnicas que veremos a continuación. Como en el caso anterior, las implementaciones no harán uso de librerías externas, sino que se desarrollarán desde cero para ilustrar los conceptos y técnicas que veremos a lo largo de este capítulo.
+
+## Definición Formal de CSP
+
+Vamos a presentar más formalmente los conceptos y objetivos básicos que son necesarios en los CSP y que utilizaremos a lo largo de esta entrada.
+
+!!!side:#nota2
+     Una restricción se puede ver como una función, $r:D_1 \times \dots \times D_n \rightarrow \{0,1\}$, que devuelve $1$ si la tupla de valores es válida y $0$ en caso contrario. Realmente, no tiene porqué hacer uso de todos los dominios de las variables, sino de un subconjunto de ellos, lo que da lugar a restricciones de varias aridades (que veremos más adelante).
+!!!side:#
+     Nótese cómo, desde el punto de vista de implementación, las asignaciones pueden verse como un diccionario que toma como claves las variables y como valores los valores asignados a cada variable. Por ejemplo, la asignación $(x_1 = a_1,x_2 = a_2)$ (con $a_i\in D_i$) se puede representar como el diccionario $\{x_1 \mapsto a_1 , x_2 \mapsto a_2\}$.
+!!!def:# Definición (Problema de Satisfacción de Restricciones)
+   Un **Problema de Satisfacción de Restricciones** (**CSP**) es una terna $(X,D,C)$ donde:
+   
+   1. $X= \{x_1 ,...,x_n \}$ es un conjunto de variables.
+   2. $D =\langle D_1 ,...,D_n \rangle$ es un vector de dominios ($D_i$ es el conjunto de todos los posibles valores que puede tomar la variable $x_i$).
+   3. $C$ es un conjunto finito de restricciones. Cada restricción está definida sobre un conjunto de $k$ variables de $X$ por medio de un predicado que restringe los valores que las variables pueden tomar simultáneamente $^{#nota2}$.
+   
+   Una **asignación de variable** es un par *variable-valor*, $(x,a)$, que representa la asignación del valor $a$ a la variable $x$ (a veces, también lo notaremos como $x=a$). Una **asignación de un conjunto de variables** es una tupla de pares ordenados, $(x_{i_1} = a_{i_1},\dots, x_{i_k} = a_{i_k})$, donde $a_{i_j}\in D_{i_j}$ para cada $j = 1,\dots,k$ $^#$.
+   
+   Una tupla se dice **localmente consistente**, o **solución parcial**, si satisface todas las restricciones en las que intervienen únicamente las variables de la tupla (ya que si una variable no asignada aparece en una restricción, lo más probable es que no se pueda comprobar su satisfactibilidad).
+   
+   Una **solución a un CSP** es una asignación de valores a todas las variables de $X$ de forma que se satisfagan todas las restricciones de $C$. Es decir, una solución es una tupla consistente que contiene todas las variables del problema.
+   
+   Diremos que un CSP es **consistente** si tiene, al menos, una solución. 
+   
+!!!ejemplo:#
+   ![](img/sudoku_csp.png width="35%" align="right") **El sudoku como CSP**:
+
+   * **Variables**: las 81 casillas, $A1, A2, \dots, I9$ (la letra indica la fila, de arriba abajo, y el número la columna, de izquierda a derecha).
+   * **Dominios**: los nueve dígitos; $D(A1) = \{1,2,\dots,9\}$, y lo mismo para todas las variables (las casillas con una pista tienen como dominio solo ese valor).
+   * **Restricciones**: 27 restricciones $AllDiff$, una por fila, columna y caja de $3\times 3$; por ejemplo, $AllDiff(A1, A2, \dots, A9)$ para la primera fila.
+
+Habitualmente, el objetivo que se persigue se centra en una de las siguientes opciones:
+
+1. Encontrar una solución, sin preferencia alguna.
+2. Encontrar todas las soluciones.
+3. Encontrar una solución *óptima* (en este caso, es necesario dar alguna **función objetivo**, definida en términos de las variables, que mida la *calidad* o *coste* de las posibles soluciones).
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de la estructura básica de un CSP pasa por definir las estructuras adecuadas que nos permiten mantener la información necesaria de cada elemento del problema:
+   ~~~~Julia linenumbers
+   """
+      Constraint
+
+   Representa una restricción en un CSP.
+   - `vars`: Vector de símbolos que representan las variables involucradas.
+   - `check_func`: Una función que toma un diccionario (asignación parcial o completa) 
+                  y devuelve true si la restricción se cumple para los valores
+                  asignados de las variables en `vars`. Debe manejar asignaciones parciales.
+   - `func_string`: Una representación en cadena de la función para facilitar la visualización.
+   """
+   struct Constraint
+      vars::Vector{Symbol}
+      check_func::Function
+      func_string::String
+   end
+
+   """
+      CSP
+
+   Representa un Problema de Satisfacción de Restricciones.
+   - `variables`: Vector de símbolos que representan las variables.
+   - `domains`: Diccionario que mapea cada variable a un vector de sus posibles valores.
+   - `constraints`: Vector de objetos Constraint.
+   """
+   struct CSP
+      variables::Vector{Symbol}
+      domains::Dict{Symbol, Vector{Any}}
+      constraints::Vector{Constraint}
+   end
+   ~~~~
+
+   Un ejemplo sencillo de definición de un CSP haciendo uso de las estructuras anteriores podría ser el siguiente (este bloque y los demás de ejemplo se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html); el primero carga la librería del capítulo, `CSP.jl`):
+
+   ~~~~ Julia live
+   include("CSP.jl")            # librería del tema (Julia/IALib)
+
+   function create_simple_csp()
+      variables = [:X, :Y, :Z]                # Las variables son símbolos
+      dominios = Dict(                        # Los dominios son colecciones de 
+         :X => [1, 2, 3],                     #   datos para cada variable
+         :Y => [1, 2, 3], 
+         :Z => [1, 2, 3]
+      )
+      
+      restricciones = [                      # Las restricciones indican qué 
+                                             # variables intervienen y la función
+                                             # que deben satisfacer
+         Constraint([:X, :Y], a -> a[:X] != a[:Y], "X ≠ Y"),
+         Constraint([:Y, :Z], a -> a[:Y] < a[:Z], "Y < Z"),
+         Constraint([:X, :Y, :Z], a -> a[:X] + a[:Y] == a[:Z], "X + Y = Z")
+      ]   # Observa que las funciones (aquí anónimas) actúan sobre las asignaciones
+      
+      return CSP(variables, dominios, restricciones)  # Devuelve el CSP
+   end
+
+   show_CSP(create_simple_csp())
+   ~~~~
+
+   </details>
+
+
+!!!side:#
+     Si $k=1$ se dice **unaria**. si $k=2$ se dice **binaria**.
+!!!note 
+   Antes de entrar con más detalles vamos a resumir la notación que utilizaremos posteriormente:
+
+   * **Variables**: Para representar las variables utilizaremos las últimas letras del alfabeto, por ejemplo $x,y,z$, así como esas mismas letras con un subíndice.
+   
+   * **Restricciones**: La **aridad** de una restricción es el número de variables que intervienen en ella: una **restricción $k$-aria** es una restricción que involucra a $k$ variables $^#$. Una **restricción $k$-aria** entre las variables $\{x_{i_1} ,...,x_{i_k}\}$ la denotaremos por $C_{i_1..i_k}$. 
+
+!!!ejemplo:#
+   La restricción $C_1\equiv x_1 \leq 5$ es una restricción unaria sobre la variable $x_1$. La restricción $C_{34}\equiv x_4 - x_3 \neq 3$ es una restricción binaria sobre las variables $x_3$ y $x_4$. La restricción $C_{123}\equiv 2x_1 - x_2 + 4x_3 \leq 4$ es una restricción ternaria sobre $x_1, x_2$ y $x_3$.
+
+!!!def:# Definición (Tuplas)
+   Una tupla para una restricción $C_{i_1...i_k}$ es un elemento del producto cartesiano $D_{i_1} \times \dots\times D_{i_k}$. Una tupla que satisface la restricción $C_{i_1...i_k}$ se le llama **tupla permitida o válida**. Una tupla permitida de una restricción $C_{i_1...i_k}$ se dice que es **soporte** para $a \in D_j$ si contiene $x_j = a$. Verificar si una tupla dada es permitida o no por una restricción se llama **comprobación de la consistencia**.
+
+!!!code:# Julia
+   <details>
+   A partir de la definición de CSP, y teniendo en cuenta que las restricciones contienen una función que permite comprobar si una asignación (diccionario) la verifica o no, podemos dar un conjunto de funciones auxiliares que permiten verificar diversas condiciones de consistencia:
+
+   ~~~~ Julia linenumbers
+   """
+      is_consistent(assignment::Dict{Symbol, Any}, constraint::Constraint)
+
+   Verifica si una restricción específica es consistente con una asignación dada.
+   Si la asignación no contiene todas las variables de la restricción, devuelve true
+   (asume que las restricciones parciales son consistentes hasta que se demuestre lo contrario).
+   """
+   function is_consistent(assignment::Dict{Symbol, Any}, constraint::Constraint)
+      # Solo verificar la restricción si todas sus variables están en la asignación
+      if all(v in keys(assignment) for v in constraint.vars)
+         return constraint.check_func(assignment)
+      end
+      return true # Es consistente si hay variables involucradas sin asignación todavía
+   end
+
+   """
+      is_full_assignment_consistent(assignment::Dict{Symbol, Any}, csp::CSP)
+
+   Verifica si una asignación COMPLETA satisface TODAS las restricciones del CSP.
+   Se utiliza principalmente en el método de Fuerza Bruta.
+   """
+   function is_full_assignment_consistent(assignment::Dict{Symbol, Any}, csp::CSP)
+      # Asegurarse de que sea una asignación completa
+      if length(assignment) != length(csp.variables)
+         return false # No es una asignación completa
+      end
+      # Verificar cada restricción
+      for constraint in csp.constraints
+         if !all(v in keys(assignment) for v in constraint.vars)
+               println("Error: Asignación completa no contiene todas las variables de una restricción.")
+               return false
+         end
+         if !constraint.check_func(assignment)
+               return false # Falla la restricción
+         end
+      end
+      return true # Todas las restricciones satisfechas
+   end
+
+   """
+      is_partially_consistent(assignment::Dict{Symbol, Any}, csp::CSP)
+
+   Verifica si una asignación PARCIAL es consistente con TODAS las restricciones
+   que involucran ÚNICAMENTE variables ya asignadas.
+   Se utiliza en algoritmos de búsqueda como Backtracking.
+   """
+   function is_partially_consistent(assignment::Dict{Symbol, Any}, csp::CSP)
+      for constraint in csp.constraints
+         # Verificar solo las restricciones cuyas variables están todas en la asignación parcial
+         if all(v in keys(assignment) for v in constraint.vars)
+               if !constraint.check_func(assignment)
+                  return false # Falla la restricción con la asignación parcial actual
+               end
+         end
+      end
+      return true # Consistente con las restricciones relevantes hasta ahora
+   end
+   ~~~~
+   </details>
+Una restricción puede definirse **extensionalmente** mediante un conjunto de tuplas válidas o no válidas (cuando sea posible) o también **intensionalmente** mediante un predicado entre las variables.
+
+!!!ejemplo:#
+   Consideremos una restricción entre 4 variables $x_1 ,x_2 ,x_3 ,x_4$, todas ellas con dominios el conjunto $\{1,2\}$, donde la suma entre las variables $x_1$ y $x_2$ es menor o igual que la suma entre $x_3$ y $x_4$. Esta restricción puede representarse *intensionalmente* mediante la expresión $x_1 + x_2 \leq x_3 + x_4$, o *extensionalmente* mediante el conjunto de tuplas permitidas:
+   $$\{(1,1,1,1), (1,1,1,2), (1,1,2,1), (1,1,2,2), (2,1,2,2), (1,2,2,2),$$
+   $$(1,2,1,2), (1,2,2,1),(2,1,1,2), (2,1,2,1), (2,2,2,2)\}$$
+   o mediante el conjunto de tuplas no permitidas:
+   $$\{(1,2,1,1), (2,1,1,1), (2,2,1,1), (2,2,1,2), (2,2,2,1)\}$$
+
+Como es habitual con los sistemas de representación, la resolución de un CSP consta de dos fases:   
+   
+   1. **Modelar/Representar el problema como un CSP**. Siguiendo una metodología similar al ejemplo anterior, se deben explicitar el conjunto de variables, los dominios en los que toman los posibles valores, y las restricciones sobre ellas.
+   
+   2. **Procesar las restricciones**. Una vez representado el problema como un CSP, hay esencialmente dos aproximaciones para procesar las restricciones:
+   
+      - **Técnicas de consistencia**: basadas en la eliminación de valores inconsistentes de los dominios de las variables (es decir, que no verifican las restricciones impuestas).
+      - **Técnicas de búsqueda**: basadas en la exploración sistemática del espacio de asignaciones hasta encontrar una solución (o probar que no existe tal solución en caso contrario).
+         
+Lo más normal es que se combinen ambas aproximaciones, ya que las técnicas de consistencia permiten deducir información del problema y reducir el espacio de soluciones para poder explorarlo usando algoritmos de búsqueda más o menos tradicionales.
+
+!!!note
+   Aunque las soluciones son solo las tuplas consistentes con todas las restricciones, es habitual llamar **Espacio de Soluciones** al conjunto de asignaciones, independientemente de que sean solución o no (realmente, debería llamarse el **espacio de posibles soluciones**).
+
+### Algunos ejemplos clásicos
+
+Veamos la formalización de ejemplos _clásicos_ de CSP:
+
+!!!ejemplo:# Problema Criptoaritmético
+   Comencemos por los conocidos **problemas criptoaritméticos**, concretamente por el problema **’send+more=money’**. Este problema (y el resto de problemas criptoaritméticos) puede ser definido como: asignar a cada letra $\{s, e, n, d, m, o, r, y\}$ un dígito diferente del conjunto $\{0,...,9\}$ (como es habitual, las cifras iniciales, $s$ y $m$, no pueden ser $0$) de forma que se satisfaga la expresión $send+more=money$.
+   
+   $$\begin{array}{cccccc}
+     &   & S & E & N & D\\ +
+     &   & M & O & R & E\\ \hline
+     & M & O & N & E & Y
+   \end{array}$$
+
+   Veamos algunas formas de representar el problema como un CSP, lo que nos servirá para entender también cómo las diversas representaciones intervienen en la dificultad de resolver el problema:
+
+   **Primera Representación:**
+   
+   La manera más directa de modelar este problema es asignando una variable a cada una de las letras (que, por comodidad, vendrán representadas por las mismas letras del problema), todas ellas tomando valores en el dominio $\{0,...,9\}$ y con las restricciones:
+   
+   1. Todas las variables toman valores distintos, y
+   2. Se satisface $send+more=money$.
+   
+   Si traducimos la _ecuación_ anterior al valor de la expresión en base $10$, podemos escribir las restricciones como:
+   $$10^3 (s+m)+10^2 (e+o)+10(n+r)+d+e = 10^4 m + 10^3 o + 10^2 n + 10e + y$$
+   $$s\neq e,\ s\neq n,\ ...,\ r\neq y$$
+   
+   Esta representación del problema es correcta, pero no es muy útil para encontrar soluciones al ser monolítica: la primera de las restricciones exige manipular todas las variables simultáneamente y no facilita recorrer el espacio combinatorio de valores de forma cómoda, por lo que, al no disponer de restricciones locales entre las variables, no podemos podar el espacio de búsqueda para agilizar la búsqueda de soluciones.
+
+   **Segunda Representación:**
+
+   Vamos a dar otra representación similar pero que puede ser más eficiente a la hora de resolver el problema de manera efectiva, y que consiste en descomponer esta restricción global en restricciones más pequeñas haciendo uso de las relaciones aritméticas entre los dígitos que ocupan la misma posición en una suma. 
+   
+   Para ello, introducimos los **dígitos de acarreo** para descomponer la ecuación anterior en una colección de pequeñas ecuaciones. Por ejemplo:
+   
+   $$\begin{array}{rcccl}
+       & \color{blue}{1} &   & \longleftarrow & \color{blue}{\text{acarreo}}\\
+       &   2 & 7 & \longleftarrow & \text{1.er sumando}\\ +
+       &   5 & 9 & \longleftarrow & \text{2.º sumando}\\ \hline
+       &   8 & 6 & \longleftarrow & \text{suma}
+   \end{array}$$
+   
+   Tal y como está planteado el problema, $m$ vale como mucho $1$ (es el acarreo de 2 dígitos que, como mucho, suman $18$, más un posible acarreo previo, lo que limita el resultado a $19$), y como no puede ser $0$, $m = 1$. Por lo tanto, $s$ solamente puede tomar valores de $\{1,...,9\}$ (si $s=0$ entonces no podría haber acarreo). 
+   
+   Además de las variables explícitas que plantea el problema, el nuevo modelo incluye tres variables adicionales, $c_1$, $c_2$, $c_3$ que sirven como dígitos de acarreo. Aunque introducimos nuevas variables, por lo que en principio el espacio de posibles soluciones se amplía, estas permitirán simplificar las restricciones y facilitar su exploración de forma dramática. En consecuencia, el dominio de $s$ es $\{1,...,9\}$, el dominio de $m$ es $\{1\}$, el dominio de los dígitos de acarreo es $\{0,1\}$, y el dominio del resto de variables es $\{0,...,9\}$ (solo con esto, hemos pasado de $10^8$ opciones a $9{\times} 1{\times} 2^3 {\times} 10^6$, pero con muchas más opciones para filtrar).  
+
+   Con la ayuda de los dígitos de acarreo la restricción de la ecuación anterior puede descomponerse en varias restricciones más pequeñas (junto con las restricciones que indican que todas las variables originales son distintas entre sí, que no repetimos aquí):
+   
+   $$e + d = y + 10c_1$$
+   $$c_1 + n + r = e + 10c_2$$
+   $$c_2 + e + o = n + 10c_3$$
+   $$c_3 + s + m = 10m + o$$
+
+   Esta nueva representación presenta la ventaja de que las restricciones más pequeñas pueden comprobarse durante la búsqueda de una forma más sencilla y local, permitiendo podar más inconsistencias y, consecuentemente, reduciendo el tamaño del espacio de búsqueda efectivo a medida que vamos probando zonas en el espacio de soluciones, algo que pueden aprovechar los algoritmos de búsqueda de soluciones.
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de este problema es la siguiente:
+   ~~~~ Julia live
+   # Problema Criptoaritmético 'send+more=money'
+   function create_send_more_money_csp()
+      variables = [:s, :e, :n, :d, :m, :o, :r, :y, :c1, :c2, :c3]
+      domains = Dict(
+         :s => collect(1:9),  # s no puede ser 0 (primer dígito)
+         :m => [1],           # m debe ser 1 (resultado de acarreo máximo)
+         :c1 => [0, 1],       # acarreo binario
+         :c2 => [0, 1],       # acarreo binario
+         :c3 => [0, 1],       # acarreo binario
+         :d => collect(0:9),
+         :e => collect(0:9),
+         :n => collect(0:9),
+         :o => collect(0:9),
+         :r => collect(0:9),
+         :y => collect(0:9)
+      )
+
+      constraints = Constraint[]
+
+      # Restricción 1: Todas las letras {s, e, n, d, m, o, r, y} son distintas (restricciones binarias)
+      letter_vars = [:s, :e, :n, :d, :m, :o, :r, :y]
+      for i in 1:length(letter_vars)
+         for j in (i+1):length(letter_vars)
+               v1 = letter_vars[i]
+               v2 = letter_vars[j]
+               push!(constraints, Constraint([v1, v2], a -> a[v1] != a[v2], "$v1 ≠ $v2"))
+         end
+      end
+
+      # Restricciones aritméticas (suma columnar correcta) - estas son n-arias
+      # SEND + MORE = MONEY
+      #   d + e = y + 10*c1
+      push!(constraints, Constraint([:d, :e, :y, :c1], 
+                                    a -> a[:d] + a[:e] == a[:y] + 10 * a[:c1], "d + e = y + 10 * c1"))
+      
+      # c1 + n + r = e + 10*c2  
+      push!(constraints, Constraint([:c1, :n, :r, :e, :c2], 
+                                    a -> a[:c1] + a[:n] + a[:r] == a[:e] + 10 * a[:c2], "c1 + n + r = e + 10 * c2"))
+      
+      # c2 + e + o = n + 10*c3
+      push!(constraints, Constraint([:c2, :e, :o, :n, :c3], 
+                                    a -> a[:c2] + a[:e] + a[:o] == a[:n] + 10 * a[:c3], "c2 + e + o = n + 10 * c3"))
+      
+      # c3 + s + m = o + 10*m (con m=1, esto es c3 + s + 1 = o + 10)
+      push!(constraints, Constraint([:c3, :s, :m, :o], 
+                                    a -> a[:c3] + a[:s] + a[:m] == a[:o] + 10 * a[:m], "c3 + s + m = o + 10 * m"))
+
+      return CSP(variables, domains, constraints)
+   end
+
+   show_CSP(create_send_more_money_csp())
+   ~~~~
+   </details>
+
+
+!!!ejemplo:# Problema de las $N$ reinas
+   Veamos ahora el famoso **problema de las $N$ reinas**, que plantea cómo disponer $N$ reinas en un tablero de ajedrez de tamaño $N\times N$  de forma que no haya amenazas entre ningún par de ellas (recordemos que una reina amenaza a toda la fila, columna y diagonales de la casilla en la que se sitúa).
+   
+   <center>![](img/reinas8.png width="40%")</center>
+   
+   Observa las diferencias que se producen en la complejidad de las representaciones siguientes, tanto por el espacio de combinaciones en las soluciones como por las restricciones:
+   
+   **Primera Representación:**
+
+   Las variables son las reinas, sus dominios las casillas (posiciones 2D) que pueden ocupar:
+   
+   1. $X=\{r_1,\dots,r_N\}=\{r_i :\ 1 \leq i \leq N\}$
+   2. $D=\{(x,y):\ 1\leq x,y \leq N\}$, donde $r_i=(x_i,y_i)$
+   3. Las restricciones:
+     - No hay amenaza horizontal: $x_i \neq x_j$, para todo $i\neq j$.
+     - No hay amenaza vertical: $y_i \neq y_j$, para todo $i\neq j$.
+     - No hay amenaza en la diagonal principal: $x_i - x_j \neq y_i - y_j$, para todo $i \neq j$.
+     - No hay amenaza en la diagonal secundaria: $x_i - x_j \neq y_j - y_i$, para todo $i \neq j$.
+
+   (Las dos diagonales se pueden tratar conjuntamente con: $|x_i - x_j| \neq |y_i - y_j|$, para todo $i \neq j$)
+   
+   En esta representación el dominio es finito y hace uso de restricciones binarias. Para $N=8$ hay $64^8$ posibles asignaciones y $112$ restricciones ($4$ por cada uno de los $\binom{8}{2}=28$ pares de reinas; $84$ si se agrupan las dos diagonales).
+   
+   **Segunda Representación:**
+   
+   Las variables son las casillas, sus dominios un valor numérico que indica si hay una reina ($1$) o no ($0$):
+
+   1. $X=\{r_{i,j}:\ 1\leq i,j \leq N\}$ (una por cada casilla).
+   2. $D=\{0,1\}$ (booleanos)
+   3. Las restricciones:
+     - $\displaystyle{\sum_i r_{i,j} = 1}$, para todo $1\leq j\leq N$.
+     - $\displaystyle{\sum_j r_{i,j} = 1}$, para todo $1\leq i\leq N$.
+     - $\displaystyle{\sum_{(i,j)\in \Delta} r_{i,j} \leq 1}$, para toda diagonal $\Delta$.
+   
+   En esta representación el dominio es finito y hace uso de restricciones de varias aridades. Para $N=8$ hay $2^{64}$ posibles asignaciones y $8+8+30=46$ restricciones ($42$ si se descartan las $4$ diagonales de una sola casilla, que siempre se cumplen).
+   
+   **Tercera Representación:**
+   
+   Similar a la anterior, pero por medio de predicados lógicos:
+   
+   1. $X=\{r_{i,j}:\ 1\leq i,j \leq N\}$ (una por cada casilla).
+   2. $D=\{0,1\}$
+   3. Las restricciones:
+     - $\bigvee_{j} r_{i,j}$, para todo $1\leq i\leq N$ (en cada fila hay al menos una reina).
+     - $(r_{i,j} \rightarrow \neg r_{i,j'})$, para todo $j' \neq j$.
+     - $(r_{i,j} \rightarrow \neg r_{i',j})$, para todo $i' \neq i$.
+     - $(r_{i,j} \rightarrow \neg r_{i+k,j+k})$, para todo $k\neq 0$, con $1\leq i+k, j+k \leq N$.
+     - $(r_{i,j} \rightarrow \neg r_{i+k,j-k})$, para todo $k\neq 0$, con $1\leq i+k, j-k \leq N$.
+   
+   **Cuarta Representación:**
+   
+   Haciendo uso de conocimiento implícito del problema (en este caso, que va a haber una, y solo una, reina en cada columna). Cada variable indica la fila de la reina correspondiente:
+   
+   1. $X=\{r_i :\ 1\leq i \leq N\}$ (la reina $i$ está en la columna $i$).
+   2. $D=\{1,\dots,N\}$
+   3. Las restricciones:
+     - $r_i \neq r_j$, para todo $i\neq j$.
+     - $|r_i - r_j| \neq |i - j|$, para todo $i\neq j$.
+   
+   En esta representación el dominio es finito y hace uso de restricciones binarias. Para $N=8$ hay $8^8$ posibles asignaciones y $56$ restricciones ($2$ por cada uno de los $28$ pares de reinas; $28$ si se agrupan en una sola).
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de la última representación de este problema es la siguiente:
+   ~~~~ Julia live
+   # Ejemplo 2: Problema de las N Reinas
+   function create_n_queens_csp(n::Int)
+      variables = [Symbol("r$i") for i in 1:n]
+      domains = Dict(v => collect(1:n) for v in variables)
+
+      constraints = Constraint[]
+
+      # Restricciones binarias entre cada par de reinas (i, j) con i < j
+      for i in 1:n
+         for j in (i+1):n
+               v_i = variables[i] # Reina en columna i
+               v_j = variables[j] # Reina en columna j
+               col_diff = j - i   # Diferencia entre columnas
+
+               # Restricción: No misma fila (ri != rj)
+               push!(constraints, Constraint([v_i, v_j], a -> a[v_i] != a[v_j], "$v_i ≠ $v_j"))
+
+               # Restricción: No misma diagonal (|ri - rj| != |i - j|)
+               push!(constraints, Constraint([v_i, v_j], 
+                                          a -> abs(a[v_i] - a[v_j]) != col_diff, "|$v_i - $v_j| ≠ $col_diff"))
+         end
+      end
+
+      return CSP(variables, domains, constraints)
+   end
+
+   show_CSP(create_n_queens_csp(8))
+   ~~~~
+   </details>
+
+## Métodos de Resolución
+
+### Fuerza Bruta
+
+El método completo de resolución de CSPs más sencillo es el de **Fuerza Bruta**: generamos primero todas las posibles asignaciones completas (como producto cartesiano de los dominios de todas las variables) y, posteriormente, recorremos este conjunto de asignaciones para comprobar si hay alguna globalmente consistente (consideramos el problema de encontrar una solución, no todas):
+
+!!!alg:# Fuerza Bruta
+   ~~~~none
+   Fuerza-Bruta
+      As = D₁ × … × Dₙ
+      Para cada A ∈ As:
+         Si A es consistente
+            Devolver A 
+            Parar
+      Devolver false
+   ~~~~
+
+El inconveniente evidente de este método es que puede requerir una cantidad excesiva de memoria inicial para almacenar el conjunto completo de las asignaciones, y una cantidad excesiva de tiempo para encontrar una solución en el peor de los casos (ya que el número de posibles soluciones suele ser exponencial en la mayoría de los problemas interesantes).
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de este método es la siguiente:
+   ~~~~Julia linenumbers
+   function solve_brute_force(csp::CSP)
+      # Recorrer, de una en una, todas las asignaciones completas (producto cartesiano de dominios)
+      domain_values = [csp.domains[v] for v in csp.variables]
+      
+      # Usar Iterators.product para generar todas las combinaciones
+      for values_tuple in Iterators.product(domain_values...)
+         assignment = Dict{Symbol, Any}(zip(csp.variables, values_tuple))
+         # Comprobar si la asignación es globalmente consistente
+         if is_full_assignment_consistent(assignment, csp)
+               return assignment
+         end
+      end
+
+      # Si no se encuentra ninguna solución después de verificar todas
+      return nothing
+   end
+   ~~~~
+
+   Observa que esta implementación ya aplica la mejora de memoria que comentamos en la sección siguiente: `Iterators.product` no construye el producto cartesiano, sino que genera las asignaciones de una en una al recorrerlo. Lo que no evita es el tiempo: sigue probándolas todas.
+   </details>
+
+!!!code:# Julia
+   <details>
+   La solución a los problemas anteriores usando el método de fuerza bruta es la siguiente (damos los tiempos para que sirva de comparación con otros métodos que veremos más adelante). En `send+more=money` tarda casi un minuto, así que no lo dejamos ejecutable y mostramos su resultado:
+   ~~~~Julia
+   send_more_money_csp = create_send_more_money_csp()   
+   @time solve_brute_force(send_more_money_csp)
+   ~~~~Julia output
+   44.984053 seconds (649.59 M allocations: 58.958 GiB, 8.75% gc time)
+         Dict{Symbol, Any} with 11 entries:
+         :o  => 0
+         :c3 => 0
+         :n  => 6
+         :s  => 9
+         :e  => 5
+         :d  => 7
+         :r  => 8
+         :c1 => 1
+         :c2 => 1
+         :m  => 1
+         :y  => 2
+   ~~~~
+
+   Las 8 reinas, en cambio, se resuelven por fuerza bruta en pocos segundos:
+
+   ~~~~ Julia live
+   n_queens_csp = create_n_queens_csp(8)
+   @time solve_brute_force(n_queens_csp)
+   ~~~~
+   </details>
+
+
+
+!!!note
+   El método de la tabla de verdad para resolver el problema **SAT** (o cualquiera de sus problemas derivados, como tautología, o consecuencia lógica) de la Lógica Proposicional es, esencialmente, el método de fuerza bruta, donde:
+   1. Generamos las $2^n$ asignaciones/valoraciones posibles (cada fila de la tabla de verdad), 
+   2. Comprobamos el valor de verdad de cada valoración para la fórmula, y 
+   3. Seleccionamos (si las hay) aquellas que den valor $1$.
+
+   Así descrito, este método usa una cantidad exponencial de memoria (para las filas) y una cantidad exponencial de pasos (al menos, un paso para cada fila).
+
+### Búsquedas con Backtracking
+
+Podemos hacer una mejora directa que, al menos, eliminaría el problema de la memoria, y que consiste en verificar si una asignación completa es solución tras crearla, para no almacenar en memoria todas las asignaciones innecesariamente, ya que no se usan para nada más. De esta forma, eliminamos el inconveniente del uso de memoria, aunque seguimos necesitando un tiempo potencialmente enorme en el peor de los casos. Sin embargo, si el método no reutiliza la información de posibles soluciones (asignaciones) anteriores para acelerar o decidir nada sobre asignaciones futuras, es conveniente no almacenar en memoria aquello que no se va a utilizar, y si es posible generar las asignaciones en el momento de usarlas, no tiene sentido generarlas por adelantado y reservar tanta memoria. Por lo que es una mejora que sí debería tenerse en cuenta.
+
+Además, con poco esfuerzo podemos tener una mejora considerable si tenemos en cuenta que la *inconsistencia* de una asignación no depende del valor de todas las variables, sino de la relación existente entre las que intervienen en alguna restricción de baja aridad. Esto indica que si, por ejemplo, al fijar los valores de 2 variables ya no se satisface una de las restricciones, las posibles ampliaciones de esa asignación parcial no serán soluciones del CSP, por lo que no habrá que generar inútilmente muchas asignaciones que podemos saber ya que tampoco serán solución. 
+
+Esta idea permite crear un algoritmo de búsqueda de soluciones mucho más eficiente que el anterior, trabajando con asignaciones parciales que se van extendiendo solo en caso de **NO ser inconsistentes** con el problema (no quiere decir que sean consistentes, podrían ser todavía no evaluables en algunas restricciones por falta de asignación en ciertas variables). Como es posible que en un momento determinado nos encontremos con una asignación parcial que ya es inconsistente, basta tener un poco de control acerca de cómo reasignar los valores conflictivos para eliminar grandes zonas del espacio de asignaciones que no serán útiles y que no tenemos que explorar.
+
+!!!note
+   Este procedimiento de eliminar zonas que de antemano sabemos que no van a ser buenas lo veremos varias veces a lo largo de otras aproximaciones de Inteligencia Artificial, y se denomina **poda**, por la similitud con el proceso que se hace en árboles.
+
+![Dos ramas de búsqueda en el coloreado de Australia. Arriba, sin comprobar las restricciones hasta tener la asignación completa: se siguen extendiendo asignaciones que ya son inconsistentes. Abajo, con backtracking: cada valor se comprueba al asignarlo, y la rama inconsistente (NT = rojo) se poda en cuanto aparece](img/backtracking_ramas.png width=95%)
+
+!!!side:#
+   Más adelante podremos verificar que este procedimiento es simplemente una búsqueda en profundidad con backtracking sobre el árbol que usa las asignaciones parciales como nodos.
+A continuación presentamos el pseudocódigo de la búsqueda de soluciones por **Backtracking** (**BT**) [@golomb1965], que sigue fielmente esta idea $^#$. La entrada del algoritmo es una asignación parcial $A$ y una lista de variables sin asignar $U$. La salida es un `fallo/false` (si no hay solución) o una asignación completa (si esta asignación es solución). Como el algoritmo es constructivo y recursivo, recibe inicialmente la asignación vacía, $A=\emptyset$, y la lista de todas las variables del CSP, $U=X$. Notamos por $D(x)$ al dominio de la variable $x$.
+
+!!!alg:# Backtracking
+   ~~~~none
+   BT(A, U)
+      Si A es completa
+         Devolver A
+      Seleccionar una variable x de U
+      U ← U − {x}
+      Para cada v ∈ D(x):
+         Si {x = v} es consistente con A
+            res ← BT(A ∪ {x = v}, U)
+            Si res ≠ false
+               Devolver res
+      Devolver false
+   ~~~~
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de este algoritmo es la siguiente (damos una función recursiva que implementa el algoritmo de backtracking, y una función que la dispara para iniciar la búsqueda):
+   ~~~~Julia linenumbers
+   # Implementación del método de Backtracking
+   function BT(assignment::Dict{Symbol, Any}, unassigned_vars::Vector{Symbol}, csp::CSP)
+      # Si la asignación es completa (todas las variables asignadas)
+      if isempty(unassigned_vars)
+         return assignment # Devolver la asignación (es una solución)
+      end
+
+      # Seleccionar una variable sin asignar (la primera, por simplicidad)
+      x = unassigned_vars[1]
+      remaining_vars = unassigned_vars[2:end]
+
+      # Para cada valor en el dominio de x
+      for v in csp.domains[x]
+         # Crear nueva asignación con x = v
+         new_assignment = copy(assignment)
+         new_assignment[x] = v
+
+         # Verificar si la nueva asignación parcial es consistente
+         if is_partially_consistent(new_assignment, csp)
+               # Si es consistente, hacer la llamada recursiva
+               result = BT(new_assignment, remaining_vars, csp)
+
+               # Si la llamada recursiva encontró una solución
+               if result !== nothing
+                  return result # Devolver la solución
+               end
+         end
+         # Si no es consistente o la llamada recursiva falló, probar el siguiente valor
+      end
+
+      # Si no se encuentra ningún valor para x que conduzca a una solución
+      return nothing # Devolver nothing (fallo)
+   end
+
+   # Función wrapper para iniciar el backtracking
+   function solve_BT(csp::CSP)
+      initial_assignment = Dict{Symbol, Any}()
+      initial_unassigned_vars = copy(csp.variables)
+      return BT(initial_assignment, initial_unassigned_vars, csp)
+   end
+   ~~~~
+   </details>
+
+!!!code:# Julia
+   <details>
+   Podemos resolver los problemas anteriores usando el algoritmo de backtracking que hemos implementado (damos los tiempos para que sirva de comparación con el método de fuerza bruta):
+   ~~~~ Julia live
+   println("--- Resolviendo 'send+more=money' ---")
+   send_more_money_csp = create_send_more_money_csp()
+
+   println("\nIntentando resolver con Backtracking...")
+   @time solution_bt_smm = solve_BT(send_more_money_csp)
+
+   if solution_bt_smm !== nothing
+      println("Solución encontrada por Backtracking:")
+      letter_vars = [:s, :e, :n, :d, :m, :o, :r, :y]
+      println([v => solution_bt_smm[v] for v in letter_vars])
+      
+      # Verificación
+      send_val = solution_bt_smm[:s]*1000 + solution_bt_smm[:e]*100 + solution_bt_smm[:n]*10 + solution_bt_smm[:d]
+      more_val = solution_bt_smm[:m]*1000 + solution_bt_smm[:o]*100 + solution_bt_smm[:r]*10 + solution_bt_smm[:e]
+      money_val = solution_bt_smm[:m]*10000 + solution_bt_smm[:o]*1000 + solution_bt_smm[:n]*100 + solution_bt_smm[:e]*10 + solution_bt_smm[:y]
+      
+      println("Verificación: $send_val + $more_val = $money_val")
+      println("¿Es correcta? ", send_val + more_val == money_val)
+   else
+      println("No se encontró solución por Backtracking.")
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujar_reinas
+
+   println("--- Resolviendo Problema de 8 Reinas ---")
+   n_queens_csp = create_n_queens_csp(8)
+
+   println("\nIntentando resolver con Backtracking...")
+   @time solution_bt_queens = solve_BT(n_queens_csp)
+
+   if solution_bt_queens !== nothing
+      println("Solución encontrada por Backtracking:")
+      dibujar_reinas(solution_bt_queens; titulo = "Backtracking")
+   else
+      println("No se encontró solución por Backtracking.")
+   end
+   ~~~~
+   </details>
+
+Este algoritmo básico de backtracking se puede mejorar con poco esfuerzo.
+
+La primera mejora que podemos tener en cuenta es el **filtrado**, que comprueba si podemos podar los dominios de las variables no asignadas con antelación eliminando valores que sabemos que darán lugar a backtracking. Un método ingenuo de filtrado es la **comprobación anticipada** (**Forward Checking**) que, cada vez que se asigna un valor a una variable $x$, poda los dominios de las variables no asignadas que comparten una restricción con $x$ y que violarían la restricción si se asignaran. Cada vez que se asigna una nueva variable, podemos ejecutar la comprobación anticipada y podar los dominios de las variables no asignadas que comparten alguna restricción con ella.
+
+El siguiente pseudocódigo representa una búsqueda de soluciones por **backtracking con comprobación anticipada** (**BT+FC**) [@haralick1980].  La entrada del algoritmo es una asignación parcial, $A$, una lista de variables sin asignar, $U$, y los dominios actuales de las variables, $D$. Como en el caso anterior, la salida es un `fallo/false` (si no hay solución) o una asignación completa (que es solución al problema). El algoritmo recibe inicialmente la asignación vacía, $A=\emptyset$, la lista de todas las variables del CSP, $U=X$, y el conjunto de dominios originales. Notaremos $(x_i ↔ x_j)$ cuando las variables $x_i$ y $x_j$ comparten una restricción.
+
+!!!alg:# Backtracking con Comprobación Anticipada
+   ~~~~none
+   BT+FC(A, U, D)
+      Si A es completa
+         Devolver A
+      Seleccionar una variable xᵢ de U
+      U ← U − {xᵢ}
+      Para cada v ∈ D(xᵢ):
+         Si A ∪ {xᵢ = v} es consistente
+            A ← A ∪ {xᵢ = v}
+            D' ← D                        # copiamos los dominios actuales
+            Para cada xⱼ ∈ U con (xⱼ ↔ xᵢ):
+               Elimina valores de D'(xⱼ) que son inconsistentes con A
+            Si para todo xⱼ ∈ U tal que (xⱼ ↔ xᵢ) se tiene D'(xⱼ) ≠ ∅
+               res ← BT+FC(A, U, D')
+               Si res ≠ false
+                  Devolver res
+            A ← A − {xᵢ = v}
+      Devolver false
+   ~~~~
+
+!!!code:# Julia
+   <details>
+   La librería `CSP.jl` implementa este algoritmo en la función `BT_FC`, que sigue el pseudocódigo: `A` es la asignación parcial, `U` las variables sin asignar y `D` los dominios actuales. La comprobación anticipada la hace `comprobacion_anticipada!`, que, para cada variable vecina sin asignar, se queda solo con los valores compatibles con la asignación actual (`consistente_con` revisa las restricciones en las que interviene una variable y cuyas variables ya están todas asignadas). `BT_FC` admite además las heurísticas de ordenación que veremos a continuación (`mrv`, `lcv`) y el filtrado MAC que veremos con AC-3 (`propagacion = :MAC`); con `propagacion = :ninguna` es el backtracking simple. Un objeto `Estadisticas` cuenta los nodos visitados (asignaciones probadas) y los retrocesos, y permite fijar un límite de nodos.
+
+   ~~~~Julia linenumbers
+   function comprobacion_anticipada!(D, A, x, U, csp)
+       eliminados = 0
+       for xj in vecinas(csp, x)
+           if xj in U
+               # Nos quedamos con los valores w de xⱼ tales que A ∪ {xⱼ = w} es consistente
+               compatibles = Any[]
+               for w in D[xj]
+                   A_prueba = copy(A)
+                   A_prueba[xj] = w
+                   if consistente_con(A_prueba, xj, csp)
+                       push!(compatibles, w)
+                   end
+               end
+               eliminados += length(D[xj]) - length(compatibles)
+               D[xj] = compatibles
+               if isempty(compatibles)
+                   return false, eliminados        # dominio vacío: esta rama falla
+               end
+           end
+       end
+       return true, eliminados
+   end
+
+   function BT_FC(A, U, D, csp; propagacion = :FC, mrv = false, lcv = false, est = Estadisticas())
+       # Si A es completa, es una solución
+       if isempty(U)
+           return A
+       end
+
+       # Seleccionar una variable xᵢ de U (la primera, o con MRV) y quitarla de U
+       x = seleccionar_variable(U, D, mrv)
+       U_resto = [y for y in U if y != x]
+
+       # Para cada valor v del dominio ACTUAL de x (en orden LCV, si se pide)
+       for v in ordenar_valores(x, A, U_resto, D, csp, lcv)
+           # Límite de nodos: abandonamos la búsqueda (no significa que no haya solución)
+           if est.nodos >= est.limite
+               est.agotado = true
+               return nothing
+           end
+           est.nodos += 1
+           nueva_A = copy(A)
+           nueva_A[x] = v
+           if consistente_con(nueva_A, x, csp)
+               # D' ← D (copia) con D'(x) = {v}, y podamos los dominios de las vecinas
+               D2 = copiar_dominios(D)
+               D2[x] = Any[v]
+               ok, _ = propagar!(D2, nueva_A, x, U_resto, csp, propagacion)
+               # Solo seguimos si ningún dominio se ha quedado vacío
+               if ok
+                   resultado = BT_FC(nueva_A, U_resto, D2, csp;
+                                     propagacion, mrv, lcv, est)
+                   if resultado !== nothing || est.agotado
+                       return resultado
+                   end
+               end
+           end
+           est.retrocesos += 1          # v no lleva a solución: probamos el siguiente
+       end
+       return nothing
+   end
+   ~~~~
+
+   Para lanzarlo basta `solve_BT_FC(csp)` (o `solve_BT_FC(csp; mrv = true, lcv = true)` con las heurísticas).
+   </details>
+
+!!!side:#
+   El _arco_ al que se refiere es al del grafo que se puede construir usando las variables como nodos, y los arcos/aristas indican si hay una restricción común entre dos variables.
+La idea de comprobación anticipada puede generalizarse en un principio llamado **consistencia de arco** que veremos un poco más adelante $^#$. 
+
+En los algoritmos anteriores, hay fijado un cierto orden para las variables y los valores implicados a la hora de ir seleccionándolos... y el orden de estos elementos afecta dramáticamente a la eficiencia de los mismos. En la práctica, en vez de dar un orden a priori, suele ser mucho más eficaz decidir la siguiente variable y el valor correspondiente *sobre la marcha* basándose en algunas estrategias generales:
+
+- **Valores Mínimos Restantes** (**MRV**) [@haralick1980]: Al seleccionar qué variable asignar a continuación, la política MRV elige la variable no asignada que tenga el menor número de valores restantes válidos (la variable más restringida), ya que es la que tiene más probabilidades de quedarse sin valores posibles y dar lugar a un retroceso más temprano si se deja sin asignar, por lo que es mejor asignarle un valor cuanto antes.
+- **Valor menos restrictivo** (**LCV**): Del mismo modo, al seleccionar qué valor asignar a continuación, una buena política es seleccionar el valor que elimine el menor número de valores de los dominios de las variables sin asignar restantes. En particular, esto requiere un cálculo adicional (por ejemplo, volver a ejecutar la comprobación anticipada, o consistencia de arco u otros métodos de filtrado, para cada valor con el fin de encontrar el LCV), pero puede aumentar la velocidad en función del uso.
+- **Menor número de conflictos** (una forma concreta de calcular el LCV): ordena los valores de acuerdo a los conflictos en los que estos están involucrados con las variables no asignadas. Esta heurística asocia a cada valor de la variable actual, el número total de valores en los dominios de las futuras variables adyacentes que son incompatibles con él. El valor seleccionado es el asociado a la suma más baja. (No debe confundirse con la heurística de **mínimos conflictos**, *min-conflicts*, que se usa en búsqueda local sobre asignaciones completas y que veremos más adelante).
+
+!!!code:# Julia
+   <details>
+   En `BT_FC`, la variable y el orden de sus valores se eligen con estas dos funciones (sin las heurísticas, se toma la primera variable de `U` y los valores en el orden del dominio). Para calcular el LCV se ejecuta la comprobación anticipada con cada valor y se cuentan los valores que eliminaría:
+
+   ~~~~Julia linenumbers
+   function seleccionar_variable(U, D, mrv)
+       if !mrv
+           return U[1]
+       end
+       return U[argmin([length(D[x]) for x in U])]
+   end
+
+   function ordenar_valores(x, A, U, D, csp, lcv)
+       if !lcv
+           return D[x]
+       end
+       coste = Dict{Any, Int}()
+       for v in D[x]
+           A_prueba = copy(A)
+           A_prueba[x] = v
+           _, eliminados = comprobacion_anticipada!(copiar_dominios(D), A_prueba, x, U, csp)
+           coste[v] = eliminados
+       end
+       return sort(D[x], by = v -> coste[v])
+   end
+   ~~~~
+
+   La función `comparar_busquedas(csp)` resuelve un CSP con cada combinación y muestra los nodos visitados y los retrocesos (con un límite de nodos, porque algunos problemas son muy difíciles para el backtracking simple). Estos son los resultados para las 8 reinas y SEND+MORE=MONEY:
+
+   ~~~~ Julia live
+   comparar_busquedas(create_n_queens_csp(8))
+   ~~~~
+
+   ~~~~ Julia live
+   comparar_busquedas(send_more_money_csp; limite = 200_000)
+   ~~~~
+
+   Y para un sudoku difícil (de solo 19 pistas; `csp_dificil` se define en la sección 8 de `SatRestricciones.jl`). Este tarda alrededor de un minuto, así que no lo dejamos ejecutable y mostramos su resultado (más abajo, en la sección de MAC, puedes resolverlo con MAC):
+
+   ~~~~Julia linenumbers
+   comparar_busquedas(csp_dificil; limite = 200_000)
+   ~~~~Julia output
+   Método                     Nodos  Retrocesos  Tiempo (s)  ¿Solución correcta?
+   Backtracking              200000      199966       0.832  límite de nodos alcanzado
+   BT + FC                   198324      198243      19.949  true
+   BT + FC + MRV               5023        4942       0.537  true
+   BT + FC + MRV + LCV         3644        3563       0.636  true
+   MAC + MRV                   1724        1643       1.843  true
+   ~~~~
+
+   Los tiempos dependen del ordenador, pero los nodos no. La comprobación anticipada reduce mucho los nodos, y MRV hace el resto: en SEND+MORE=MONEY pasamos de no encontrar la solución en $200\,000$ nodos a encontrarla en unos $150$. Observa que cada nodo con propagación es más caro (hay que podar dominios), por lo que no siempre menos nodos significa menos tiempo, y que LCV ahorra nodos, pero su cálculo tiene un coste.
+   </details>
+
+!!!code: Pruébalo: backtracking simple frente a comprobación anticipada con MRV
+   Resolvemos las $N$ reinas con backtracking simple (`BT_FC` con `propagacion = :ninguna`) y con comprobación anticipada y MRV, contando los nodos con un objeto `Estadisticas`, y dibujamos las dos soluciones. Prueba con otros valores de `N` (¿cómo crece la diferencia con $N = 16$ o $N = 18$?), añade `lcv = true` o cambia a `solve_MAC`.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+
+   N = 12
+   reinas = create_n_queens_csp(N)
+
+   # Backtracking simple: BT_FC sin propagación (A vacía, U = todas, D = dominios)
+   est_bt = Estadisticas(limite = 1_000_000)
+   sol_bt = BT_FC(Dict{Symbol, Any}(), copy(reinas.variables), deepcopy(reinas.domains), reinas;
+                  propagacion = :ninguna, est = est_bt)
+
+   # Comprobación anticipada + MRV
+   est_fc = Estadisticas(limite = 1_000_000)
+   sol_fc = solve_BT_FC(reinas; mrv = true, est = est_fc)
+
+   println("Backtracking simple: ", est_bt.nodos, " nodos, ", est_bt.retrocesos, " retrocesos")
+   println("BT + FC + MRV:       ", est_fc.nodos, " nodos, ", est_fc.retrocesos, " retrocesos")
+
+   plot(dibujar_reinas(sol_bt; titulo = "Backtracking: $(est_bt.nodos) nodos"),
+        dibujar_reinas(sol_fc; titulo = "BT + FC + MRV: $(est_fc.nodos) nodos"),
+        layout = (1, 2), size = (900, 450))
+   ~~~~
+
+!!!note:DPLL como caso particular
+   En el capítulo de [Lógica Proposicional](../Logica_Proposicional/index.html) prometimos que DPLL era un caso particular de los métodos de CSP. Ya podemos verlo: una forma clausal es un CSP con una variable por cada variable proposicional, dominios $\{0,1\}$ y una restricción por cada cláusula (al menos uno de sus literales debe ser cierto). Con esta lectura, DPLL es **backtracking + propagación**: la **división** es el paso de backtracking (se prueba un valor y, si falla, el otro), y la **propagación de unidades** es una comprobación anticipada: una cláusula unitaria indica que a esa variable solo le queda un valor posible en su dominio (y se le asigna primero, como haría MRV), y la aparición de la cláusula vacía equivale a que algún dominio se ha quedado vacío, lo que obliga a volver atrás.
+
+### Consistencia de Arcos: AC3
+
+Los algoritmos anteriores se basan en recorrer/generar, de forma más o menos eficiente, las asignaciones posibles e ir comprobando cuáles verifican las restricciones impuestas por el problema. Pero otra opción, que supone un cambio del punto de vista, es considerar el problema desde el ángulo de las propias restricciones. Los métodos más famosos que siguen esta aproximación se engloban bajo lo que se denomina **Propagación de Restricciones**.
+
+!!!side:#
+   Porque fue la tercera versión que dio su creador, {@mackworth1977}.
+El siguiente pseudocódigo corresponde al algoritmo de **Consistencia de Arcos**, **AC3** $^#$, la forma más básica de propagación de restricciones. La idea del algoritmo es comprobar que todas las relaciones entre pares de variables que comparten restricción (lo que se llama un *arco*) son consistentes. Si no lo son, elimina los valores del dominio de la variable que hacen que el arco sea inconsistente, e inserta en la cola los arcos que se ven afectados por ese cambio en los valores del dominio.
+
+!!!alg:# AC3
+   ~~~~none
+   AC3
+      Q = todos los arcos de restricciones
+      Mientras Q ≠ ∅
+         Q ← Q - {(xᵢ → xⱼ)}                # el primer arco de Q
+         Si Eliminar-Valores-Inconsistentes(xᵢ, xⱼ)
+            Para cada xₖ ≠ xⱼ con (xₖ ↔ xᵢ):
+               Q ← Q ∪ {(xₖ → xᵢ)}       # si no estaba ya (reintroduce arcos que quizás fueron eliminados)
+
+   Eliminar-Valores-Inconsistentes(xᵢ, xⱼ)  # Procedimiento auxiliar
+      Para cada w ∈ D(xᵢ):
+         Si no existe v ∈ D(xⱼ) tal que (xᵢ = w, xⱼ = v) es consistente con la restricción entre xᵢ e xⱼ
+            D(xᵢ) ← D(xᵢ) − {w}
+      Si se han eliminado valores
+         Devolver Si
+      Si no
+         Devolver No
+   ~~~~
+
+Es importante notar que los arcos se consideran dirigidos, es decir, el arco $(x_i \to x_j)$ no es lo mismo que el arco $(x_j \to x_i)$, ya que la eliminación de valores se hace en el dominio de la variable fuente del arco (reservamos $x_i \leftrightarrow x_j$ para decir que las dos variables comparten una restricción). Por ejemplo, si tenemos una restricción $x < y$ y los dominios $D(x)=\{2,3\}$ y $D(y)=\{2,3,4\}$, el arco $(x \to y)$ es consistente (cada valor de $D(x)$ tiene al menos un valor en $D(y)$ que lo satisface), pero el arco $(y \to x)$ no lo es (el valor $2$ de $D(y)$ no tiene ningún valor en $D(x)$ que lo satisfaga). Por tanto, si consideramos el arco $(y \to x)$, el valor $2$ se eliminará de $D(y)$.      
+!!!ejemplo:#
+   Trabajemos con un ejemplo sencillo para entender el funcionamiento del algoritmo AC3. Consideremos un problema con tres variables $x_1$, $x_2$ y $x_3$, cada una con el mismo dominio inicial $\{1,2,3,4\}$, y dos restricciones binarias: $x_1 < x_2$ y $x_2 < x_3$.
+
+   Ejecutemos el algoritmo AC3 paso a paso:
+   0. Inicialmente: 
+      $$D_1 = \{1,2,3,4\}, D_2 = \{1,2,3,4\}, D_3 = \{1,2,3,4\}$$
+      $$Q = \{(x_1 \to x_2), (x_2 \to x_3), (x_2 \to x_1), (x_3 \to x_2)\}$$
+   1. Consideremos el arco $(x_1 \to x_2)$: Se elimina el valor $4$ de $D_1$ porque no hay ningún valor en $D_2$ que lo satisfaga.
+      $$D_1 = \{1,2,3\}, D_2 = \{1,2,3,4\}, D_3 = \{1,2,3,4\}$$
+      $$Q = \{(x_2 \to x_3), (x_2 \to x_1), (x_3 \to x_2)\}$$
+   2. Consideremos el arco $(x_2 \to x_3)$: Se elimina el valor $4$ de $D_2$ porque no hay ningún valor en $D_3$ que lo satisfaga. Como $D_2$ ha cambiado, se reencolan los arcos que llegan a $x_2$ desde variables distintas de $x_3$, es decir, $(x_1 \to x_2)$.
+      $$D_1 = \{1,2,3\}, D_2 = \{1,2,3\}, D_3 = \{1,2,3,4\}$$
+      $$Q = \{(x_2 \to x_1), (x_3 \to x_2), (x_1 \to x_2)\}$$
+   3. Consideremos el arco $(x_2 \to x_1)$: Se elimina el valor $1$ de $D_2$ porque no hay ningún valor en $D_1$ que lo satisfaga. Ahora habría que reencolar los arcos que llegan a $x_2$ desde variables distintas de $x_1$, es decir, $(x_3 \to x_2)$, que ya estaba en la cola.
+      $$D_1 = \{1,2,3\}, D_2 = \{2,3\}, D_3 = \{1,2,3,4\}$$
+      $$Q = \{(x_3 \to x_2), (x_1 \to x_2)\}$$
+   4. Consideremos el arco $(x_3 \to x_2)$: Se eliminan los valores $1$ y $2$ de $D_3$ porque no hay ningún valor en $D_2$ que los satisfagan.
+      $$D_1 = \{1,2,3\}, D_2 = \{2,3\}, D_3 = \{3,4\}$$
+      $$Q = \{(x_1 \to x_2)\}$$
+   5. Consideremos el arco $(x_1 \to x_2)$: Se elimina el valor $3$ de $D_1$ porque no hay ningún valor en $D_2$ que lo satisfaga.
+      $$D_1 = \{1,2\}, D_2 = \{2,3\}, D_3 = \{3,4\}$$
+      $$Q = \emptyset$$
+
+Tras las reducciones que ha hecho el algoritmo AC3 es necesario ejecutar un algoritmo de búsqueda (como backtracking) para encontrar una solución al problema, pero el espacio de búsqueda es mucho menor que el inicial.
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de este algoritmo, junto con las funciones auxiliares que necesitamos para poder ejecutarlo, es la siguiente:
+   ~~~~Julia linenumbers
+   """
+      Arc
+
+   Representa un arco en AC-3.
+   Un arco (Xi, Xj) representa la restricción que conecta las variables Xi y Xj.
+   """
+   struct Arc
+      xi::Symbol  # Variable fuente
+      xj::Symbol  # Variable destino
+      constraint::Constraint  # La restricción que conecta xi y xj
+   end
+
+   """
+      revise!(domains::Dict{Symbol, Vector{Any}}, arc::Arc)
+
+   Función REVISE del algoritmo AC-3.
+   Elimina de Dom(Xi) los valores que no tienen soporte en Dom(Xj).
+   Retorna true si el dominio de Xi fue modificado, false en caso contrario.
+   """
+   function revise!(domains::Dict{Symbol, Vector{Any}}, arc::Arc)
+      revised = false
+      xi, xj = arc.xi, arc.xj
+      constraint = arc.constraint
+      
+      # Verificar que ambas variables existan en los dominios
+      if !haskey(domains, xi) || !haskey(domains, xj)
+         error("Variables $xi o $xj no encontradas en dominios. Variables disponibles: $(keys(domains))")
+      end
+      
+      # Crear una copia del dominio de xi para iterar (evitar modificación durante iteración)
+      xi_values_to_check = copy(domains[xi])
+      
+      for xi_value in xi_values_to_check
+         # Verificar si existe al menos un valor en Dom(Xj) que satisfaga la restricción
+         has_support = false
+         
+         for xj_value in domains[xj]
+               # Crear asignación temporal para verificar la restricción
+               temp_assignment = Dict{Symbol, Any}(xi => xi_value, xj => xj_value)
+               
+               # Para restricciones n-arias, necesitamos verificar solo las variables del arco
+               # pero la función de restricción puede necesitar otras variables
+               try
+                  # Si la restricción se satisface, xi_value tiene soporte
+                  if constraint.check_func(temp_assignment)
+                     has_support = true
+                     break
+                  end
+               catch e
+                  # Si la restricción requiere más variables de las que tenemos en el arco,
+                  # asumimos que tiene soporte (será verificado cuando todas las variables estén asignadas)
+                  if isa(e, KeyError)
+                     has_support = true
+                     break
+                  else
+                     rethrow(e)
+                  end
+               end
+         end
+         
+         # Si xi_value no tiene soporte en Dom(Xj), eliminarlo de Dom(Xi)
+         if !has_support
+               filter!(x -> x != xi_value, domains[xi])
+               revised = true
+         end
+      end
+      
+      return revised
+   end
+
+   """
+      arcs_from(csp::CSP)
+
+   Genera todos los arcos a partir de las restricciones del CSP.
+   Solo crea arcos para restricciones binarias; las de otra aridad se ignoran (para ellas está GAC).
+   """
+   function arcs_from(csp::CSP)
+      arcs = Arc[]
+      
+      for constraint in csp.constraints
+         # Solo procesamos restricciones binarias para AC-3
+         if length(constraint.vars) == 2
+               xi = constraint.vars[1]
+               xj = constraint.vars[2]
+               
+               # Verificar que las variables existen en el CSP
+               if xi in csp.variables && xj in csp.variables
+                  # Crear arcos bidireccionales
+                  push!(arcs, Arc(xi, xj, constraint))
+                  push!(arcs, Arc(xj, xi, constraint))
+               end
+         end
+         # Las restricciones n-arias (n > 2) no generan arcos: AC-3 las ignora
+         # (para ellas está GAC, más adelante)
+      end
+      
+      return arcs
+   end
+
+   """
+      neighbor_arcs(xi::Symbol, xj::Symbol, all_arcs::Vector{Arc})
+
+   Obtiene todos los arcos (Xk, Xi) donde Xk ≠ Xi y Xk ≠ Xj.
+   Esto se usa en AC-3 para agregar arcos a la cola cuando el dominio de Xi cambia.
+   """
+   function neighbor_arcs(xi::Symbol, xj::Symbol, all_arcs::Vector{Arc})
+      n_arcs = Arc[]
+      
+      for arc in all_arcs
+         # Buscar arcos que terminan en xi, pero no provienen de xj
+         if arc.xj == xi && arc.xi != xj
+               push!(n_arcs, arc)
+         end
+      end
+      
+      return n_arcs
+   end
+
+   """
+      AC3!(csp::CSP)
+
+   Implementa el algoritmo AC-3 (Arc Consistency 3).
+   Trabaja sobre una COPIA de los dominios (el CSP original no cambia) y devuelve el par
+   `(consistente, D)`: `consistente` es false si algún dominio queda vacío, y `D` son los
+   dominios arco-consistentes resultantes.
+
+   NOTA: Esta implementación de AC-3 solo usa las restricciones binarias; las n-arias
+   requieren GAC (Generalized Arc Consistency).
+   """
+   function AC3!(csp::CSP)
+      # Crear una copia profunda de los dominios para no modificar el CSP original
+      domains = Dict{Symbol, Vector{Any}}()
+      for (var, domain) in csp.domains
+         domains[var] = copy(domain)
+      end
+      
+      # Obtener todos los arcos del CSP (solo restricciones binarias)
+      all_arcs = arcs_from(csp)
+      
+      if isempty(all_arcs)
+         println("Advertencia: No se encontraron restricciones binarias para AC-3. El algoritmo no reducirá dominios.")
+         return true, domains
+      end
+      
+      # Inicializar la cola con todos los arcos
+      queue = copy(all_arcs)
+      
+      while !isempty(queue)
+         # Tomar un arco de la cola
+         arc = popfirst!(queue)
+         
+         # Aplicar REVISE al arco
+         if revise!(domains, arc)
+               # Si el dominio de Xi queda vacío, no hay solución
+               if isempty(domains[arc.xi])
+                  return false, domains
+               end
+               
+               # Agregar a la cola todos los arcos (Xk, Xi) donde Xk ≠ Xi, Xk ≠ Xj
+               n_arcs = neighbor_arcs(arc.xi, arc.xj, all_arcs)
+               for n_arc in n_arcs
+                  if !(n_arc in queue)  # Evitar duplicados
+                     push!(queue, n_arc)
+                  end
+               end
+         end
+      end
+      
+      return true, domains
+   end
+
+   """
+      solve_BT_with_AC3(csp::CSP)
+
+   Resuelve un CSP aplicando primero AC-3 para reducir los dominios,
+   y luego usando backtracking en el CSP simplificado.
+   """
+   function solve_BT_with_AC3(csp::CSP)
+      # Aplicar AC-3 primero
+      println("Aplicando AC-3 para reducir dominios...")
+      
+      # Mostrar dominios originales
+      println("Dominios originales:")
+      for (var, domain) in csp.domains
+         println("  $var: $(length(domain)) valores")
+      end
+      
+      consistent, reduced_domains = AC3!(csp)
+      
+      if !consistent
+         println("AC-3 detectó inconsistencia - no hay solución posible.")
+         return nothing
+      end
+      
+      # Mostrar dominios reducidos
+      println("Dominios después de AC-3:")
+      # Tamaño del espacio de búsqueda: producto de los tamaños de los dominios
+      # (número de asignaciones completas posibles)
+      total_original = prod(length(domain) for domain in values(csp.domains))
+      total_reduced = prod(length(domain) for domain in values(reduced_domains))
+      
+      for (var, domain) in reduced_domains
+         original_size = length(csp.domains[var])
+         new_size = length(domain)
+         reduction = original_size - new_size
+         println("  $var: $new_size valores (reducido en $reduction)")
+      end
+      
+      ratio = total_reduced / total_original
+      println("Espacio de búsqueda (producto de los tamaños de los dominios): $total_original → $total_reduced (ratio = $(round(ratio, digits=4)))")
+      
+      # Crear un nuevo CSP con los dominios reducidos
+      reduced_csp = CSP(csp.variables, reduced_domains, csp.constraints)
+      
+      # Aplicar backtracking al CSP reducido
+      println("Aplicando backtracking al CSP reducido...")
+      return solve_BT(reduced_csp)
+   end
+   ~~~~
+   </details>  
+
+Usando esta implementación podemos resolver los problemas de ejemplo con AC3 seguido de backtracking. Recuerda que AC3 reduce los dominios, pero sigue necesitando un método que recorra las posibles asignaciones restantes... para lo que usamos Backtracking. En este caso vemos que hemos pasado de 72 millones de posibilidades a poco más de 34 millones (una reducción de más del 50%) en el primer ejemplo, pero no obtenemos ninguna mejora en el segundo:
+
+!!!code:# Julia
+   <details>
+   ~~~~ Julia live
+   println("=== DEMOSTRACION DEL ALGORITMO AC-3 ===")
+
+   println("\n--- AC-3 aplicado a 'send+more=money' ---")
+   @time solution_ac3_smm = solve_BT_with_AC3(send_more_money_csp)
+
+   if solution_ac3_smm !== nothing
+      println("Solución encontrada con AC-3 + Backtracking:")
+      letter_vars = [:s, :e, :n, :d, :m, :o, :r, :y]
+      println([v => solution_ac3_smm[v] for v in letter_vars])
+      
+      # Verificación
+      send_val = solution_ac3_smm[:s]*1000 + solution_ac3_smm[:e]*100 + solution_ac3_smm[:n]*10 + solution_ac3_smm[:d]
+      more_val = solution_ac3_smm[:m]*1000 + solution_ac3_smm[:o]*100 + solution_ac3_smm[:r]*10 + solution_ac3_smm[:e]
+      money_val = solution_ac3_smm[:m]*10000 + solution_ac3_smm[:o]*1000 + solution_ac3_smm[:n]*100 + solution_ac3_smm[:e]*10 + solution_ac3_smm[:y]
+      
+      println("Verificación: $send_val + $more_val = $money_val")
+      println("¿Es correcta? ", send_val + more_val == money_val)
+   else
+      println("No se encontró solución con AC-3 + Backtracking.")
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   println("--- AC-3 aplicado a 8 Reinas ---")
+   @time solution_ac3_queens = solve_BT_with_AC3(n_queens_csp)
+
+   if solution_ac3_queens !== nothing
+      println("Solución encontrada con AC-3 + Backtracking:")
+      # Mostrar solo un resumen para las 8 reinas
+      sorted_vars = sort(collect(keys(solution_ac3_queens)), by=x -> parse(Int, string(x)[2:end]))
+      solution_summary = [solution_ac3_queens[var] for var in sorted_vars]
+      println("Posiciones de las reinas (por columna): $solution_summary")
+   else
+      println("No se encontró solución con AC-3 + Backtracking.")
+   end
+   ~~~~
+
+   </details>
+
+!!!code: Pruébalo: lo que poda AC-3 tras fijar una reina
+   En las 8 reinas, AC-3 no poda nada con los dominios completos (todo valor tiene apoyo). Pero si FIJAMOS una reina, como hace el backtracking al asignarla, la propagación elimina valores de las demás. En la figura, cada fila es una variable y cada columna un valor: en verde, los valores que siguen en el dominio; con ✗ rojo, los podados por AC-3. Cambia el valor de `r1`, fija también `r2` (¿qué ocurre con `r2 = 1`?) o prueba con otro tamaño de tablero.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+
+   reinas8 = create_n_queens_csp(8)
+   dominios_r1 = copy(reinas8.domains)
+   dominios_r1[:r1] = [3]                      # fijamos r1 = 3
+   reinas_r1 = CSP(reinas8.variables, dominios_r1, reinas8.constraints)
+
+   consistente, D_reinas = AC3!(reinas_r1)     # AC-3 trabaja sobre una copia
+   println("¿Arco-consistente (ningún dominio vacío)? ", consistente)
+
+   dibujar_dominios(D_reinas; original = reinas8.domains,
+                    titulo = "Dominios tras fijar r1 = 3 y aplicar AC-3")
+   ~~~~
+
+Al igual que la elección de la variable y el valor a asignar en cada paso del backtracking afecta a la eficiencia del algoritmo, el orden en que se procesan los arcos en AC3 puede afectar a la eficiencia del algoritmo. Algunas estrategias comunes incluyen:
+- **FIFO (First In, First Out)**: Esta es la estrategia más simple y común, donde los arcos se procesan en el orden en que se agregan a la cola.
+- **LIFO (Last In, First Out)**: En esta estrategia, los arcos más recientemente agregados se procesan primero. Esto puede ser útil en ciertos casos donde las restricciones recientes son más relevantes.
+- **Prioridad basada en el tamaño del dominio**: Los arcos que involucran variables con dominios más pequeños se procesan primero, ya que es más probable que estas variables causen inconsistencias.
+
+!!!note:Limitaciones de AC3
+   Debe tenerse presente que AC3 solo es capaz de manejar restricciones binarias (de dos variables). Si el problema tiene restricciones de aridad superior (más de dos variables), AC3 no podrá aprovecharlas para reducir los dominios de las variables. Para estos casos, existen extensiones como la **Consistencia de Arco Generalizada** (**GAC**), que veremos a continuación.
+
+#### Mantener la arco-consistencia durante la búsqueda (MAC)
+
+AC-3, tal como lo hemos usado, es un **preproceso**: se aplica una vez antes de buscar. Pero nada impide aplicarlo **durante** la búsqueda, como la comprobación anticipada: tras asignar $x_i = v$ (es decir, reducir su dominio a $\{v\}$), se ejecuta AC-3 empezando por los arcos que llegan a $x_i$ y a sus vecinas, y se propagan los cambios. Este algoritmo se llama **MAC** (*Maintaining Arc Consistency*) [@sabin1994]. Es una comprobación anticipada más ambiciosa: la comprobación anticipada solo poda las variables vecinas de $x_i$, mientras que MAC sigue propagando la poda a las vecinas de las vecinas, y así sucesivamente, por lo que detecta antes las ramas sin solución. Es la base de la mayoría de los resolutores de restricciones actuales.
+
+!!!code:# Julia
+   <details>
+   En `CSP.jl`, MAC se obtiene con `solve_MAC(csp)` (que usa también MRV), es decir, `BT_FC` con `propagacion = :MAC`: tras la comprobación anticipada se llama a esta función, que reutiliza `revise!` y `neighbor_arcs` de AC-3:
+
+   ~~~~Julia linenumbers
+   function mantener_arco_consistencia!(D, x, csp)
+       todos = arcs_from(csp)
+       cambiadas = [x; vecinas(csp, x)]
+       cola = [arco for arco in todos if arco.xj in cambiadas]
+       while !isempty(cola)
+           arco = popfirst!(cola)
+           if revise!(D, arco)
+               if isempty(D[arco.xi])
+                   return false
+               end
+               for nuevo in neighbor_arcs(arco.xi, arco.xj, todos)
+                   if !(nuevo in cola)
+                       push!(cola, nuevo)
+                   end
+               end
+           end
+       end
+       return true
+   end
+   ~~~~
+
+   En las 8 reinas, MAC (con MRV) necesita $42$ nodos frente a los $75$ de la comprobación anticipada con MRV, y en el sudoku difícil, unos $1\,700$ frente a unos $5\,000$ (ver la tabla de la sección anterior). En SEND+MORE=MONEY no mejora nada: las restricciones de la suma, una por columna, tienen 4 o 5 variables, y AC-3 solo usa las restricciones binarias.
+   </details>
+
+!!!code: Pruébalo: propagación y MAC en un sudoku difícil
+   El sudoku es un CSP muy natural: una variable por casilla, dominios $\{1,\dots,9\}$ (o solo la pista dada) y una restricción $\neq$ entre cada par de casillas de la misma fila, columna o caja $3\times 3$ (todas binarias, justo lo que procesa AC-3). Primero aplicamos AC-3 a un sudoku difícil, de solo 19 pistas: en azul, las casillas que deduce (dominio de un solo valor), y en pequeño, los candidatos que quedan en las demás.
+
+   ~~~~ Julia live
+   include("Vis.jl")     # dibujos (carga también Plots)
+
+   casilla(i, j) = Symbol("x$(i)$(j)")
+   misma_caja(i, j, k, l) = div(i - 1, 3) == div(k - 1, 3) && div(j - 1, 3) == div(l - 1, 3)
+
+   function create_sudoku_csp(S)                  # S: matriz 9×9, 0 = casilla vacía
+       variables = [casilla(i, j) for i in 1:9 for j in 1:9]
+       dominios = Dict(casilla(i, j) => (S[i, j] == 0 ? collect(1:9) : [S[i, j]])
+                       for i in 1:9 for j in 1:9)
+       restricciones = Constraint[]
+       for i in 1:9, j in 1:9, k in 1:9, l in 1:9
+           # Cada par de casillas una sola vez: (i, j) antes que (k, l)
+           if (i, j) < (k, l) && (i == k || j == l || misma_caja(i, j, k, l))
+               a, b = casilla(i, j), casilla(k, l)
+               push!(restricciones, Constraint([a, b], asig -> asig[a] != asig[b], "$a ≠ $b"))
+           end
+       end
+       return CSP(variables, dominios, restricciones)
+   end
+
+   sudoku_dificil = [0 2 0 0 0 0 0 0 0
+                     0 0 0 6 0 0 0 0 3
+                     0 7 4 0 8 0 0 0 0
+                     0 0 0 0 0 3 0 0 2
+                     0 8 0 0 4 0 0 1 0
+                     6 0 0 5 0 0 0 0 0
+                     0 0 0 0 1 0 7 8 0
+                     5 0 0 0 0 9 0 0 0
+                     0 0 0 0 0 0 0 4 0]
+   csp_dificil = create_sudoku_csp(sudoku_dificil)
+
+   consistente, D = AC3!(csp_dificil)
+   candidatos = [D[casilla(i, j)] for i in 1:9, j in 1:9]
+   deducidas = [length(c) == 1 ? only(c) : 0 for c in candidatos]
+   n_deducidas = count(!=(0), deducidas) - count(!=(0), sudoku_dificil)
+   dibujar_sudoku(deducidas; inicial = sudoku_dificil, candidatos,
+                  titulo = "AC-3 deduce $n_deducidas casillas; en pequeño, candidatos")
+   ~~~~
+
+   AC-3 solo poda candidatos: hace falta buscar. MAC (con MRV) aplica esa misma propagación tras cada asignación y lo resuelve visitando muy pocos nodos (el backtracking simple no lo consigue en $200\,000$). Prueba `solve_BT_FC(csp_dificil; mrv = true, est)` en lugar de MAC, o cambia el sudoku (con más pistas, ¿cuántas casillas deduce AC-3?).
+
+   ~~~~ Julia live
+   est = Estadisticas()
+   sol = solve_MAC(csp_dificil; est)
+   println("MAC + MRV: ", est.nodos, " nodos, ", est.retrocesos, " retrocesos")
+   dibujar_sudoku([sol[casilla(i, j)] for i in 1:9, j in 1:9]; inicial = sudoku_dificil,
+                  titulo = "Resuelto con MAC + MRV en $(est.nodos) nodos")
+   ~~~~
+
+### Generalized Arc Consistency (GAC)
+
+Como hemos comentado, el problema que presenta AC3 es que no es capaz de aprovechar las restricciones de aridad superior (las no binarias) para reducir el espacio de asignaciones... simplemente las ignora. 
+
+**GAC** (Consistencia de Arco Generalizada) es una extensión que permite manejar restricciones de aridad mayor a 2 (es decir, restricciones que involucran más de dos variables simultáneamente). Por ello, el principio es similar a AC3 pero extendido:
+
+1. **Para cada variable $X_i$ en una restricción $n$-aria**: GAC verifica que cada valor en $D_i$ tenga al menos una combinación válida de valores en las otras variables de la restricción.
+
+2. **Propagación**: Si un valor no puede ser soportado por ninguna combinación válida de las otras variables, se elimina del dominio.
+
+3. **Iteración**: El proceso continúa hasta que no se pueden realizar más reducciones.
+
+GAC es más potente que AC3 porque puede detectar inconsistencias que AC3 no podría ver, lo que permite una poda más efectiva del espacio de búsqueda en problemas con restricciones naturalmente $n$-arias.
+
+Ambos algoritmos siguen una lógica muy similar, usando conceptos iguales en revisión y soporte, lo que permite, entre otras cosas, que las estructuras de datos que usan para dominios y restricciones sean las mismas.
+
+Obviamente, GAC presenta alguna complejidad adicional, ya que tiene que generar más combinaciones (para una restricción con $n$ variables, necesitas generar combinaciones de $n-1$ variables), es más costoso computacionalmente (debe realizar más iteraciones) y debe gestionar más arcos pero, a cambio, si consigue una reducción adicional de los dominios, reduce drásticamente el coste computacional del Backtracking posterior (o el método de búsqueda que se elija). 
+
+!!!side:#
+   Lo cual Julia hace muy elegantemente con `Iterators.product()`.
+En consecuencia, GAC es más potente que AC3 pero no es dramáticamente más complejo de implementar. La diferencia principal está en manejar combinaciones de más de 2 variables $^#$.
+
+¿Cuándo usar cada uno?
+
+* **AC3**: Cuando la mayoría de restricciones son binarias (como en el ejemplo de las $N$ reinas).
+* **GAC**: Cuando hay muchas restricciones $n$-arias (como en el ejemplo `send+more=money`).
+* **Híbrido**: Se puede crear un algoritmo híbrido que se comporte como AC3 para restricciones binarias y como GAC para $n$-arias.
+
+!!!code:# Julia
+   <details>
+   La implementación en Julia de GAC es la siguiente (obsérvese la semejanza con AC3):
+   ~~~~Julia linenumbers
+   """
+      GAC_arc
+
+   Representa un arco generalizado en GAC.
+   Un arco (Xi, C) representa una variable Xi y una restricción C que la involucra.
+   """
+   struct GAC_arc
+      xi::Symbol              # Variable a revisar
+      constraint::Constraint  # Restricción que involucra xi
+      other_vars::Vector{Symbol}  # Otras variables en la restricción (sin xi)
+   end
+
+   """
+      GAC_arcs_from(csp::CSP)
+
+   Genera todos los arcos GAC a partir de las restricciones del CSP.
+   Para cada restricción C que involucra variables {X1, X2, ..., Xn},
+   crea n arcos: (X1, C), (X2, C), ..., (Xn, C).
+   """
+   function GAC_arcs_from(csp::CSP)
+      arcs = GAC_arc[]
+      
+      for constraint in csp.constraints
+         # Para cada variable en la restricción, crear un arco GAC
+         for xi in constraint.vars
+               # Las "otras variables" son todas las de la restricción excepto xi
+               other_vars = filter(v -> v != xi, constraint.vars)
+               
+               # Verificar que xi está en las variables del CSP
+               if xi in csp.variables
+                  push!(arcs, GAC_arc(xi, constraint, other_vars))
+               end
+         end
+      end
+      
+      return arcs
+   end
+
+   """
+      revise_GAC!(domains::Dict{Symbol, Vector{Any}}, arc::GAC_arc)
+
+   Función REVISE generalizada para GAC.
+   Elimina de Dom(Xi) los valores que no tienen soporte en la restricción.
+   Un valor v de Xi tiene soporte si existe al menos una combinación de valores
+   para las otras variables que satisface la restricción.
+   """
+   function revise_GAC!(domains::Dict{Symbol, Vector{Any}}, arc::GAC_arc)
+      revised = false
+      xi = arc.xi
+      constraint = arc.constraint
+      other_vars = arc.other_vars
+      
+      # Verificar que todas las variables existan en los dominios
+      if !haskey(domains, xi)
+         error("Variable $xi no encontrada en dominios")
+      end
+      
+      for other_var in other_vars
+         if !haskey(domains, other_var)
+               error("Variable $other_var no encontrada en dominios")
+         end
+      end
+      
+      # Crear una copia del dominio de xi para iterar
+      xi_values_to_check = copy(domains[xi])
+      
+      for xi_value in xi_values_to_check
+         has_support = false
+         
+         # Si no hay otras variables, solo verificar la restricción unaria
+         if isempty(other_vars)
+               temp_assignment = Dict{Symbol, Any}(xi => xi_value)
+               if constraint.check_func(temp_assignment)
+                  has_support = true
+               end
+         else
+               # Generar todas las combinaciones posibles de las otras variables
+               other_domains = [domains[var] for var in other_vars]
+               
+               # Usar Iterators.product para generar todas las combinaciones
+               for values_tuple in Iterators.product(other_domains...)
+                  # Crear asignación temporal
+                  temp_assignment = Dict{Symbol, Any}(xi => xi_value)
+                  for (var, val) in zip(other_vars, values_tuple)
+                     temp_assignment[var] = val
+                  end
+                  
+                  # Verificar si la restricción se satisface
+                  try
+                     if constraint.check_func(temp_assignment)
+                           has_support = true
+                           break
+                     end
+                  catch e
+                     # Si hay un error (ej: variable faltante), continuar
+                     if !isa(e, KeyError)
+                           rethrow(e)
+                     end
+                  end
+               end
+         end
+         
+         # Si xi_value no tiene soporte, eliminarlo
+         if !has_support
+               filter!(x -> x != xi_value, domains[xi])
+               revised = true
+         end
+      end
+      
+      return revised
+   end
+
+   """
+      get_neighbor_GAC_arcs(xi::Symbol, all_arcs::Vector{GAC_arc})
+
+   Obtiene todos los arcos GAC (Xk, C) donde:
+   - Xk ≠ Xi
+   - C es una restricción que involucra tanto Xi como Xk
+   Esto se usa para agregar arcos a la cola cuando el dominio de Xi cambia.
+   """
+   function get_neighbor_GAC_arcs(xi::Symbol, all_arcs::Vector{GAC_arc})
+      n_arcs = GAC_arc[]
+      
+      for arc in all_arcs
+         # Si el arco no es sobre xi, pero la restricción involucra xi
+         if arc.xi != xi && xi in arc.constraint.vars
+               push!(n_arcs, arc)
+         end
+      end
+      
+      return n_arcs
+   end
+
+   """
+      GAC!(csp::CSP)
+
+   Implementa el algoritmo GAC (Generalized Arc Consistency).
+   Maneja restricciones de cualquier aridad (unarias, binarias, n-arias).
+   """
+   function GAC!(csp::CSP)
+      # Crear una copia profunda de los dominios
+      domains = Dict{Symbol, Vector{Any}}()
+      for (var, domain) in csp.domains
+         domains[var] = copy(domain)
+      end
+      
+      # Obtener todos los arcos GAC
+      all_arcs = GAC_arcs_from(csp)
+      
+      if isempty(all_arcs)
+         println("Advertencia: No se encontraron restricciones para GAC.")
+         return true, domains
+      end
+      
+      # Inicializar la cola con todos los arcos
+      queue = copy(all_arcs)
+      
+      iterations = 0
+      while !isempty(queue)
+         iterations += 1
+         
+         # Tomar un arco de la cola
+         arc = popfirst!(queue)
+         
+         # Aplicar REVISE al arco
+         if revise_GAC!(domains, arc)
+               # Si el dominio de Xi queda vacío, no hay solución
+               if isempty(domains[arc.xi])
+                  println("GAC detectó inconsistencia después de $iterations iteraciones")
+                  return false, domains
+               end
+               
+               # Agregar a la cola todos los arcos vecinos
+               n_arcs = get_neighbor_GAC_arcs(arc.xi, all_arcs)
+               for n_arc in n_arcs
+                  if !(n_arc in queue)  # Evitar duplicados
+                     push!(queue, n_arc)
+                  end
+               end
+         end
+      end
+      
+      println("GAC completado en $iterations iteraciones")
+      return true, domains
+   end
+
+   """
+      solve_BT_with_GAC(csp::CSP)
+
+   Resuelve un CSP aplicando primero GAC para reducir los dominios,
+   y luego usando backtracking en el CSP simplificado.
+   """
+   function solve_BT_with_GAC(csp::CSP)
+      # Aplicar GAC primero
+      println("Aplicando GAC para reducir dominios...")
+      
+      # Mostrar dominios originales
+      println("Dominios originales:")
+      for (var, domain) in csp.domains
+         println("  $var: $(length(domain)) valores")
+      end
+      
+      consistent, reduced_domains = GAC!(csp)
+      
+      if !consistent
+         println("GAC detectó inconsistencia - no hay solución posible.")
+         return nothing
+      end
+      
+      # Mostrar dominios reducidos
+      println("Dominios después de GAC:")
+      # Tamaño del espacio de búsqueda: producto de los tamaños de los dominios
+      # (número de asignaciones completas posibles)
+      total_original = prod(length(domain) for domain in values(csp.domains))
+      total_reduced = prod(length(domain) for domain in values(reduced_domains))
+      
+      for (var, domain) in reduced_domains
+         original_size = length(csp.domains[var])
+         new_size = length(domain)
+         reduction = original_size - new_size
+         println("  $var: $new_size valores (reducido en $reduction)")
+      end
+      
+      ratio = total_reduced / total_original
+      println("Espacio de búsqueda (producto de los tamaños de los dominios): $total_original → $total_reduced (ratio = $(round(ratio, digits=4)))")
+      
+      # Crear un nuevo CSP con los dominios reducidos
+      reduced_csp = CSP(csp.variables, reduced_domains, csp.constraints)
+      
+      # Aplicar backtracking al CSP reducido
+      println("Aplicando backtracking al CSP reducido...")
+      return solve_BT(reduced_csp)
+   end
+   ~~~~
+   </details>  
+
+Podemos hacer una función que permita comparar el rendimiento de AC3 y GAC en un CSP dado:
+
+!!!code:# Julia
+   <details>
+   ~~~~Julia linenumbers
+   """
+      compare_AC3_vs_GAC(csp::CSP)
+
+   Compara la efectividad de AC-3 vs GAC en un CSP dado.
+   """
+   function compare_AC3_vs_GAC(csp::CSP)
+       println("=== COMPARACIÓN AC-3 vs GAC ===")
+
+       # Dos formas de medir cuánto reduce cada algoritmo:
+       #   · valores: suma de los tamaños de los dominios (cuántos valores quedan),
+       #   · espacio de búsqueda: PRODUCTO de los tamaños (cuántas asignaciones
+       #     completas quedan por probar; es lo que de verdad ahorra al backtracking).
+       valores(D) = sum(length(Dx) for Dx in values(D))
+       espacio(D) = prod(length(Dx) for Dx in values(D))
+
+       println("\n--- Ejecutando AC-3 ---")
+       @time consistent_AC3, domains_AC3 = AC3!(csp)
+       consistent_AC3 || println("AC-3: Detectó inconsistencia")
+
+       println("\n--- Ejecutando GAC ---")
+       @time consistent_GAC, domains_GAC = GAC!(csp)
+       consistent_GAC || println("GAC: Detectó inconsistencia")
+
+       if consistent_AC3 && consistent_GAC
+           v0, v1, v2 = valores(csp.domains), valores(domains_AC3), valores(domains_GAC)
+           e0, e1, e2 = espacio(csp.domains), espacio(domains_AC3), espacio(domains_GAC)
+           println("\n--- Resumen ---")
+           println("  Valores en los dominios:  original $v0 → AC-3 $v1 ($(v0 - v1) eliminados), GAC $v2 ($(v0 - v2) eliminados)")
+           println("  Espacio de búsqueda:      original $e0 → AC-3 $e1, GAC $e2")
+           println("  Ratio del espacio:        AC-3 $(round(e1 / e0, digits=4)), GAC $(round(e2 / e0, digits=4))")
+           if v2 < v1
+               println("✓ GAC fue más efectivo para reducir dominios")
+           elseif v2 == v1
+               println("= Ambos algoritmos fueron igualmente efectivos")
+           else
+               println("✓ AC-3 fue más efectivo (inusual)")
+           end
+       end
+   end
+   ~~~~
+   </details>
+
+Que sirve para comparar con AC3 con el siguiente código:
+!!!code:# Julia
+   <details>
+   ~~~~ Julia live
+   println("=== DEMOSTRACIÓN DE GAC ===")
+
+   # Usar el mismo CSP de send+more=money definido anteriormente
+   println("--- GAC aplicado a 'send+more=money' ---")
+   send_more_money_csp = create_send_more_money_csp()
+
+   @time solution_gac_smm = solve_BT_with_GAC(send_more_money_csp)
+
+   if solution_gac_smm !== nothing
+      println("Solución encontrada con GAC + Backtracking:")
+      letter_vars = [:s, :e, :n, :d, :m, :o, :r, :y]
+      println([v => solution_gac_smm[v] for v in letter_vars])
+      
+      # Verificación
+      send_val = solution_gac_smm[:s]*1000 + solution_gac_smm[:e]*100 + solution_gac_smm[:n]*10 + solution_gac_smm[:d]
+      more_val = solution_gac_smm[:m]*1000 + solution_gac_smm[:o]*100 + solution_gac_smm[:r]*10 + solution_gac_smm[:e]
+      money_val = solution_gac_smm[:m]*10000 + solution_gac_smm[:o]*1000 + solution_gac_smm[:n]*100 + solution_gac_smm[:e]*10 + solution_gac_smm[:y]
+      
+      println("Verificación: $send_val + $more_val = $money_val")
+      println("¿Es correcta? ", send_val + more_val == money_val)
+   else
+      println("No se encontró solución con GAC + Backtracking.")
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   # Comparación directa
+   println("--- Comparación AC-3 vs GAC en send+more=money ---")
+   compare_AC3_vs_GAC(send_more_money_csp)
+   ~~~~
+
+   ~~~~ Julia live
+   # Ejemplo con CSP Queens para ver que solo mejora en aridades mayores
+   println("--- Comparación en CSP Queens ---")
+   n_queens_csp = create_n_queens_csp(8)
+   compare_AC3_vs_GAC(n_queens_csp)
+   ~~~~
+
+   En el caso de `send+more=money` consigue eliminar a priori 33 valores del conjunto de dominios, que supone una reducción dramática del espacio de búsqueda para colocarse en 67 228 asignaciones posibles (recordemos que el original tiene 72 millones), lo que supone más de ÷1000.
+   </details>
+
+El algoritmo GAC presenta limitaciones fundamentales tanto en completitud como en eficiencia. En términos de completitud, GAC conserva todas las soluciones (solo elimina valores que no pueden formar parte de ninguna), pero no garantiza eliminar todas las inconsistencias posibles, ya que solo opera sobre restricciones individuales y no puede detectar inconsistencias que emergen al considerar múltiples restricciones simultáneamente. Esto significa que frecuentemente debe combinarse con técnicas de búsqueda como backtracking para resolver completamente los problemas CSP, especialmente aquellos con restricciones globales complejas.
+
+Desde el punto de vista de eficiencia, GAC puede tener una complejidad computacional considerable que puede ser prohibitiva para problemas grandes, además de la carga adicional asociada con mantener la consistencia después de cada decisión durante la búsqueda. La efectividad del algoritmo también depende fuertemente de cómo estén formuladas las restricciones y puede requerir múltiples iteraciones para alcanzar el punto fijo. En la práctica, estos factores hacen que GAC sea más efectivo cuando se combina con heurísticas especializadas y algoritmos específicos para restricciones globales, especialmente al implementar _solvers_ donde la eficiencia computacional es crucial.
+
+
+### Más allá del Backtracking
+
+La búsqueda _backtracking_ (con optimizaciones adicionales o no) no es el único algoritmo que existe para resolver CSPs. Otro algoritmo muy utilizado es la búsqueda local, cuya idea es infantilmente simple pero notablemente útil.
+
+!!!side:#
+   Esta política de reasignación se conoce como heurística de **mínimos conflictos** (*min-conflicts*) [@minton1992]. A diferencia de la ordenación de valores que vimos para el backtracking, aquí se trabaja sobre asignaciones completas.
+!!!def:# Búsqueda Local
+   La **Búsqueda Local** funciona por mejora iterativa: se empieza con alguna asignación aleatoria y luego se selecciona iterativamente una variable al azar que esté en conflicto y se reasigna su valor a aquel que viole menos restricciones hasta que no existan más violaciones de restricciones $^#$.
+
+La búsqueda local parece ejecutarse en tiempo casi constante y tener una alta probabilidad de éxito no solo para algunos problemas concretos sino también para casi cualquier CSP generado aleatoriamente (salvo cerca de una relación crítica, como veremos). Sin embargo, a pesar de estas ventajas, la búsqueda local es incompleta y subóptima, por lo que no converge necesariamente a una solución óptima (en caso de estar interesados en soluciones 
+óptimas). Además, hay una relación crítica entre el número de restricciones y el número de variables [@cheeseman1991] alrededor de la cual el uso de la búsqueda local se vuelve extremadamente costoso, lo que quiere decir que cerca de ese valor crítico la búsqueda local precisa de muchísimas iteraciones para converger y deja de merecer la pena.
+
+Más adelante veremos una variante de búsqueda local que funciona bastante bien en la mayoría de los casos, el **Templado Simulado**.
+
+## Optimización de Restricciones (COP)
+
+Los problemas de la vida real suelen incluir tanto restricciones **duras** como **blandas**. Por ejemplo, en los problemas de asignación de horarios, mientras que una restricción de recursos como *un profesor solo puede dar una clase a la vez* debe satisfacerse obligatoriamente (es dura), la de que un profesor deba tener su *horario concentrado en solo dos días* es solo una preferencia, no es esencial (es blanda).
+
+Cuando formalizamos problemas que tienen restricciones duras y blandas, obtenemos una red de restricciones aumentada con una **función de coste global** (también llamada  **función objetivo**) sobre todas las variables. Los **problemas de optimización de restricciones** (**COP**) encuentran una asignación completa de valores a todas las variables, satisfaciendo las restricciones duras y optimizando la función de coste global. Normalmente, la forma en que intervienen las restricciones blandas es añadiendo una penalización a la función de coste cuando no son satisfechas, alejándola así de su valor óptimo, y motivando que sea preferible satisfacerlas. Además, este mecanismo permite dar *prioridad* a las restricciones blandas modificando el valor relativo de las penalizaciones de cada una.
+
+Numerosos problemas industriales pueden modelarse como tareas de optimización de restricciones, en particular, las tareas de programación y diseño implican restricciones duras y blandas. Por ejemplo:
+
+!!!ejemplo:# Mantenimiento Preventivo
+   Una central eléctrica típica consta de algunas unidades de generación de energía que pueden programarse individualmente para su mantenimiento preventivo. Se conoce de antemano tanto el tiempo necesario para el mantenimiento de cada unidad como una estimación razonablemente precisa de la demanda de energía de la central. 
+   
+   El objetivo general de la programación del mantenimiento es determinar la duración y la secuencia de las paradas de las unidades individuales de generación de energía en un periodo de tiempo determinado, minimizando los costes de explotación y mantenimiento durante el periodo de planificación, y sujeto a diversas restricciones. 
+   
+   La programación depende de muchos factores, como la duración del periodo de mantenimiento de cada unidad, las restricciones sobre el momento en que se puede realizar el mantenimiento, la demanda de energía prevista para toda la planta y el coste variable del mantenimiento y del combustible en diferentes momentos del periodo de planificación.
+
+!!!ejemplo:# Problema de la subasta combinatoria
+   En este tipo de subasta [@sandholm2002], los licitadores pueden hacer una oferta por varios artículos de forma conjunta, lo que plantea al subastador el problema de determinar la selección óptima de ofertas para maximizar los ingresos. 
+   
+   Más formalmente, dado un conjunto de artículos $S = \{a_1,\dots ,a_n\}$ y un conjunto de pujas $B = \{b_1,\dots, b_m\}$, donde cada puja es $b_i = (S_i, r_i)$, con $S_i\subseteq S$ un conjunto de artículos y $r_i$ es el coste a pagar por la puja $b_i$, la tarea consiste en encontrar un subconjunto de pujas $B'\subseteq B$ tal que dos pujas cualesquiera de $B'$ no compartan un artículo y se maximice $R(B')=\displaystyle{\sum_{b_i\in B'}} r_i$.
+
+Una importante fuente de problemas de optimización se encuentra en el área de **planificación** en IA. En el marco determinista, la tarea consiste en encontrar una secuencia corta de acciones (un plan) que logre un conjunto de objetivos a partir de un estado inicial dado. Los problemas de planificación pueden formularse como tareas de satisfacción de restricciones asumiendo un plan de longitud fija. La planificación puede formularse alternativamente como tareas de optimización de restricciones, cuando la función de coste global que debe optimizarse es el número de acciones (o más generalmente, el coste) del plan.
+
+!!!side:#
+   Existe una versión que sigue las mismas ideas para **SAT** se llama **Max-SAT**.
+En última instancia, cada tarea de satisfacción de restricciones puede verse como un problema de optimización de restricciones. Cuando no se pueden satisfacer todas las restricciones, es posible que se quiera encontrar una asignación que maximice el número de restricciones satisfechas: este problema se conoce como problema **Max-CSP** [@freuder1992] $^#$. A las restricciones también se les puede asignar pesos de importancia, en cuyo caso la tarea es minimizar la suma ponderada de las restricciones violadas. 
+
+## Tendencias
+
+Las tendencias actuales en CSP pasan por desarrollar técnicas para resolver determinados problemas de satisfacción de restricciones basándose principalmente en la topología de las redes de restricciones. 
+
+Entre las tendencias de trabajo más actuales podemos destacar:
+
+1. Técnicas para resolver problemas con muchas variables y/o restricciones, donde puede resultar conveniente la paralelización o distribución del problema de forma que éste se pueda dividir en un conjunto de subproblemas más fáciles de manejar.
+
+2. Técnicas combinadas de satisfacción de restricciones con métodos de investigación operativa con el fin de obtener las ventajas de ambas propuestas.
+
+3. Técnicas de computación evolutiva, como los [algoritmos genéticos](https://www.cs.us.es/~fsancho/Blog/posts/Algoritmos_Geneticos.md.html), que se han ido ganando poco a poco el reconocimiento de los investigadores como técnicas efectivas en problemas de gran complejidad. Se distinguen por utilizar estrategias distintas a la mayor parte de las técnicas de búsqueda clásicas y por usar operadores probabilísticos más robustos que los operadores determinísticos.
+
+4. Otros temas de interés son el uso de heurísticas inspiradas biológicamente, tales como [colonias de hormigas](https://www.cs.us.es/~fsancho/Blog/posts/ACO_TSP.md.html), [optimización por enjambres de partículas](https://www.cs.us.es/~fsancho/Blog/posts/PSO.md.html), algoritmos meméticos, algoritmos culturales, búsqueda dispersa, etc.
+
+5. Los **resolutores SAT** modernos, basados en el aprendizaje de cláusulas a partir de los conflictos (**CDCL**, *Conflict-Driven Clause Learning* [@marquessilva1999; @moskewicz2001]: cuando una rama falla, se analiza por qué y se añade una cláusula que impide repetir ese error), resuelven fórmulas con millones de variables, y muchos CSP se resuelven hoy traduciéndolos a SAT.
+
+6. Los resolutores de restricciones de uso general, como **CP-SAT** (de Google OR-Tools) o los lenguajes de modelado como **MiniZinc** [@nethercote2007], que combinan propagación (como la de AC-3/GAC y MAC), búsqueda, aprendizaje de cláusulas y técnicas de investigación operativa. El usuario solo describe las variables, los dominios y las restricciones.
+
+7. La combinación de **modelos de lenguaje (LLM) con resolutores**: el LLM traduce un problema descrito en lenguaje natural a un modelo formal (de CSP, SAT o programación matemática) y el resolutor, que sí garantiza la corrección, lo resuelve.
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#satisfaccion_de_restricciones).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="dechter2003,rossi2006,tsang1993,russell2020,biere2021"></div>

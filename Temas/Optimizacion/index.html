@@ -1,0 +1,1383 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Búsqueda por Optimización
+
+
+
+    
+!!!side:#
+     Veremos en la segunda parte del libro que esto es especialmente cierto en el campo del Aprendizaje Automático (Machine Learning), donde un porcentaje muy amplio de los problemas se ven bajo la lente de la Optimización.
+La optimización de funciones es un tema de gran importancia, tanto teórica como práctica, en el campo de las matemáticas en general (con aplicaciones en todas las ingenierías) y de la IA en particular. Los problemas de optimización aparecen en muchos contextos diferentes, bajo el escenario común de optimizar una medida objetivo con respecto a un conjunto de parámetros $^#$. 
+
+!!!def:# Optimización (Minimización)
+   Matemáticamente, queremos minimizar una función $f:X\to\mathbb{R}$, es decir, encontrar un valor de parámetros $\theta^*\in X$ que minimice el valor de la función, lo que formalmente se expresa como:
+   $$\theta^* = \arg\min_{\theta\in X} f(\theta)$$
+
+Los distintos mecanismos de optimización que existen se pueden clasificar según cuáles de sus características queramos destacar:
+
+* Según el tipo de variables que usa la función objetivo ($\theta$, en la formalización): 
+   * **Optimización discreta**: las variables de la función objetivo son discretas, es decir, sólo asumen valores de un conjunto finito de valores o, como mucho, de un conjunto disperso de valores (similar a los números naturales).
+   * **Optimización continua**: las variables de la función objetivo son continuas, lo que puede permitir el uso de métodos específicos (basados en derivadas, por ejemplo).
+   * **Optimización mixta**: algunas variables son discretas y otras continuas, lo que hace que el problema sea más complejo y requiera métodos especializados.
+
+* Según la presencia de restricciones sobre las variables independientes de la función objetivo (de forma similar a como vimos en CSP): 
+   * las restricciones pueden ser **duras**, que deben satisfacer obligatoriamente las variables independientes, 
+   * o **blandas**, en las que se penaliza la función objetivo si no se satisfacen las restricciones (el valor de la penalización suele ir en función de la medida en que no se satisfagan), pero se admiten soluciones que no las verifiquen. 
+
+!!!side:#
+     Si, además, esta expresión analítica es diferenciable respecto a los parámetros, entonces hay toda una batería de métodos de optimización usando el gradiente, como veremos en la segunda parte de este capítulo.
+* Según el coste computacional de la evaluación de la función objetivo:
+   * Si la función objetivo dispone de una expresión analítica, normalmente es posible realizar muchas evaluaciones de la función, lo que hace que el problema de optimización sea más manejable $^#$. 
+   * Si la función objetivo es costosa desde el punto de vista computacional (como el resultado de un experimento que hay que hacer en un laboratorio de química, una prueba médica, o una simulación lenta), la elección del método de optimización es más limitada y también más importante. 
+
+!!!side:#
+   No debería resultar extraño, ya vimos en el capítulo de búsquedas que podemos hacer uso de la optimización de heurísticas como estrategia para buscar en el dominio de forma *más inteligente*.
+Vamos a comenzar viendo la relación existente entre **Búsquedas** y **Optimización**. De esta forma, los algoritmos desarrollados para resolver uno de los problemas se pueden reutilizar en el otro $^#$.  
+
+!!!note
+   Aunque los métodos del capítulo de [Espacios de Estados](../Espacios_de_Estados/index.html) están pensados, sobre todo, para espacios finitos (algunos, como DFS, solo son completos en ellos), los que veremos aquí también se podrán aplicar en casos en los que el Espacio de Estados sea infinito, incluso no numerable (como $\mathbb{R}^n$).
+
+
+!!!side:#
+   De estos, en este capítulo veremos el **Templado Simulado**, que mejora un único estado, y los **Algoritmos Genéticos**, como representantes de los métodos basados en poblaciones. Los enjambres de partículas solo están en la librería, como complemento, y las colonias de hormigas aparecerán en el capítulo de [Sistemas Complejos y Emergencia](../Sistemas_Complejos/index.html).
+Entre los métodos heurísticos más habituales para optimización podemos encontrar la **evolución diferencial**, la **computación evolutiva** (incluyendo, por ejemplo, los **algoritmos genéticos** y la **programación genética**), el **templado simulado**, y la **optimización social** (por ejemplo, basada en **enjambres de partículas** y en **colonias de hormigas**) $^#$. En este capítulo veremos el **ascenso de colinas**, el **templado simulado** y los **algoritmos genéticos**; las colonias de hormigas y los enjambres de partículas aparecerán en el capítulo de [Sistemas Complejos y Emergencia](../Sistemas_Complejos/index.html).
+
+Además, introduciremos también el método de **Descenso del Gradiente**, adecuado para problemas de optimización continua cuando disponemos de una expresión analítica, que es un método de optimización que se puede usar para resolver problemas de búsqueda, y que es la base de muchos otros métodos de optimización más sofisticados, como **Adam** (que se usa en el aprendizaje profundo, por lo que merece la pena dedicarle un espacio específico).
+
+La cantidad de métodos existentes (que se pueden contar por cientos) plantea la cuestión fundamental de qué método usar cuando se presenta un nuevo problema de optimización. Por desgracia, no hay una respuesta general a esta pregunta, ya que **no existe el mejor algoritmo de optimización**. Una realidad que viene formalizada en el siguiente conjunto de resultados:
+
+!!!note: Teoremas No-Free-Lunch
+   
+   Los **Teoremas No-free-lunch** [@wolpert1997] son resultados en optimización y complejidad computacional que indican que, para ciertos tipos de problemas, el coste computacional de encontrar una solución cuando se promedia sobre todos los problemas de una clase es el mismo para cualquier método de solución.
+   
+!!!alg:# No-Free-Lunch explicado
+   En otras palabras, **no existe ningún método de optimización que supere a todos los demás métodos en todos los problemas**: cualquier mejora del rendimiento en una clase de problemas siempre se ve compensada por una disminución del rendimiento en otra clase de problemas.
+   
+   Los métodos de optimización especializados tienen el mejor rendimiento para resolver una determinada clase de problemas, pero suelen dar resultados muy pobres cuando se aplican a clases distintas. En cambio, aunque puede haber algoritmos que den buenos resultados en diversas clases de problemas, siguen siendo superados por los diversos métodos especializados que se han diseñado para clases de problemas específicas.
+       
+## Búsquedas por Optimización
+
+En los capítulos anteriores hemos visto métodos de resolución de problemas en los que el objetivo ha sido buscar un camino en un espacio de estados, ya sea porque estamos interesados en alcanzar un estado final (búsqueda de estados simple), o porque es el propio camino el que nos interesa (planificación).
+
+Por desgracia, los métodos vistos no siempre son adecuados:
+
+* bien porque este planteamiento resulte **demasiado artificial** y lejano al problema (por ejemplo, porque no sea natural definir operadores de transición, o porque no sea una tarea sencilla definir una función heurística adecuada para la búsqueda que sea consistente y admisible, por ejemplo, cuando usamos $A^*$).
+
+* o porque hay pocas garantías de hallar una solución óptima debido a que el **tamaño del espacio de búsqueda es demasiado grande**, y en este caso nos podríamos conformar con una solución que podamos considerar **suficientemente** buena, aunque no sea la óptima.
+
+Si estamos ante un caso así, podemos optar por dos vías:
+
+1. Si es relativamente asequible encontrar una solución inicial, aunque no sea demasiado buena, podemos cambiar nuestra tarea de buscar un camino entre estados a la de **encontrar una mejora sucesiva** de soluciones no óptimas en el espacio de soluciones.
+
+2. Si no es posible encontrar una solución inicial (aunque no sea suficientemente buena) podemos ver si, partiendo de un estado no válido, podemos ir construyendo una sucesión de estados que sí se aproximen a una solución válida.
+
+En este cambio de perspectiva, pues, lo que suponemos es que podemos navegar dentro del espacio de estados, realizando operaciones sobre ellos que pueden ayudar a mejorarlos. Estas operaciones no tienen por qué tener una representación en el mundo real, como si fueran las reglas de un juego conocido a priori, sino que son simples formas de manipular las posibles soluciones para encontrar otras opciones. El coste de estas operaciones no será tan relevante, ya que lo que estamos buscando es la calidad de las soluciones, y no la forma de llegar a ellas (por ello, los métodos que veamos aquí son más adecuados para búsquedas que para planificación). Al igual que en capítulos anteriores disponíamos de una heurística que informaba de la bondad de hacer una elección frente a otra, ahora necesitamos una función que, según algún criterio (dependiente del dominio), mida la calidad de las posibles soluciones y permita ordenarlas respecto a su bondad.
+ 
+!!!def:# Búsqueda por Optimización
+   Así pues, la estructura general que tendremos en este tipo de aproximaciones es similar a la que ya vimos en las búsquedas en espacios de estados:
+
+   1. Una **propuesta de solución inicial**.
+
+   2. **Operadores de transformación de la solución**, que permiten ir generando o modificando las propuestas de solución actuales. No tienen coste explícito asociado, pero se suelen buscar muy ligeras computacionalmente para poder hacer muchas pruebas si fuera necesario.
+
+   3. Una **función de calidad** (a veces llamada **función de fitness**), que mide lo buena que es una propuesta de solución y permite dirigir la búsqueda. A diferencia de las funciones heurísticas anteriores, en este caso esta función no indica cuánto falta para encontrar la solución que buscamos (y tampoco deben verificar condiciones adicionales como admisibilidad o consistencia), sino que proporciona una forma de comparar la calidad entre soluciones para indicarnos qué transformaciones pueden ser las más adecuadas.
+
+Cuando se aplican estos algoritmos de aproximación a funciones de calidad que pueden tomar valores continuos, saber cuándo hemos de detener la búsqueda dependerá totalmente del problema y del algoritmo, que tendrá que decidir cuándo ya no merezca la pena seguir avanzando (por ejemplo, porque las mejoras no compensan el esfuerzo computacional adicional, o porque se nos ha acabado el tiempo de cómputo).
+ 
+!!!att: Optimización vs. Búsqueda
+    Lo que hace una función de fitness es convertir el problema de búsqueda en un problema de optimización.
+
+En muchos casos interesantes, como los que a menudo encontramos en problemas de Inteligencia Artificial, no disponemos de funciones de calidad con una expresión analítica conocida o donde puedan aplicarse algoritmos analíticos para el cálculo de óptimos, por lo que tenemos que explorar la función de calidad evaluándola en los vecinos de la solución actual, es decir, haciendo uso únicamente de información local durante el proceso.
+
+!!!note:¿Minimizar o Maximizar?
+     En lo que sigue, y guiados por el uso de la optimización para abordar los problemas de búsqueda con heurísticas (donde la búsqueda se traduce en minimizar la función heurística), vamos a estudiar el caso de la **minimización** de funciones. 
+     
+     En todo caso, transformar una minimización en una maximización (o viceversa) es algo directo, ya sea adaptando trivialmente los algoritmos o teniendo en cuenta que:
+
+     $$\max \{f(x): x\in D\} = -\min \{-f(x):\ x\in D\}, \qquad \arg\max_{x\in D} f(x) = \arg\min_{x\in D} \big(-f(x)\big)$$
+
+
+## Ascenso de Colinas
+
+![](img/montaneros_cresta.jpg width=200px align=left)El método de búsqueda local más sencillo que sigue este esquema es el **Ascenso de Colinas** (*Hill Climbing*). Su idea es la de un montañero que quiere llegar a la cima en medio de una niebla espesa: como solo ve lo que tiene a su alrededor, en cada paso se mueve en la dirección en la que más sube, y se detiene cuando ningún paso le lleva más arriba. En nuestro caso (minimizamos), el *montañero* se mueve en cada paso al vecino de menor **energía** (así llamaremos, como en el Templado Simulado, a la función de calidad cuando la queremos minimizar: cuanto menor, mejor), y se detiene cuando ningún vecino mejora el estado actual.
+
+!!!alg:# Ascenso de Colinas (de máxima pendiente)
+   ~~~~none
+   ASCENSO-COLINAS(E, s₀, VECINOS)
+      s ← s₀
+      Repetir:
+         s' ← el vecino de s (en VECINOS(s)) con menor E
+         Si E(s') ≥ E(s)
+            Devolver s            # ningún vecino mejora: óptimo local
+         s ← s'
+   ~~~~
+
+Es, en esencia, la **búsqueda voraz** que ya conocemos, pero sin guardar ningún camino ni ninguna frontera de estados por explorar: solo el estado actual. Por eso necesita muy poca memoria y es muy rápido. Hay varias variantes:
+
+* **De máxima pendiente** (la del pseudocódigo): genera todos los vecinos y elige el mejor. Si hay muchos vecinos (o infinitos, como en el caso continuo) es muy costoso.
+* **Estocástico** (o **de primera mejora**): genera vecinos al azar y se mueve al primero que mejore el estado actual. Como no examina todos los vecinos, se detiene tras un cierto número de intentos seguidos sin mejora.
+* **Con reinicios aleatorios**: repite el ascenso desde varios estados iniciales elegidos al azar y se queda con el mejor resultado.
+
+![](img/colinas_superficie.png align=right width=40%)Su gran problema es que **se detiene en el primer óptimo local** que encuentra, sin forma de saber si es el óptimo global: desde un óptimo local, cualquier paso empeora, así que el algoritmo no puede salir de él. Las dificultades típicas son:
+
+* **Óptimos locales**: estados mejores que todos sus vecinos, pero peores que el óptimo global (la cima pequeña de la figura).
+* **Mesetas**: regiones planas en las que todos los vecinos tienen la misma calidad, y en las que la búsqueda no tiene ninguna dirección que seguir.
+* **Crestas**: secuencias de óptimos locales en las que avanzar exige un paso que, en cada dirección individual, empeora.
+
+![](img/colinas_tres_cimas.png align=right width=32%)Por eso, el resultado del ascenso de colinas depende completamente del **estado de partida**: desde el punto marcado en la figura, el algoritmo llega a la cima $B$, pero si empezara en otras zonas acabaría en $A$ o en $C$. Los reinicios aleatorios atenúan el problema (alguno de los intentos puede empezar en la *ladera* correcta), pero en problemas con muchos óptimos locales hacen falta muchísimos reinicios.
+
+!!!ejemplo:# Las 20 reinas
+   En el problema de las $N$ reinas con $N = 20$ (una reina por columna; el estado indica la fila de cada una y la energía es el número de pares de reinas que se amenazan), un vecino se obtiene cambiando una reina de fila. Partiendo de $20$ estados aleatorios distintos, el ascenso de colinas de máxima pendiente **casi nunca encuentra la solución** (en nuestra prueba, en ninguno de ellos): se queda atascado con varios pares de reinas amenazándose, porque cualquier cambio de una sola reina empeora (en otra prueba con $200$ estados iniciales, solo llegó a la solución en $3$; en el resto se detuvo con entre $1$ y $5$ amenazas; con $8$ reinas el problema es más fácil y la encuentra en torno a una de cada siete veces). El Templado Simulado que veremos a continuación, desde los mismos $20$ estados y con los mismos vecinos, **la encuentra en todos**.
+
+!!!code:# Julia
+   <details>
+   La librería [`Opt.jl`](../../Julia/IALib/Opt.jl) contiene las dos versiones. La de máxima pendiente recibe una función `vecinos` que devuelve todos los vecinos de un estado; la estocástica recibe una función `vecino` que devuelve uno al azar (la misma que usaremos en el Templado Simulado). El ejemplo de las reinas, con la comparación, está en la sección 1.5 de [`Optimizacion.jl`](../../Julia/Practicas/Optimizacion/Optimizacion.jl).
+
+   ~~~~Julia linenumbers
+   function ascenso_colinas(Energia::Function, s0, vecinos::Function; max_iter = 10_000)
+       s = s0
+       E = Energia(s0)
+       for paso in 1:max_iter
+           # Evaluamos todos los vecinos y nos quedamos con el mejor
+           candidatos = vecinos(s)
+           energias = [Energia(v) for v in candidatos]
+           i = argmin(energias)
+           if energias[i] < E
+               s = candidatos[i]          # el mejor vecino mejora: nos movemos
+               E = energias[i]
+           else
+               return s, E, paso - 1      # ningún vecino mejora: óptimo local
+           end
+       end
+       return s, E, max_iter
+   end
+
+   function ascenso_colinas_estocastico(Energia::Function, s0, vecino::Function; max_fallos = 1000)
+       s = s0
+       E = Energia(s0)
+       pasos = 0
+       fallos = 0
+       while fallos < max_fallos
+           s1 = vecino(s)
+           E1 = Energia(s1)
+           if E1 < E
+               s, E = s1, E1              # mejora: nos movemos
+               pasos += 1
+               fallos = 0
+           else
+               fallos += 1                # no mejora: lo descartamos
+           end
+       end
+       return s, E, pasos
+   end
+   ~~~~
+
+   Un posible ejemplo de uso sería el siguiente (con el mismo estado inicial de $20$ reinas que el *Pruébalo* del Templado Simulado, que sí llega a $0$ amenazas):
+
+   ~~~~Julia live
+   include("Opt.jl")            # algoritmos de optimización (Julia/IALib): SA, ...
+   using Random
+   Random.seed!(2)              # para que el resultado sea reproducible
+   # Definimos la función de energía (número de amenazas entre reinas)
+   function amenazas(s)
+       n = length(s)
+       suma = 0
+       for i in 1:n-1
+           for j in i+1:n
+               if s[i] == s[j] || abs(s[i]-s[j]) == abs(i-j)
+                   suma += 1
+               end
+           end
+       end
+       return suma
+   end
+
+   # Todos los vecinos: cambiar la reina de una columna a cualquier otra fila
+   function vecinos(s)
+       n = length(s)
+       resultado = Vector{Int}[]
+       for i in 1:n, fila in 1:n
+           if fila != s[i]
+               s1 = copy(s)
+               s1[i] = fila
+               push!(resultado, s1)
+           end
+       end
+       return resultado
+   end
+
+   # Un vecino al azar: cambiar de fila la reina de una columna elegida al azar
+   function vecino(s)
+       n = length(s)
+       s1 = copy(s)
+       s1[rand(1:n)] = rand(1:n)
+       return s1
+   end
+
+   # Estado inicial aleatorio
+   N = 20
+   s0 = map(x -> rand(1:N), 1:N)
+   # Ejecutamos ascenso de colinas a partir del estado anterior
+   println("Ascenso de colinas de máxima pendiente:")
+   solReinas, amReinas, pasos = ascenso_colinas(amenazas, s0, vecinos)
+   println("Estado inicial: $s0 con energía $(amenazas(s0))")
+   println("Solución encontrada: $solReinas con energía $(amenazas(solReinas))")
+   println("Pasos: $pasos")
+
+   # Ejecutamos ascenso de colinas estocástico a partir del estado anterior
+   println("\nAscenso de colinas estocástico:")
+   solReinasEst, amReinasEst, pasosEst = ascenso_colinas_estocastico(amenazas, s0, vecino)
+   println("Estado inicial: $s0 con energía $(amenazas(s0))")
+   println("Solución encontrada (estocástico): $solReinasEst con energía $(amenazas(solReinasEst))")
+   println("Pasos: $pasosEst")
+   
+   ~~~~
+   </details>
+
+![](img/templado_saltos.png align=right width=40%)Para escapar de los óptimos locales, el algoritmo tendría que aceptar, de vez en cuando, moverse a un estado **peor** que el actual, *bajando* de la colina en la que está para poder subir después a otra más alta (como el recorrido de la figura, que hace el Templado Simulado buscando la cima más alta: sale de la colina pequeña de abajo a la izquierda, pasa por la de arriba y acaba en la más alta). Pero ¿cuándo, y cuánto, debemos permitir empeorar? Esa es exactamente la pregunta que responde el Templado Simulado.
+
+## Templado Simulado
+
+
+Como acabamos de ver con el ascenso de colinas, muchas veces los algoritmos de optimización se quedan atascados en óptimos locales, sin capacidad para alcanzar un óptimo global. Para evitar esta convergencia temprana se han diseñado algoritmos que tienen como tarea escapar de esas soluciones subóptimas con el fin de poder explorar una mayor sección del espacio y mejorar las soluciones ofrecidas. 
+
+El algoritmo del **Templado Simulado** (también conocido como **Simulated Annealing**, o **Recocido Simulado**) es uno de ellos [@kirkpatrick1983; @cerny1985] y está inspirado en un fenómeno físico que se observa en el recocido de metales y en la cristalización de disoluciones:
+
+!!!note: Templado Simulado en el Mundo Físico
+   ![](img/herrero_forja.jpg align=right width=25%)Todo conjunto de átomos o moléculas tiene un estado de energía que depende de la temperatura del sistema. A medida que el sistema se enfría, va perdiendo energía hasta que se estabiliza debido a los enlaces que se van formando entre los elementos del sistema (cuando la temperatura es suficientemente alta, no tienen fuerza suficiente para mantenerse y los enlaces se crean y destruyen de forma continua). 
+   
+   ![](img/fisico.png align=left width=40%)El fenómeno físico que se observa es que, dependiendo de cómo se realiza el enfriamiento, el estado alcanzado de energía final es muy diferente. 
+   
+   Por ejemplo, si una barra de metal se enfría demasiado rápido la estructura cristalina a la que se llega al final está poco cohesionada (un número bajo de enlaces entre átomos, o mal distribuidos) y, consecuentemente, se rompe con facilidad. Si el enfriamiento se realiza más lentamente, el número de enlaces entre los átomos es mayor y está mejor distribuido, lo que proporciona una barra mucho más difícil de romper. 
+
+   Durante este enfriamiento controlado se observa que la energía del conjunto de átomos no disminuye de manera constante, sino que a veces la energía total puede ser mayor que en un momento inmediatamente anterior (si es necesario, se aporta energía artificialmente, como hace el herrero en el recocido del hierro por medio de la fragua; el nombre de *templado simulado* está muy extendido, pero el proceso que imita es el recocido: el temple es, en metalurgia, un enfriamiento rápido). De esta forma, el estado final que se alcanza bajo condiciones controladas es mejor que cuando el enfriamiento se realiza rápidamente y de forma natural.
+ 
+Inspirados en este fenómeno físico podemos idear un algoritmo que permite, para ciertos problemas, obtener soluciones mejores que las proporcionadas por los algoritmos de búsqueda vistos hasta ahora (o, incluso, en problemas en los que estos algoritmos no son capaces de dar ninguna solución). 
+
+En este algoritmo, el estado siguiente a explorar no será siempre el mejor vecino (que es lo que haría un algoritmo voraz, como el ascenso de colinas), sino que se elige con cierta aleatoriedad de entre todos los vecinos (mejores o peores). Una ventaja de este algoritmo es que no hay por qué generar todos los sucesores de un estado (algo que puede ser muy costoso, o imposible en el caso continuo), basta elegir un sucesor al azar y decidir si continuamos por él o no (por lo que es un **algoritmo estocástico**).
+
+Además, solo requiere dos operaciones sencillas: la elección de un punto de partida aleatorio, y una operación que calcula un único sucesor (de todos los posibles), y puede aplicarse a problemas de optimización y búsqueda tanto continuos como discretos.
+
+![](img/templado_paisaje.png align="right" width=50%)La nomenclatura del algoritmo de Templado Simulado transporta la analogía física al problema que se quiere solucionar:
+
+* Se denomina **función de energía** a la función que mide la calidad de una solución (recordemos que en el problema físico se pretende minimizar la energía del sistema). 
+* Un parámetro, denominado **temperatura**, controla el funcionamiento del algoritmo. 
+* La temperatura y la diferencia de calidad (incremento de energía) entre el estado actual y el sucesor generado determinan si se acepta la nueva solución propuesta o no:
+    * Si el sucesor es mejor, se acepta.
+    * Cuanto mayor sea la temperatura, más probabilidad habrá de que un sucesor peor sea aceptado.
+    * La elección de un estado peor dependerá de su diferencia de calidad con el estado actual, cuanta más diferencia, menos probabilidad de aceptarlo.
+    * Si el sucesor generado es peor y no se acepta, se genera otro sucesor.
+
+!!!side:#
+    Aunque hay algunos resultados teóricos acerca de la influencia de estos parámetros, en general hay que decidir experimentalmente cuál es la temperatura inicial más adecuada y también la forma más adecuada de hacer que vaya disminuyendo.
+* Se sigue una estrategia de enfriamiento: cada cierto número de iteraciones, el sistema se enfría un  cierto ratio (la temperatura baja). 
+* El proceso se detiene cuando la temperatura llega a un umbral mínimo prefijado. 
+* La elección de estos dos parámetros (temperatura inicial y tasa de enfriamiento) determina el comportamiento completo del algoritmo, y puede modificar su eficiencia de forma considerable $^#$.
+
+### Algoritmo
+
+La representación en forma de pseudocódigo de esta idea es la siguiente (no es la única posible representación, ya que hemos fijado varios de los grados de libertad que hemos comentado). Suponemos dadas una función de energía, `E`, y un generador de estados sucesores, `Genera_vecino`:
+
+~~~~~~~~ none linenumbers
+Templado Simulado (T₀, s₀, N, γ < 1, ϵ > 0)
+    T = T₀
+    while T > ϵ
+        Repeat N:
+            s₁ = Genera_vecino(s₀)
+            ∆E = E(s₁) − E(s₀)
+            if ∆E < 0
+                s₀ = s₁
+            else
+                con probabilidad exp(−∆E/T): s₀ = s₁
+        T = T ⋅ γ
+    return s₀
+~~~~~~~~
+Como en la analogía física:
+
+1. Si el enfriamiento es muy rápido ($\gamma \ll 1$), la temperatura bajará muy rápidamente y el algoritmo se comportará casi como un ascenso de colinas voraz, porque hará pocos ciclos y enseguida dejará de aceptar estados peores, con lo que quedará atrapado fácilmente en un óptimo local (el comportamiento casi aleatorio es el de una temperatura alta mantenida).
+2. Cuanto más cercano esté $γ$ a 1, más suave será la bajada de temperatura y la búsqueda tendrá más opciones de converger a un óptimo global (a cambio de tiempo de ejecución). 
+3. Si $N$ es muy grande, localmente podrá tener más opciones de elegir vecinos en los que se va produciendo una mejora (a cambio de tiempo de ejecución).
+
+El algoritmo favorece la disminución de la energía, $E$, ya que:
+
+1. Si $\Delta E<0$ ($E(s_1)<E(s_0)$), entonces $s_1$ se convierte en el estado actual directamente (es decir, se acepta siempre).
+2. Cuando $\Delta E > 0$, se tiene que $e^{-\Delta E/T} < 1$ y, de hecho: $$\displaystyle \lim_{T\to 0} e^{-\Delta E/T}=0$$
+    por lo que el hecho de admitir nuevos estados que empeoran la búsqueda se hace cada vez más improbable a medida que avanza el algoritmo y la temperatura decae. Además, los estados que empeoran mucho la energía (es decir, aquellos que hacen que $\Delta E$ sea mayor) se hacen menos probables que los que la empeoran menos.
+ 
+La función de energía tiene muchas similitudes con las heurísticas de algoritmos como $A^∗$, ya que de alguna forma mide lo bueno que es el estado actual (aunque, a diferencia de una heurística, no estima cuánto falta para llegar a la solución), pero tiene una ventaja computacional, y es que no imponemos ninguna propiedad adicional como ser admisible, aunque sí se le supone un comportamiento bastante básico:
+1. $E$ está acotada inferiormente (puede ser negativa: el algoritmo solo usa diferencias de energía; para maximizar una calidad basta con minimizar su opuesta).
+2. $E(s)$ mínimo si y solo si $s$ es un óptimo.
+3. $E(s_1) < E(s_2)$, si $s_1$ es *mejor solución* que $s_2$.
+
+!!!note:Ventajas e inconvenientes
+   El Templado Simulado es especialmente bueno para problemas con un espacio de estados grande en los que el óptimo global está rodeado de muchos óptimos locales. 
+   
+   Se puede utilizar también para problemas en los que encontrar una heurística discriminante es difícil (donde una elección aleatoria es tan buena como otra cualquiera), ya que en estos casos muchos otros algoritmos no tienen mucha información con la que trabajar y se quedan atascados enseguida, mientras que el templado simulado puede explorar un espacio de soluciones más grande y tiene mayor probabilidad de encontrar una solución buena.
+   
+   Su mayor problema es determinar los valores de los parámetros, y algunas veces requiere una importante labor de experimentación que depende de cada problema. Los valores adecuados de estos parámetros varían con el dominio e incluso con el tamaño de la instancia concreta del problema.
+
+!!!code:# Julia
+    <details>
+    El algoritmo anterior se puede implementar muy sencillamente en Julia sin necesidad de usar estructuras ni funciones auxiliares. En la implementación que veremos se hace uso de las siguientes variables y funciones:
+
+    - `Energia::Function`: Función de energía/fitness a minimizar (toma estados).
+    - `s0`: Estado inicial.
+    - `N::Int`: Número de repeticiones por cada ciclo de temperatura, `T`.
+    - `vecino::Function`: Función que devuelve un vecino del estado actual.
+    - `T_min::Float64`: Valor mínimo de Temperatura.
+    - `tasa_T::Float64`: Tasa de enfriamiento (medido como porcentaje de disminución de `T`). Se relaciona con $\gamma$ del algoritmo original mediante $\gamma = 1 -$ `tasa_T`$/100$ (por ejemplo, `tasa_T = 1.0` equivale a $\gamma = 0{,}99$).
+    - `ac_eq::Bool`: Indica si se acepta el cambio cuando $ΔE=0$.
+    - `T0` (opcional, por defecto `1.0`): Temperatura inicial, $T_0$. Debe estar en la misma escala que los incrementos de energía del problema (si los $ΔE$ típicos son del orden de 100, con $T_0=1$ casi nunca se aceptaría un estado peor).
+
+    ~~~~ Julia linenumbers
+    function SA(Energia::Function, s0, N::Int, vecino::Function, T_min::Float64, tasa_T::Float64, ac_eq::Bool; T0 = 1.0)
+        # Datos de partida
+        T = T0
+        sbest = s0 
+        Ebest = E0 = Energia(s0)
+
+        # El algoritmo itera hasta alcanzar la T_min
+        while T > T_min
+
+            # Hacemos N pruebas para un T fijo
+            for _ in 1:N           
+                s1 = vecino(s0)           # Tomamos un vecino (generador)
+                E1 = Energia(s1)          # Calculamos su energía
+                ΔE = E1 - E0              # y el incremento de energía
+
+                # Se acepta si la energía disminuye, si es igual (y se permite), o
+                # si aumenta pero tenemos suerte: probabilidad exp(-ΔE/T)
+                if ΔE < 0 || (ac_eq && ΔE == 0) || (ΔE > 0 && rand() < exp(-ΔE / T))
+                        s0 = s1                 # saltamos a ese estado
+                        E0 = E1
+                        # Si el nuevo estado es el mejor
+                        if E0 < Ebest
+                            sbest = s0              # lo almacenamos
+                            Ebest = E0
+                        end
+                end
+            end
+
+            # Actualizamos T
+            T = T * (1 - tasa_T / 100)  
+        end
+
+        # Devolvemos el mejor estado encontrado, y su energía
+        return sbest, Ebest
+    end
+    ~~~~
+
+    El algoritmo devuelve el mejor estado encontrado en el proceso de búsqueda, y el valor de `Energia` correspondiente a ese estado.
+    </details>
+
+
+!!!ejemplo:#
+   Veamos un ejemplo de aplicación a un caso ya estudiado anteriormente: **el problema de las $N$ reinas**.
+    <details>
+    Recordemos el enunciado del problema: en un tablero de ajedrez de tamaño $N\times N$, colocar $N$ reinas de manera que ninguna amenace a otra (recordamos que dos reinas se amenazan si están en la misma fila, columna, o diagonal).
+
+    Una propuesta de representación sencilla consiste en un vector de $N$ posiciones donde la posición $i$ indica la fila de la reina $i$-ésima (es decir, por defecto, cada reina ocupa una columna distinta).
+
+    Bajo esta representación, una propuesta de vecino es modificar al azar uno de los valores (también elegido al azar) del vector de $N$ posiciones (los bloques de este ejemplo, y los siguientes, se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html)):
+
+    ~~~~ Julia live
+    function vecino(s)
+        N = length(s)
+        s1 = copy(s)
+        i = rand(1:N)       # Elegimos una reina al azar
+        s1[i]=rand(1:N)     # y modificamos su posición (en la misma columna)
+        return s1
+    end
+    ~~~~
+
+    Podemos definir una función auxiliar que indica si hay una amenaza entre la reina que ocupa la columna $i$ y la que ocupa la $j$, con el fin de contar cómo de buena (cuántas amenazas hay) es una configuración:
+
+    ~~~~ Julia live
+    # ¿La reina i amenaza a la reina j en el estado s?
+    function amenaza(i,j,s)
+        eli = s[i]
+        elj = s[j]
+        return (eli == elj || abs(elj - eli) == abs(j - i)) ? 1 : 0
+    end
+    ~~~~
+
+    El número total de amenazas (que será nuestra función de energía), es simplemente contar el número total de amenazas en el estado. Téngase en cuenta que el mínimo de esta función de energía (cuando vale $0$) coincide exactamente con que el estado asociado sea solución del problema ($N$ reinas colocadas sin amenazas entre ellas):
+
+    ~~~~ Julia live
+    function amenazas(s)
+        N = length(s)
+        res = 0
+        for i in 1:N
+            for j in (i+1):N
+                res += amenaza(i,j,s)
+            end
+        end
+        return res
+    end
+    ~~~~
+
+    A partir de estas definiciones podemos resolver ya el problema por medio del algoritmo de Templado Simulado. Para ello, vamos a partir de un estado inicial completamente aleatorio, y dejaremos que el algoritmo vaya mejorando su función de energía (`amenazas`) con el fin de aproximarlo a $0$.
+
+    ~~~~ Julia live
+    include("Opt.jl")            # algoritmos de optimización (Julia/IALib): SA, ...
+    using Random
+    Random.seed!(1)              # para que el resultado sea reproducible
+
+    # Estado inicial aleatorio
+    N = 8
+    s0 = map(x -> rand(1:N), 1:N)
+
+    # Ejecutamos Templado simulado a partir del estado anterior
+    solReinas, amReinas = SA(amenazas, s0, 1000, vecino, 0.0001, 1.0, true)
+    ~~~~
+
+    Que representa la siguiente solución, dibujada con la librería de visualización del libro ([`Vis.jl`](../../Julia/IALib/Vis.jl); las reinas que se amenazan aparecerían en rojo, unidas por una línea):
+
+    ~~~~ Julia live
+    include("Vis.jl")     # dibujos (carga también Plots)
+    plot(dibujar_reinas(s0; titulo = "Estado inicial: $(amenazas(s0)) amenazas"),
+         dibujar_reinas(solReinas; titulo = "Templado simulado: $amReinas amenazas"),
+         size = (800, 400))
+    ~~~~
+
+    </details>
+
+!!!code: Pruébalo: la energía a lo largo del templado
+   El Templado Simulado solo devuelve el mejor estado, pero podemos *espiar* la función `vecino` (que en cada llamada recibe el **estado actual**) con `registrar_llamadas` de `Vis.jl`, sin tocar el algoritmo. Aquí, con $20$ reinas, se guarda uno de cada $1000$ estados y se dibuja su energía: al principio (temperatura alta) se aceptan muchos empeoramientos y la energía oscila; al enfriarse, casi solo se aceptan mejoras y la curva se estabiliza. Cambia `tasa_T` (por ejemplo, a `10.0`, un enfriamiento mucho más rápido) o la temperatura inicial (`T0 = 0.1`) y compara la curva y el resultado final.
+
+   ~~~~ Julia live
+   Random.seed!(2)
+   N_reinas = 20
+   s0_reinas = rand(1:N_reinas, N_reinas)
+
+   # Versión espía de `vecino`: guarda su argumento (el estado actual) una de cada 1000 veces
+   vecino_espia, estados = registrar_llamadas(vecino; cada = 1000)
+   tasa_T = 1.0
+   sol20, am20 = SA(amenazas, s0_reinas, 1000, vecino_espia, 0.0001, tasa_T, true)
+   println("Amenazas: $(amenazas(s0_reinas)) al principio, $am20 al final")
+
+   energias = amenazas.(estados)
+   dibujar_curvas(["estado actual" => energias,
+                   "mejor hasta el momento" => accumulate(min, energias)];
+                  x = 1000 .* (0:length(energias)-1),
+                  xlabel = "Vecinos evaluados", ylabel = "Amenazas",
+                  titulo = "Templado simulado en las $N_reinas reinas (tasa_T = $tasa_T)")
+   ~~~~
+
+!!!ejemplo:#
+   Veamos ahora cómo resolver **el Problema del Viajante de Comercio**.
+   <details>
+    Dado un conjunto de $N$ ciudades conectadas entre sí (en una primera versión, podemos suponer que todas están conectadas con todas), encontrar una ruta cerrada que pase por todas y cada una de ellas una sola vez y vuelva a la de partida (lo que se denomina un *tour*), con recorrido total mínimo.
+
+    Vamos a suponer que las ciudades ocupan posiciones 2D dentro de $[0,1]\times[0,1]$.
+
+
+    El primer paso es definir una estructura, `Ruta`, que represente un tour que visita todas las ciudades. Esta estructura consta de los siguientes campos:
+    - `orden::Vector{Int}`: orden en el que se visita cada ciudad.
+    - `D::Matrix`: Matriz de distancias. Se almacena para no tener que recalcularla cada vez (se podría haber puesto como una variable de acceso global, pero hubiera quedado más artifical el uso en el algoritmo). 
+
+    Y daremos algunas funciones auxiliares útiles:
+    - `RandomRuta(D::Matrix)`: crea una ruta con un orden aleatorio de las ciudades (la ruta inicial); la matriz de distancias es la misma.
+    - `coste(ruta::Ruta)`: calcula el coste total de la ruta sumando las distancias entre ciudades sucesivas (incluida la vuelta de la última a la primera). Será la función de energía a minimizar.
+    - `cambia_tour(ruta::Ruta)`: propone una nueva ruta candidata invirtiendo el orden de las ciudades entre dos posiciones aleatorias. Será la función que calcula un estado vecino.
+
+    ~~~~ Julia live
+    struct Ruta
+        orden::Vector{Int}
+        D::Matrix{Float64}
+    end
+
+    # randcycle necesita el paquete Random
+    using Random
+    RandomRuta(D::Matrix) = Ruta(randcycle(size(D, 1)), D)
+
+    function coste(ruta::Ruta)
+        c = 0.0
+        for (k, c1) in enumerate(ruta.orden)
+            c2 = ruta.orden[mod1(k + 1, length(ruta.orden))]
+            c += ruta.D[c1, c2]
+        end
+        return c
+    end
+
+    function cambia_tour(ruta::Ruta)
+        n = length(ruta.orden)
+        orden = copy(ruta.orden)
+        # El orden se invertirá entre los índices i1 e i2 (incluidos)
+        i1 = rand(1:n)
+        i2 = mod1(rand(1:n-1) + i1, n)  # Debe asegurarse que i1 != i2
+        # y que i1 < i2
+        if i1 > i2
+            i1, i2 = i2, i1
+        end
+        if i1 == 1 && i2 == n
+            return Ruta(orden, ruta.D)
+        end
+        orden[i1:i2] = reverse(orden[i1:i2]) 
+        return Ruta(orden, ruta.D)
+    end
+    ~~~~
+
+    Para usar el Templado Simulado para resolver este problema, necesitamos dar un conjunto inicial de ciudades (aleatorias, por ejemplo), calcular la matriz de distancias entre ellas, y llamar a la función `SA` de forma adecuada:
+
+    ~~~~ Julia live
+    Random.seed!(3)
+    # Conjunto de ciudades aleatorio (fila 1: x, fila 2: y). Coste mínimo desconocido
+    num_ciudades = 50
+    ciudades = [transpose(rand(num_ciudades)); transpose(rand(num_ciudades))]
+
+    # Matriz de distancias (no cambia a lo largo del experimento)
+    D = sqrt.((ciudades[1, :] .- ciudades[1, :]').^2 + (ciudades[2, :] .- ciudades[2, :]').^2);
+    round.(D[1:5, 1:5], digits = 3)    # una esquina de la matriz (50×50) de distancias
+    ~~~~
+
+    Partimos de una ruta aleatoria (que, como es de esperar, es muy mala):
+
+    ~~~~ Julia live
+    s0 = RandomRuta(D)
+    coste_s0 = coste(s0)
+    ~~~~
+
+    y ejecutamos el Templado Simulado (un enfriamiento lento, `tasa_T = 0.1`, con unos 9 millones de vecinos evaluados: tarda unos segundos):
+
+    ~~~~ Julia live
+    sol_ruta, sol_coste = SA(coste, s0, 1000, cambia_tour, 0.0001, 0.1, true)
+    println("Coste inicial: $(round(coste_s0, digits = 3)) → final: $(round(sol_coste, digits = 3))")
+    ~~~~
+
+    Mostramos el resultado gráficamente con `dibujar_ruta_tsp` de `Vis.jl` (que espera una ciudad por fila, por eso trasponemos la matriz):
+
+    ~~~~ Julia live
+    plot(dibujar_ruta_tsp(permutedims(ciudades), s0.orden; etiquetas = false,
+                          titulo = "Ruta inicial: $(round(coste_s0, digits = 2))"),
+         dibujar_ruta_tsp(permutedims(ciudades), sol_ruta.orden; etiquetas = false,
+                          titulo = "Templado simulado: $(round(sol_coste, digits = 2))"),
+         size = (900, 430))
+    ~~~~
+
+    </details>
+
+### Manejo de restricciones
+
+El manejo de restricciones en el Templado Simulado se realiza generalmente mediante dos enfoques: la **generación de espacios factibles** (evitando soluciones no válidas) o la **penalización en la función objetivo** (permitiendo soluciones no factibles pero castigándolas para dificultar que sean seleccionadas):
+
+1. **Espacio de Búsqueda Factible (Restricción Dura)**: Esta estrategia filtra los sucesores desde el diseño, asegurando que el algoritmo solo visite estados válidos. Se suelen considerar dos opciones para esta estrategia:
+   - **Operadores de sucesión inteligentes**: El generador de vecinos se diseña de modo que solo produzca soluciones que cumplan las restricciones. Si se viola una regla, el sucesor se descarta automáticamente.
+   - **Reparación de sucesores**: Si un operador crea un sucesor no válido, se aplica una función heurística o un algoritmo voraz (greedy) para _arreglarlo_ antes de evaluarlo.
+2. **Penalización (Función de Costo Modificada)**: Se permite que el algoritmo explore sucesores que violan las restricciones, pero se modifica la función objetivo (o función de energía) para _castigar_ estas violaciones. Se suelen considerar los siguientes tipos de penalización:
+   - **Penalización estática**: Se suma un valor constante grande a la función objetivo por cada restricción incumplida.
+   - **Penalización dinámica**: El castigo aumenta a medida que avanza el algoritmo, forzando a la solución final a ser estrictamente factible.
+   - **Penalización adaptativa**: El castigo se ajusta en función de qué tan lejos está el estado actual de cumplir los límites establecidos.
+
+
+Independientemente del método elegido, al templado simulado se le permite aceptar soluciones peores utilizando la **probabilidad de Boltzmann** (el factor $e^{-\Delta E/T}$, el criterio de aceptación de {@metropolis1953}). En el manejo de restricciones, $\Delta E$ (la diferencia de energía) incluye la penalización de la restricción, por lo que una solución no válida pero muy cercana al óptimo tiene alta probabilidad de ser explorada y quizás proporcione un camino más corto hacia el óptimo.
+
+### Mejoras al Templado Simulado
+
+Hay algunas mejoras inmediatas que pueden hacerse sobre este algoritmo si tenemos en cuenta casos particulares de su aplicación. Debe tenerse en cuenta que, por ejemplo, el algoritmo así planteado no restringe su utilidad al caso de un número finito ni discreto de acciones, y se puede usar tanto para búsquedas continuas como discretas.
+
+#### Caso continuo
+
+Además de utilizarse en la búsqueda en espacios discretos (**optimización combinatoria**), el templado simulado puede extenderse a la minimización de funciones continuas, donde si hay mucha variabilidad es muy fácil quedarse atascado en uno de los muchos mínimos locales. El problema empeora a medida que la dimensionalidad del problema (el número de variables que intervienen) crece.
+
+En las comparaciones clásicas [@corana1987] con otros métodos de optimización continua, como el [método simplex de Nelder-Mead](https://es.wikipedia.org/wiki/M%C3%A9todo_Nelder-Mead) [@nelder1965] o una búsqueda aleatoria adaptativa, sobre funciones de prueba de unas pocas variables, el templado resulta el más fiable (casi siempre llega al mínimo global), pero también el más costoso en evaluaciones de la función.
+
+Tiene, eso sí, una ventaja: su coste se conoce de antemano, porque depende únicamente de los parámetros del enfriamiento ($T_0$, $T_{min}$, $\gamma$ y $N$): se hacen $N$ evaluaciones en cada uno de los, aproximadamente, $\log(T_{min}/T_0)/\log\gamma$ ciclos de temperatura (en las versiones que, en cada ciclo, recorren las variables una a una, ese número crece con el de variables).
+
+!!!ejemplo:#
+    Para hacer una optimización de una función continua basta considerar pequeñas variaciones del dato de entrada. Lo más probable es que no devuelva el resultado exacto, pero se pueden conseguir buenas aproximaciones. 
+
+    Por ejemplo, imaginemos que queremos calcular los mínimos de una función real, $f:\mathbb{R} \to \mathbb{R}$, dada por:
+    
+    $$f(x) = 1+ cos(x)^2 - sin(x)$$
+
+    y hagamos dos intentos, uno partiendo de $x= 0$ y otro de $x=-2{,}5$
+    ~~~~ Julia live
+    f(x) = 1 + cos(x)^2 - sin(x)
+    vecino_real(x) = x + rand([-0.01, 0.01])
+
+    Random.seed!(1)
+    x1, y1 = SA(f, 0, 100, vecino_real, 0.001, 1.0, true)
+    ~~~~
+
+    ~~~~ Julia live
+    Random.seed!(1)
+    x2, y2 = SA(f, -2.5, 100, vecino_real, 0.001, 1.0, false)
+    ~~~~
+
+    Los dos intentos acaban en mínimos globales distintos ($f$ es periódica). Pero $f$ también tiene mínimos locales, como $x = -\pi/2 \approx -1{,}57$ (donde $f = 2$), y el punto de partida $x = -2{,}5$ está en su cuenca. Como el algoritmo es estocástico, con otra semilla (o sin fijarla) el resultado puede cambiar: el segundo intento se queda bastantes veces (en torno a una de cada cuatro) en ese mínimo local; otras, llega a $x\approx 1{,}57$ y, alguna vez, acaba lejos de un mínimo.
+
+    Podemos dar una representación gráfica de $f$ en el intervalo $[-2\pi,2\pi]$ con los puntos calculados superpuestos, para comprobar el resultado:
+
+    ~~~~ Julia live
+    In = -2π:0.1:2π
+    plot(In, map(f, In), label="f(x)")
+    plot!([x1,x2], [y1,y2], seriestype=:scatter, color = [:red, :green], markersize = 5, label = "SA")
+    ~~~~
+
+#### Paralelización
+
+Uno de los principales problemas del Templado Simulado, tanto para el caso discreto como continuo, es el elevado tiempo de cálculo para encontrar una solución cercana a un óptimo. Este problema surge al proponer y evaluar los valores de las funciones para luego rechazarlos y puede mitigarse en cierta medida paralelizando el proceso. 
+
+Muchos intentos de paralelización del Templado Simulado para problemas específicos han tenido éxito, especialmente para problemas bien estudiados (como el **Problema del Viajante de Comercio**).
+
+Esta paralelización suele hacerse dividiendo el problema en subproblemas más pequeños, cada uno de los cuales se resuelve mediante Templado Simulado estándar, como el presentado aquí, y luego recombinando estas soluciones. Dividir el problema de esta manera debe hacerse con mucho cuidado, ya que la alta interdependencia de los subproblemas considerados puede introducir dificultades adicionales. Si los subproblemas interdependientes no se comunican, la recombinación conducirá a una solución que está potencialmente lejos del óptimo global, análoga a las estructuras localmente óptimas del enfriamiento del sistema en su conjunto. Por otra parte, si los subproblemas se comunican, debido a su gran interdependencia, se requiere la comunicación entre los procesadores, lo que sólo supone pequeñas ganancias de eficiencia en comparación con la ejecución de un templado secuencial.
+
+!!!note: Clases de Problemas y Paralelización
+   Los métodos de paralelización diferencian dos clases de problemas para medir si compensa paralelizarlos o no cuando se aplica el Templado Simulado: 
+   * Clase $K_1$: el tiempo para generar configuraciones vecinas es aproximadamente igual al tiempo que se tarda en calcular el incremento de energía entre la configuración actual y la propuesta. Por ejemplo: el problema del viajante de comercio.
+   * Clase $K_2$: el tiempo para generar una configuración vecina es mucho menor que el tiempo para calcular el incremento de energía. Por ejemplo: el problema de clustering (que veremos en la parte de aprendizaje automático).
+
+## Algoritmos Genéticos
+
+El ascenso de colinas y el Templado Simulado mejoran **un único estado**, moviéndolo de vecino en vecino. Los **algoritmos genéticos** [@holland1975; @goldberg1989] trabajan con una **población** de estados (los **individuos**) y la hacen **evolucionar**, imitando la selección natural: los mejores tienen más probabilidad de reproducirse, sus hijos **combinan** las características de los dos padres y, de vez en cuando, sufren una **mutación** al azar. Generación tras generación, la población se va llenando de individuos mejores.
+
+La diferencia de fondo con el templado es el **cruce**: dos estados buenos por razones distintas (una ruta que recorre bien una zona del mapa y otra que recorre bien otra) pueden dar un hijo que tenga lo bueno de los dos, algo que ningún movimiento a un vecino consigue de un golpe. La mutación cumple el papel de los vecinos: explora cambios pequeños y evita que la población pierda variedad.
+
+!!!alg:# Algoritmo genético
+   ~~~~none
+   ALGORITMO_GENÉTICO(Energía, N, G)
+      P ← N individuos al azar
+      Para g = 1, ..., G:
+         P' ← los e mejores de P                         (élite)
+         Mientras |P'| < N:
+            a, b ← dos padres elegidos de P por SELECCIÓN
+            h ← CRUCE(a, b) con probabilidad p_c   (si no, h ← copia de a)
+            h ← MUTACIÓN(h) con probabilidad p_m
+            añadir h a P'
+         P ← P'
+      Devolver el individuo de P con menor energía
+   ~~~~
+
+Para aplicarlo a un problema hay que decidir cuatro cosas:
+
+* **La representación** de los individuos: una cadena de bits (en la mochila, si se lleva o no cada objeto), una permutación (en el viajante, el orden de las ciudades) o un vector de números reales.
+* **La selección.** En la **selección por torneo**, se eligen $k$ individuos al azar y gana el de menor energía. El tamaño $k$ regula la **presión selectiva**: con $k$ grande casi siempre se reproducen los mejores y la población converge deprisa; con $k = 1$, la selección es al azar.
+* **El cruce**, que depende de la representación. Con bits, el **cruce de un punto** corta los dos padres por el mismo sitio y une el principio de uno con el final del otro. Con permutaciones ese cruce repetiría unos elementos y perdería otros; el **cruce de orden** (OX) copia un tramo de un padre, en su sitio, y completa el resto con los elementos que faltan en el orden en que aparecen en el otro.
+* **La mutación**: cambiar un bit, invertir un tramo de la permutación (el mismo vecino que usa el templado con el viajante) o sumar un poco de ruido a un número.
+
+Además, el **elitismo** pasa los mejores individuos tal cual a la generación siguiente, para no perderlos por mala suerte.
+
+!!!code:# Julia
+   <details>
+   En [`Opt.jl`](../../Julia/IALib/Opt.jl), `algoritmo_genetico(Energia, nuevo, cruce, mutacion; tamaño, generaciones, p_cruce, p_mutacion, torneo, elite)` recibe, como el templado, todo lo que depende del problema como funciones: la energía, cómo crear un individuo al azar, cómo cruzar dos y cómo mutar uno. Trae operadores ya hechos para bits (`cruce_un_punto`, `mutacion_bits`), permutaciones (`cruce_orden`, `mutacion_inversion`) y vectores de números (`cruce_aritmetico`, `mutacion_gaussiana`). Devuelve el mejor individuo, su energía y un historial con la mejor energía, la media y la diversidad de la población en cada generación.
+
+   ~~~~Julia linenumbers
+   function seleccion_torneo(poblacion, energias, k::Int)
+       participantes = rand(1:length(poblacion), k)
+       return poblacion[participantes[argmin(energias[participantes])]]
+   end
+
+   function algoritmo_genetico(Energia::Function, nuevo::Function, cruce::Function, mutacion::Function;
+                               tamaño::Int = 100, generaciones::Int = 200, p_cruce::Real = 0.9,
+                               p_mutacion::Real = 0.2, torneo::Int = 3, elite::Int = 2, semilla = nothing)
+       semilla === nothing || Random.seed!(semilla)
+       poblacion = [nuevo() for _ in 1:tamaño]
+       energias = [Energia(x) for x in poblacion]
+       historial = (mejor = Float64[], media = Float64[], diversidad = Float64[])
+
+       for _ in 1:generaciones
+           push!(historial.mejor, minimum(energias))
+           push!(historial.media, sum(energias) / tamaño)
+           push!(historial.diversidad, length(unique(poblacion)) / tamaño)
+
+           # ÉLITE: los mejores pasan tal cual
+           orden = sortperm(energias)
+           nueva = [poblacion[i] for i in orden[1:elite]]
+           # El resto: hijos de padres elegidos por torneo
+           while length(nueva) < tamaño
+               padre = seleccion_torneo(poblacion, energias, torneo)
+               madre = seleccion_torneo(poblacion, energias, torneo)
+               hijo = rand() < p_cruce ? cruce(padre, madre) : copy(padre)
+               if rand() < p_mutacion
+                   hijo = mutacion(hijo)
+               end
+               push!(nueva, hijo)
+           end
+           poblacion = nueva
+           energias = [Energia(x) for x in poblacion]
+       end
+
+       i = argmin(energias)
+       return poblacion[i], energias[i], historial
+   end
+
+   function cruce_orden(a, b)
+       n = length(a)
+       i, j = minmax(rand(1:n), rand(1:n))
+       hijo = similar(a)
+       hijo[i:j] = a[i:j]                                 # un tramo de a, en su sitio
+       usados = Set(a[i:j])
+       resto = [x for x in b if !(x in usados)]           # los que faltan, en el orden de b
+       huecos = [k for k in 1:n if !(i <= k <= j)]
+       hijo[huecos] = resto
+       return hijo
+   end
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: el problema de la mochila
+   $40$ objetos con pesos entre $5$ y $30$ y valores entre $10$ y $60$, y una mochila que admite el $40\,\%$ del peso total: hay que elegir los objetos de más valor que quepan. Un individuo es una cadena de $40$ bits (si se lleva o no cada objeto), y la restricción se maneja por **penalización**, como vimos con el templado: la energía es menos el valor, más $10$ por cada unidad de peso que sobra. El óptimo exacto se calcula aquí con programación dinámica, para saber cuánto se acerca el algoritmo genético: con $5$ semillas distintas, encuentra el óptimo en $3$ y se queda muy cerca en las otras $2$, con $30\,000$ evaluaciones de la energía (una población de $100$ durante $300$ generaciones). El templado, con los mismos vecinos que la mutación (cambiar un bit), se queda más lejos.
+
+   ~~~~ Julia live
+   Random.seed!(1)
+   n_objetos = 40
+   pesos, valores = rand(5:30, n_objetos), rand(10:60, n_objetos)
+   capacidad = round(Int, 0.4 * sum(pesos))
+
+   # El óptimo exacto, por programación dinámica: M[i+1, c+1] = el mejor valor con los i primeros objetos y capacidad c
+   function mochila_exacta(pesos, valores, C)
+       M = zeros(Int, length(pesos) + 1, C + 1)
+       for i in 1:length(pesos), c in 0:C
+           M[i+1, c+1] = M[i, c+1]
+           if pesos[i] <= c
+               M[i+1, c+1] = max(M[i+1, c+1], M[i, c-pesos[i]+1] + valores[i])
+           end
+       end
+       return M[end, end]
+   end
+   optimo = mochila_exacta(pesos, valores, capacidad)
+
+   # Energía: menos el valor, con una penalización por el peso que sobra
+   energia_mochila(x) = -sum(valores[x]) + 10 * max(0, sum(pesos[x]) - capacidad)
+
+   println("Capacidad $capacidad; valor óptimo $optimo")
+   for semilla in 1:5
+       x, E, h = algoritmo_genetico(energia_mochila, () -> rand(Bool, n_objetos), cruce_un_punto,
+                                    x -> mutacion_bits(x); tamaño = 100, generaciones = 300, semilla)
+       println("Algoritmo genético (semilla $semilla): valor ", sum(valores[x]), ", peso ", sum(pesos[x]))
+   end
+   cambia_bit(x) = (y = copy(x); i = rand(1:n_objetos); y[i] = !y[i]; y)
+   Random.seed!(1)
+   x_sa, E_sa = SA(energia_mochila, rand(Bool, n_objetos), 100, cambia_bit, 0.01, 1.5, true; T0 = 50.0)
+   println("Templado simulado: valor ", sum(valores[x_sa]), ", peso ", sum(pesos[x_sa]))
+   ~~~~
+
+!!!code: Pruébalo: el viajante, y la diversidad de la población
+   Las mismas $50$ ciudades del ejemplo del templado, con las rutas como permutaciones, el cruce de orden y, como mutación, invertir un tramo. Con una población de $100$ y $1000$ generaciones ($100\,000$ evaluaciones, un par de segundos) el algoritmo genético llega a una ruta casi tan corta como la del templado, que evaluó del orden de nueve millones de rutas. El segundo experimento quita la mutación: sin ella, la población pierde enseguida la **diversidad** (todos los individuos acaban siendo copias de unos pocos) y el algoritmo se estanca muy lejos. Es la **convergencia prematura**, el principal riesgo de los algoritmos genéticos: el cruce solo recombina lo que ya hay en la población, y es la mutación la que trae novedades.
+
+   ~~~~ Julia live
+   coste_orden(o) = sum(D[o[k], o[mod1(k + 1, length(o))]] for k in eachindex(o))
+
+   ruta_ag, coste_ag, h_ag = algoritmo_genetico(coste_orden, () -> randperm(num_ciudades), cruce_orden,
+                                                mutacion_inversion; tamaño = 100, generaciones = 1000,
+                                                p_mutacion = 0.3, semilla = 1)
+   ruta_sm, coste_sm, h_sm = algoritmo_genetico(coste_orden, () -> randperm(num_ciudades), cruce_orden,
+                                                mutacion_inversion; tamaño = 100, generaciones = 1000,
+                                                p_mutacion = 0.0, semilla = 1)
+   println("Templado simulado (sección anterior): ", round(sol_coste, digits = 3))
+   println("Algoritmo genético:                   ", round(coste_ag, digits = 3),
+           "   (diversidad final ", round(h_ag.diversidad[end], digits = 2), ")")
+   println("Algoritmo genético sin mutación:      ", round(coste_sm, digits = 3),
+           "   (diversidad final ", round(h_sm.diversidad[end], digits = 2), ")")
+
+   juntar(dibujar_curvas(["mejor" => h_ag.mejor, "media" => h_ag.media, "mejor, sin mutación" => h_sm.mejor];
+                         xlabel = "generación", ylabel = "longitud de la ruta", titulo = "Evolución de la población"),
+          dibujar_curvas(["con mutación" => h_ag.diversidad, "sin mutación" => h_sm.diversidad];
+                         xlabel = "generación", ylabel = "individuos distintos", titulo = "Diversidad"),
+          dibujar_ruta_tsp(permutedims(ciudades), ruta_ag; etiquetas = false,
+                           titulo = "Algoritmo genético: $(round(coste_ag, digits = 2))"); columnas = 2)
+   ~~~~
+
+Ningún método de búsqueda es el mejor en todos los problemas: el teorema de **«no hay almuerzo gratis»** [@wolpert1997] dice que, promediado sobre todos los problemas posibles, todos los algoritmos de optimización rinden igual. En la mochila, el cruce aprovecha bien que el valor de un conjunto de objetos es la suma de sus partes; en otros problemas, como la minimización de funciones continuas con muchos mínimos locales, un templado bien ajustado suele ganar (lo proponemos como ejercicio). Lo que sí aportan los algoritmos genéticos es una forma general de buscar en espacios enormes y raros (programas, diseños, horarios...) en los que solo sabemos **evaluar** una solución y **combinar** dos.
+
+## Descenso del Gradiente
+
+
+Hemos visto que lo que hace el Templado Simulado es, a partir de vecinos generados con cierta aleatoriedad, ir mejorando la calidad de las soluciones propuestas haciendo una búsqueda estocástica con tolerancia. En algunos casos, sin embargo, es posible generar vecinos que sean mejores que el estado actual de forma sistemática y no estocástica, lo que nos permitiría dirigir la búsqueda de forma más eficiente y no depender de la aleatoriedad. 
+
+Para ello, una opción sería que la función a optimizar (la función de energía en el templado simulado) tuviera una expresión analítica conocida y que además fuera diferenciable, lo que nos permitiría calcular su _gradiente_.
+
+!!!alg:# Recuerda
+   El **gradiente** es un concepto matemático que indica cómo cambia una magnitud por unidad de distancia en una dirección determinada. El gradiente de una función escalar es un vector donde:
+   * Dirección: Señala hacia dónde la función crece más rápido.
+   * Magnitud (módulo): Mide la pendiente o la tasa máxima de cambio en ese punto.
+   * Se representa con el operador nabla ($∇ f$) y sus componentes son las derivadas parciales de la función.
+
+Aprovechando que el gradiente nos da información sobre la dirección y magnitud del cambio más rápido de una función, podemos usarlo para mejorar la búsqueda de soluciones en problemas de optimización. 
+
+!!!def:# Descenso del Gradiente
+   El **Descenso del Gradiente** es un algoritmo de optimización que busca encontrar el mínimo de una función diferenciable moviéndose en la dirección opuesta al gradiente. En este caso, el vecino que se genera a partir del estado actual es aquel que se encuentra en la mejor dirección posible, es decir, la dirección opuesta al gradiente de la función a optimizar en el estado actual, lo que garantiza que es un vecino mejor que el estado actual siempre que el paso dado en esa dirección sea suficientemente pequeño (veremos más adelante qué ocurre si es demasiado grande).
+
+!!!note: Descenso del Gradiente en $1D$
+   Si la función a optimizar es $J:\mathbb{R}\to\mathbb{R}$, y el estado actual es $\theta$, el vecino que se genera a partir de $\theta$ es aquel que se encuentra en la dirección opuesta al gradiente de $J$ en $\theta$, es decir, en la dirección opuesta a $J'(\theta)$, lo que garantiza que es un vecino mejor que el estado actual (si el gradiente no es nulo y el paso es suficientemente pequeño).
+
+   ![](img/gd_derivada_signo.png align="right" width=45%)Recuerda que:
+   * Si $J'(\theta) > 0$, entonces $J$ es creciente en $\theta$, por lo que el vecino que se genera a partir de $\theta$ es aquel que se encuentra en la dirección opuesta a $J'(\theta)$, es decir, en la dirección negativa, lo que garantiza que es un vecino mejor (menor) que el estado actual. 
+   * Por el contrario, si $J'(\theta) < 0$, entonces $J$ es decreciente en $\theta$, por lo que el vecino que se genera a partir de $\theta$ es aquel que se encuentra en la dirección opuesta a $J'(\theta)$, es decir, en la dirección positiva, lo que garantiza que es un vecino mejor (menor) que el estado actual.
+   * Si $J'(\theta) = 0$, entonces el gradiente no es informativo (el vector gradiente no apunta en ninguna dirección específica).
+
+!!!note: Descenso del Gradiente en $2D$
+      ![](img/gd_gradiente_2d.gif align="right" width=55%) En el caso de funciones de 2 variables, $J:\mathbb{R}^2\to\mathbb{R}$, el gradiente es un vector en $\mathbb{R}^2$ que apunta en la dirección de mayor tasa de cambio de $J$. El vecino que se genera a partir de un estado actual $\theta\in\mathbb{R}^2$ es aquel que se encuentra en la dirección opuesta al gradiente de $J$ en $\theta$, es decir, en la dirección opuesta a $\nabla J(\theta)$, lo que garantiza que es un vecino mejor (con menor valor) que el estado actual (si el gradiente no es nulo y el paso es suficientemente pequeño).
+
+      El gradiente es el vector que recoge todas las derivadas parciales de la función con respecto a cada parámetro. Si la función depende de dos variables $(x, y)$, el gradiente se puede calcular a partir de las derivadas parciales:
+
+      $$∇J = \Big(\frac{\partial J}{\partial x}, \frac{\partial J}{\partial y}\Big)$$
+
+      Observa que, igual que la gráfica de una función 1D es una curva en el plano, la de una función 2D es una superficie en el espacio 3D. El gradiente, en cambio, es un vector del mismo plano que los puntos $(x, y)$: por eso se puede dibujar sobre las curvas de nivel. La animación muestra el descenso por el gradiente en la función del ejemplo que veremos más abajo: a la izquierda, sobre sus curvas de nivel (la flecha negra es $-\nabla J$, perpendicular a la curva de nivel que pasa por el punto); a la derecha, sobre la superficie.
+
+!!!note: Descenso del Gradiente en dimensiones superiores
+      Si depende de $N$ variables, el gradiente es un vector con $N$ componentes. En todos los casos, el gradiente apunta en la dirección de mayor ascenso. Para encontrar el mínimo, simplemente hay que ir en la dirección opuesta: cambiar de signo el gradiente.
+
+
+!!!teorema:# Justificación del Descenso del Gradiente
+   Aproximación de Taylor de Primer Orden:
+   $$J(\theta+\Delta\theta) \approx J(\theta) + \nabla J(\theta)^T \Delta\theta$$
+   Si elegimos $\Delta\theta = -\eta \nabla J(\theta)$ con $\eta > 0$:
+   $$J(\theta - \eta \nabla J(\theta)) \approx J(\theta) - \eta \|\nabla J(\theta)\|^2 \leq J(\theta)$$
+   Por lo que si desplazamos el estado actual $\theta$ en la dirección opuesta al gradiente, obtenemos un nuevo estado con un valor de $J$ menor o igual que el valor de $J$ en el estado actual, lo que garantiza que es un vecino mejor (menor) que el estado actual. Pero ojo: la aproximación de Taylor solo es buena cerca de $\theta$, así que esta garantía solo vale para $\eta$ suficientemente pequeño (con $\eta$ grande el nuevo estado puede ser peor, como veremos más adelante).
+
+### Algoritmo Básico
+
+El algoritmo base del Descenso del Gradiente es el siguiente:
+
+$$\theta_{t+1} = \theta_t - \eta \nabla J(\theta_t)$$
+
+donde $\theta_0$ es el **estado inicial**, $\theta_t$ es el **estado actual** en la iteración $t$, $\eta$ es la **tasa de aprendizaje** (un hiperparámetro que controla el tamaño del paso que se da en la dirección opuesta al gradiente, siempre el mismo), y $\nabla J(\theta_t)$ es el **gradiente** de $J$ en $\theta_t$.
+
+!!!code:# Julia
+    <details>
+   ```Julia
+   using LinearAlgebra
+
+   """
+      gradient_descent(J, grad_J, θ₀; η=0.01, max_iter=1000, tol=1e-6)
+
+   Descenso de gradiente básico (batch).
+
+   # Argumentos
+   - `J`: función objetivo J(θ) → escalar
+   - `grad_J`: gradiente ∇J(θ) → vector
+   - `θ₀`: punto inicial
+   - `η`: tasa de aprendizaje
+   - `max_iter`: máximo de iteraciones
+   - `tol`: tolerancia para convergencia (norma del gradiente)
+
+   # Retorna
+   - `θ_opt`: parámetros optimizados
+   - `history`: historial de valores [J(θ), ‖∇J‖]
+   """
+   function gradient_descent(J, grad_J, θ₀; η=0.01, max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         g = grad_J(θ)
+         f_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (f_val, grad_norm))
+         
+         # Criterio de parada
+         if grad_norm < tol
+               println("Convergencia alcanzada en iteración $t")
+               return θ, history
+         end
+         
+         # Actualización
+         θ = θ .- η .* g
+      end
+      
+      println("Máximo de iteraciones alcanzado")
+      return θ, history
+   end
+   ```
+   </details>
+
+!!!ejemplo:#
+   Podemos usar este código (`gradient_descent`, de [`Opt.jl`](../../Julia/IALib/Opt.jl)) para ajustar unos parámetros $\theta$ a unos datos, un problema que estudiaremos con el nombre de **regresión lineal** en el capítulo de [Modelos Básicos](../Modelos_Basicos/index.html): buscamos los $\theta$ que hacen que $X\theta$ se parezca lo más posible a los valores observados $y$, minimizando el error cuadrático medio
+   $$J(\theta) = \frac{1}{n}\sum_{i=1}^{n} (x_i^T\theta - y_i)^2, \qquad \nabla J(\theta) = \frac{2}{n} X^T (X\theta - y)$$
+
+   ~~~~ Julia live
+   # Datos sintéticos
+   Random.seed!(1)
+   n_samples, n_features = 100, 3
+   X = randn(n_samples, n_features)
+   θ_true = [2.0, -1.5, 0.5]
+   y = X * θ_true + 0.1 * randn(n_samples)
+
+   # Función de pérdida: MSE
+   loss(θ) = sum((X * θ .- y).^2) / n_samples
+
+   # Gradiente analítico: ∇f = (2/n) X^T (Xθ - y)
+   grad_loss(θ) = (2/n_samples) * X' * (X * θ .- y)
+
+   # Ejecución
+   θ₀ = zeros(n_features)
+   θ_opt, hist = gradient_descent(loss, grad_loss, θ₀; η=0.1, max_iter=500)
+
+   println("\nParámetros verdaderos:  $θ_true")
+   println("Parámetros estimados:   $θ_opt")
+   println("Pérdida final:          $(hist[end][1])")
+   ~~~~
+
+!!!ejemplo:#
+   Veamos un ejemplo de descenso del gradiente para minimizar la función de dos variables:
+   
+   $$J(x, y) = x^2 + 2y^2 + 2x + 4y + 5$$
+
+   Precalculamos su gradiente:
+   $$∇J(x, y) = (2x + 2, 4y + 4)$$
+
+   y consideramos el punto inicial $\theta_0 = (3{,}0, 2{,}0)$, y una tasa de aprendizaje $\eta = 0{,}2$.
+
+   La función $J$ es convexa, por lo que el descenso del gradiente debería converger al mínimo global. El mínimo de esta función se encuentra en $(-1, -1)$, donde $J(-1, -1) = 2$ y $\nabla J(-1, -1) = (0, 0)$.
+
+   La sucesión de puntos que se van consiguiendo (solo algunos pasos iniciales) sería la siguiente:
+
+   | $t$ | $\theta_t$       | $\nabla J(\theta_t)$ | $||\nabla J(\theta_t)||$ | $J(\theta_t)$ |
+   | --- | ---------------  | -------------------- | ------------------------ | ------------- |
+   | $0$   | $(3{,}00, 2{,}00)$   | $(8{,}0, 12{,}0)$        | $14{,}42$                  |$36{,}00$        |
+   | $1$   | $(1{,}40, -0{,}40)$  | $(4{,}8, 2{,}4)$         | $5{,}37$                   | $8{,}48$        |
+   | $2$   | $(0{,}44, -0{,}88)$  | $(2{,}88, 0{,}48)$       | $2{,}92$                   | $4{,}10$        |
+   | $3$   | $(-0{,}14, -0{,}98)$ | $(1{,}73, 0{,}10)$       | $1{,}73$                   | $2{,}75$        |
+   | ... | ...              | ...                  | ...                      | ...           |
+
+   donde cada $θ_{t+1} = θ_t - η∇J(θ_t)$. Por ejemplo:
+
+   $$
+   \begin{align*}
+   ∇J(3,2) & =\Big(2(3)+2, 4(2)+4\Big)=\Big(8,12\Big) \\
+   θ_1 & =θ_0 −η∇J(θ_0)=\Big(3,2\Big)−0{,}2\Big(8,12\Big)=\Big(3−1{,}60,2−2{,}40\Big)=\Big(1{,}40,−0{,}40\Big) \\
+   J(θ_1) & = J(1{,}40, -0{,}40) = 1{,}96 + 0{,}32 + 2{,}80 - 1{,}60 + 5 = 8{,}48\\
+   \end{align*}
+   $$
+
+   La sucesión anterior queda representada gráficamente sobre el espacio de búsqueda (2D) de la siguiente forma (la función $J$ se representa como un mapa de alturas, donde el color más oscuro corresponde a los valores más bajos de $J$, y el color más claro a los valores más altos, la escala de colores se muestra a la derecha; se representa en negro el vector $-\nabla J(\theta_t)$, que es el que indica la dirección de cambio para minimizar):
+
+   ![](img/ejemplo_gd1.png width=50%)
+
+   $\quad$
+   
+La pregunta esencial es respecto a la tasa de aprendizaje: ¿es preferible usar $\eta$ grande o $\eta$ pequeña?
+
+* $\eta$ muy pequeña: el estado se mueve con extrema precaución, desplazándose solo un poco cada paso. Finalmente, se irá acercando a un mínimo, pero podría tardar muchas iteraciones.
+
+* $\eta$ muy grande: el estado da saltos más grandes. Existe el peligro de que sobrepase el mínimo, pasándose por el otro lado, rebotando y oscilando sin asentarse nunca. En casos extremos (recuerda que va multiplicado por el gradiente), los saltos pueden volverse cada vez más grandes y el algoritmo puede terminar peor que como empezó.
+
+* $\eta$ correcta: una buena tasa de aprendizaje permite descender rápidamente sin oscilaciones. En la práctica, encontrar el valor adecuado requiere experimentación y depende de la función a optimizar.
+
+![Diez pasos del descenso de gradiente sobre $J(\theta) = \theta^2$ desde $\theta = 4$ con tres tasas de aprendizaje. Cada paso multiplica $\theta$ por $1 - 2\eta$: con $\eta = 1{,}05$ ese factor es $-1{,}1$, y el estado salta de un lado al otro cada vez más lejos.](img/gd_tasa_aprendizaje.png width=85%)
+
+!!!ejemplo:#
+   Si en el ejemplo anterior hubiéramos elegido una tasa de aprendizaje $\eta = 0{,}4$, la sucesión de estados calculada a partir del mismo punto inicial hubiera sido:
+
+   ![](img/ejemplo_gd2.png width=50%)
+
+   $\quad$
+
+!!!code: Pruébalo: el efecto de la tasa de aprendizaje
+   El ejemplo anterior, con las dos tasas de aprendizaje sobre las curvas de nivel de $J$. Como `gradient_descent` no devuelve los puntos por los que pasa, *espiamos* el gradiente con `registrar_llamadas` (el método lo llama una vez en cada punto visitado). Los primeros puntos con $\eta = 0{,}2$ son los de la tabla. Prueba $\eta = 0{,}5$ y $\eta = 0{,}6$: ¿qué le ocurre a la coordenada $y$? (Pista: en cada paso, $y+1$ se multiplica por $1 - 4\eta$.) ¿Y con $\eta = 0{,}05$?
+
+   ~~~~ Julia live
+   J(θ) = θ[1]^2 + 2θ[2]^2 + 2θ[1] + 4θ[2] + 5
+   ∇J(θ) = [2θ[1] + 2, 4θ[2] + 4]          # gradiente calculado a mano
+
+   trayectorias = []
+   for η in [0.2, 0.4]
+       ∇J_espia, puntos = registrar_llamadas(∇J)
+       θ_final, _ = gradient_descent(J, ∇J_espia, [3.0, 2.0]; η = η, max_iter = 30)
+       println("η = $η: θ = ", round.(θ_final, digits = 4), ", J(θ) = ", round(J(θ_final), digits = 6))
+       push!(trayectorias, "η = $η" => puntos)
+   end
+   dibujar_curvas_nivel(J, -2:0.05:4, -2:0.05:3; trayectorias = trayectorias,
+                        titulo = "Descenso de gradiente desde (3, 2)")
+   ~~~~
+
+!!!code: Pruébalo: el paisaje en 3D
+   Las curvas de nivel son el mapa topográfico de la función; aquí está el **paisaje** completo: la altura de cada punto $(x, y)$ es $J(x, y)$, y encima van las dos trayectorias del bloque anterior, que *bajan* hacia el fondo del valle. La figura es **interactiva**: gírala arrastrando con el ratón, acerca o aleja con la rueda y pasa por encima de un punto para ver sus coordenadas. Con $\eta = 0{,}4$, mira desde un lado cómo la trayectoria salta de una ladera a la otra del valle.
+
+   ~~~~ Julia live interactivo
+   dibujar_superficie(J, -2:0.1:4, -2:0.1:3; trayectorias = trayectorias,
+                      titulo = "J(x, y) y el descenso de gradiente", zlabel = "J")
+   ~~~~
+
+En la práctica, el algoritmo (que es de aproximación) se detiene cuando la mejora entre iteraciones se vuelve insignificante o cuando alcanza un número máximo de iteraciones. Los criterios de detención más comunes son:
+
+* La norma del gradiente cae por debajo de un umbral mínimo (el terreno es casi plano, y el gradiente se vuelve poco informativo).
+* La diferencia en $J(θ)$ entre dos iteraciones consecutivas es menor que una tolerancia fija.
+* Se ha alcanzado el número máximo de iteraciones (se ha agotado el presupuesto computacional).
+
+En la resolución de problemas reales, las funciones matemáticas no son perfectamente convexas, sino que producen un terreno accidentado, con valles secundarios, crestas, mesetas y formas muy variadas.
+
+Respecto a esta complejidad, podemos agrupar los principales problemas que pueden surgir en tres categorías:
+
+![](img/3problems.jpg width=70%)
+
+* **Varios mínimos locales**, por lo que el algoritmo puede quedarse atascado en uno de ellos, sin llegar al mínimo global. Esto es especialmente problemático en espacios de alta dimensión, donde el número de mínimos locales crece exponencialmente con la dimensión. En este caso, el algoritmo se detiene en un mínimo local, y no se puede garantizar que sea el mínimo global.
+* **Puntos de silla** (puntos con pendiente nula, que no son mínimos locales... en una dirección se comportan como mínimos, en otra dirección como máximos). En espacios de alta dimensión, los puntos de silla son mucho más comunes que los mínimos locales. Afortunadamente, las variantes modernas del descenso de gradiente (con algo de ruido o momento, como veremos) generalmente logran evitar los puntos de silla.
+* **Valles estrechos: zigzag**, donde la pendiente apunta casi perpendicularmente a las paredes del cañón, no a lo largo del mismo hacia el fondo. El algoritmo termina rebotando de una pared a otra, describiendo un zigzag ineficiente en lugar de caminar en línea recta hacia el fondo. Esto ocurre cuando las variables del problema tienen escalas muy diferentes: algunas cambian rápidamente, otras lentamente. Es un problema común en la práctica y una de las principales motivaciones para otros optimizadores avanzados también basados en gradientes (como **Adam**).
+
+El algoritmo básico de descenso de gradiente no es capaz de superar estos problemas, pero se han diseñado diversas variantes que los mitigan (sin garantías: veremos que algunas también se quedan en un mínimo local), como el **descenso de gradiente estocástico** (**SGD**), el **descenso de gradiente con momento**, o el algoritmo **Adam**, algunos de los cuales veremos a continuación. El SGD, que calcula el gradiente sobre un subconjunto aleatorio de los datos en vez de sobre todos ellos, solo tiene sentido cuando la función a optimizar es una suma sobre muchos ejemplos (un error de entrenamiento), por lo que se presenta en el capítulo de [Modelos Básicos](../Modelos_Basicos/index.html) (con la regresión lineal) y se desarrolla en el de [Redes Neuronales](../Redes_Feed_Forward/index.html).
+
+### Momento
+
+Imaginemos una pelota rodando cuesta abajo por una pendiente 1D. La pelota va ganando velocidad: si la pendiente se mantiene en la misma dirección, la pelota acelera. Si la pendiente cambia de dirección, la pelota continúa un tiempo en la dirección anterior y disminuye su velocidad antes de cambiar su sentido. Esto es lo que, físicamente, se conoce como _momento lineal_: el cambio en el _suelo_ no introduce un cambio instantáneo en la velocidad de la pelota, sino que la velocidad se ajusta gradualmente a la nueva pendiente.
+
+En la práctica, el algoritmo que hace uso del momento _recuerda_ la dirección en la que ésta se movía y le suma la pendiente actual para adaptarla ligeramente. El resultado es que atraviesa zonas planas más rápido y oscila menos en valles estrechos. De esta forma, el momento acumula la dirección de actualización previa, suavizando oscilaciones y acelerando en direcciones consistentes. 
+
+El algoritmo de **descenso de gradiente con momento** [@polyak1964] se define, por tanto, por las siguientes ecuaciones:
+
+$$v_t = βv_{t−1} + ∇J(θ_t)$$
+$$θ_{t+1} = θ_t - ηv_t$$
+  
+!!!side:#
+   Interpretación física: $v$  es la velocidad y $β$  indica cuánta velocidad se conserva de un paso a otro (está relacionado con el rozamiento: $β$ alto significa poco rozamiento, y $1-β$ sería la fracción que se pierde).
+Donde $β∈[0,1)$  (normalmente, $β=0{,}9$) $^#$. 
+
+!!!code:# Julia
+    <details>
+   ```Julia
+   """
+      gd_momentum(J, grad_J, θ₀; η=0.01, β=0.9, max_iter=1000, tol=1e-6)
+
+   GD con momentum. β=0 recupera GD estándar.
+   """
+   function gd_momentum(J, grad_J, θ₀; η=0.01, β=0.9, max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      v = zero(θ)  # velocidad inicial
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         g = grad_J(θ)
+         J_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (J_val, grad_norm))
+         
+         if grad_norm < tol
+               println("Convergencia en iteración $t")
+               return θ, history
+         end
+         
+         # Actualizar velocidad y parámetros
+         v = β .* v .+ g          # acumular momentum
+         θ = θ .- η .* v          # moverse con velocidad
+      end
+      
+      return θ, history
+   end
+   ```
+    </details>
+
+En funciones no convexas, el momento puede ayudar a escapar de mínimos locales y puntos de silla, pero también puede hacer que el algoritmo rebote alrededor del mínimo global si no se ajusta correctamente. 
+
+La siguiente animación muestra la trayectoria del descenso de gradiente con y sin momento ($\eta = 0{,}05$, $\beta = 0{,}9$) en una función convexa, $f(x) = x^2$ (izquierda), y en una función no convexa con un mínimo local en $x = -2{,}3$ y el global en $x = 5{,}1$ (derecha). En la convexa, el momento se pasa del mínimo y oscila un poco antes de asentarse; en la no convexa, el descenso de gradiente se queda en el mínimo local, mientras que el momento llega con velocidad suficiente para superar la colina y alcanzar el mínimo global:
+
+![](img/momento_1d.gif width=90%)
+
+Hay una variante más elaborada, llamada **Gradiente Acelerado de Nesterov** [@nesterov1983], que mejora el momento clásico. El momento de Nesterov  evalúa el gradiente en la posición _adelantada_, es decir, en la posición donde se espera que esté el punto después de aplicar el momento (con la notación anterior, $θ_t - ηβv_{t-1}$):
+
+$$v_t = βv_{t−1} + ∇J(θ_t - ηβv_{t-1})$$
+$$θ_{t+1} = θ_t - ηv_t$$ Esto proporciona una corrección anticipada que puede mejorar la convergencia, especialmente en problemas con valles estrechos o superficies no convexas.
+
+!!!code:# Julia
+    <details>
+   ```Julia
+   """
+      nesterov(J, grad_J, θ₀; η=0.01, β=0.9, max_iter=1000, tol=1e-6)
+
+   Momentum de Nesterov: evalúa el gradiente en la posición "adelantada".
+   """
+   function nesterov(J, grad_J, θ₀; η=0.01, β=0.9, max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      v = zero(θ)
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         # Posición "adelantada" donde evaluamos el gradiente
+         θ_lookahead = θ .- η .* β .* v
+         
+         g = grad_J(θ_lookahead)
+         J_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (J_val, grad_norm))
+         
+         if grad_norm < tol
+               println("Convergencia en iteración $t")
+               return θ, history
+         end
+         
+         v = β .* v .+ g
+         θ = θ .- η .* v
+      end
+      
+      return θ, history
+   end
+   ```
+   </details>
+
+La siguiente animación compara, en las mismas funciones, el momento clásico con el de Nesterov: los dos superan la colina de la función no convexa, pero Nesterov, que *mira adelante*, frena antes y oscila menos alrededor del mínimo (en esta ejecución, termina en unas $70$ iteraciones, frente a casi $200$ del momento clásico):
+
+![](img/nesterov_1d.gif width=90%)
+
+### Métodos adaptativos
+
+Lógicamente, el siguiente paso es adaptar la tasa de aprendizaje a cada parámetro, de forma que los parámetros que cambian poco den pasos más grandes, y los que cambian mucho den pasos más pequeños. Esto es lo que hacen los **algoritmos adaptativos**, que usan una tasa de aprendizaje que se adapta automáticamente a cada parámetro. AdaGrad y RMSProp solo hacen esto; Adam, además, lo combina con la idea del momento.
+
+En las ecuaciones de esta sección, $g_t = \nabla J(\theta_t)$ es el gradiente en la iteración $t$, y todas las operaciones con vectores (el cuadrado $g_t^2$, la raíz cuadrada y la división) se hacen **coordenada a coordenada**: cada parámetro tiene su propia tasa de aprendizaje efectiva.
+
+#### Adagrad
+
+**Adagrad** [@duchi2011] es un algoritmo de optimización que adapta la tasa de aprendizaje para cada parámetro individualmente, basándose en la historia de los gradientes. La idea es que los parámetros que han recibido gradientes grandes en el pasado tendrán una tasa de aprendizaje más pequeña, mientras que los parámetros que han recibido gradientes pequeños tendrán una tasa de aprendizaje más grande. Esto se logra acumulando el cuadrado de los gradientes y dividiendo la tasa de aprendizaje por la raíz cuadrada de esta acumulación.
+
+!!!def:# AdaGrad
+   Partiendo de $r_0 = 0$, en cada iteración:
+   $$r_t = r_{t-1} + g_t^2$$
+   $$\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{r_t} + \varepsilon}\, g_t$$
+   donde $\varepsilon$ (por ejemplo, $10^{-8}$) solo evita dividir por $0$. Como $r_t$ no deja de crecer, la tasa efectiva $\eta/\sqrt{r_t}$ no deja de disminuir: los parámetros con gradientes grandes frenan pronto y los que tienen gradientes pequeños avanzan más, pero, con muchas iteraciones, todos acaban dando pasos diminutos.
+
+!!!code:# Julia
+    <details>
+   ```Julia
+   """
+      adagrad(J, grad_J, θ₀; η=0.01, ε=1e-8, max_iter=1000, tol=1e-6)
+
+   AdaGrad: adapta η por coordenada. Bueno para datos sparse, malo para
+   optimización profunda (acumulación infinita de gradientes).
+   """
+   function adagrad(J, grad_J, θ₀; η=0.01, ε=1e-8, max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      r = zero(θ)  # acumulador de gradientes cuadrados
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         g = grad_J(θ)
+         J_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (J_val, grad_norm))
+         
+         if grad_norm < tol
+               println("Convergencia en iteración $t")
+               return θ, history
+         end
+         
+         r = r .+ g.^2                    # acumular cuadrados
+         θ = θ .- (η ./ (sqrt.(r) .+ ε)) .* g   # adaptar por coordenada
+      end
+      
+      return θ, history
+   end
+   ```
+   </details>
+
+#### RMSProp
+
+**RMSProp** [@hinton2012] es una mejora sobre Adagrad que introduce un factor de decaimiento para el acumulador de gradientes cuadrados, lo que evita que la tasa de aprendizaje se vuelva demasiado pequeña con el tiempo. En lugar de acumular todos los gradientes cuadrados, RMSProp mantiene una media móvil de los gradientes cuadrados, lo que permite que la tasa de aprendizaje se adapte a lo largo del tiempo sin volverse infinitesimal.
+
+!!!def:# RMSProp
+   Partiendo de $r_0 = 0$, en cada iteración:
+   $$r_t = \beta\, r_{t-1} + (1-\beta)\, g_t^2$$
+   $$\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{r_t} + \varepsilon}\, g_t$$
+   La única diferencia con AdaGrad es la primera ecuación: $r_t$ es una **media móvil exponencial** de los cuadrados de los gradientes (con $\beta \approx 0{,}9$), que "olvida" los gradientes antiguos, en lugar de su suma. Así, la tasa efectiva se adapta a los gradientes recientes y no tiende a $0$.
+
+
+!!!code:# Julia
+    <details>
+   ```Julia
+   """
+      rmsprop(J, grad_J, θ₀; η=0.001, β=0.9, ε=1e-8, max_iter=1000, tol=1e-6)
+
+   RMSprop: media móvil exponencial de gradientes cuadrados.
+   """
+   function rmsprop(J, grad_J, θ₀; η=0.001, β=0.9, ε=1e-8, max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      r = zero(θ)  # media móvil de g²
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         g = grad_J(θ)
+         J_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (J_val, grad_norm))
+         
+         if grad_norm < tol
+               println("Convergencia en iteración $t")
+               return θ, history
+         end
+         
+         r = β .* r .+ (1 - β) .* g.^2    # EMA de cuadrados
+         θ = θ .- (η ./ (sqrt.(r) .+ ε)) .* g
+      end
+      
+      return θ, history
+   end
+   ```
+   </details>
+
+#### Adam
+
+**Adam** (**Estimación Adaptativa del Momento**) [@kingma2015] combina la idea del momento con una tasa de aprendizaje que se adapta automáticamente a cada parámetro. Los parámetros que cambian poco dan pasos más grandes; los que cambian mucho dan pasos más pequeños. Es como si la pelota que rueda cuesta abajo (la del momento) pudiera además ajustar el tamaño de su avance en cada dirección según cómo sea el terreno en ella.
+
+Adam se ha convertido en el estándar de facto para el entrenamiento de la mayoría de las redes neuronales modernas. Es robusto, requiere poca configuración manual y funciona bien en una amplia gama de problemas. Casi todos los modelos que utilizas a diario, desde Spotify hasta ChatGPT, fueron entrenados con Adam o alguna de sus variantes.
+
+!!!def:# Adam
+   Partiendo de $m_0 = v_0 = 0$, en cada iteración $t = 1, 2, \dots$:
+   $$m_t = \beta_1\, m_{t-1} + (1-\beta_1)\, g_t \qquad \text{(primer momento: media móvil de los gradientes, como el momento)}$$
+   $$v_t = \beta_2\, v_{t-1} + (1-\beta_2)\, g_t^2 \qquad \text{(segundo momento: media móvil de sus cuadrados, como RMSProp)}$$
+   $$\hat{m}_t = \frac{m_t}{1-\beta_1^t}, \qquad \hat{v}_t = \frac{v_t}{1-\beta_2^t} \qquad \text{(corrección de sesgo)}$$
+   $$\theta_{t+1} = \theta_t - \frac{\eta}{\sqrt{\hat{v}_t} + \varepsilon}\, \hat{m}_t$$
+   con los valores habituales $\beta_1 = 0{,}9$, $\beta_2 = 0{,}999$, $\eta = 0{,}001$ y $\varepsilon = 10^{-8}$. La corrección de sesgo compensa que $m_t$ y $v_t$ empiezan en $0$ (ver la nota al margen).
+
+!!!side:#
+   La corrección de sesgo es crucial. En $t=1$, $m_1 = (1−β_1)g_1$ y $v_1 = (1−β_2)g_1^2$ están sesgados hacia cero, pero $v$ mucho más que $m$ ($β_2 > β_1$). Sin corrección, el primer paso valdría $η(1−β_1)/\sqrt{1−β_2} \approx 3{,}2\,η$ en vez de $\approx η$: las primeras iteraciones serían demasiado grandes. Dividir $m_t$ por $(1−β_1^t)$ y $v_t$ por $(1−β_2^t)$ lo corrige.
+!!!code:# Julia
+    <details>
+   ```Julia
+   """
+      adam(J, grad_J, θ₀; η=0.001, β₁=0.9, β₂=0.999, ε=1e-8, 
+            max_iter=1000, tol=1e-6)
+
+   Adam: Adaptive Moment Estimation. Combina momentum (primer momento)
+   y RMSprop (segundo momento) con corrección de sesgo.
+
+   # Hiperparámetros estándar (no tocar sin buena razón):
+   - β₁ = 0.9  (decaimiento del momentum)
+   - β₂ = 0.999 (decaimiento del segundo momento)
+   - η = 0.001 (tasa de aprendizaje base)
+   """
+   function adam(J, grad_J, θ₀; η=0.001, β₁=0.9, β₂=0.999, ε=1e-8, 
+               max_iter=1000, tol=1e-6)
+      θ = copy(θ₀)
+      m = zero(θ)  # primer momento (media móvil de gradientes)
+      v = zero(θ)  # segundo momento (media móvil de cuadrados)
+      history = Vector{Tuple{Float64, Float64}}()
+      
+      for t in 1:max_iter
+         g = grad_J(θ)
+         J_val = J(θ)
+         grad_norm = norm(g)
+         
+         push!(history, (J_val, grad_norm))
+         
+         if grad_norm < tol
+               println("Convergencia en iteración $t")
+               return θ, history
+         end
+         
+         # Actualizar momentos
+         m = β₁ .* m .+ (1 - β₁) .* g
+         v = β₂ .* v .+ (1 - β₂) .* g.^2
+         
+         # Corrección de sesgo (crucial en las primeras iteraciones)
+         m_hat = m ./ (1 - β₁^t)
+         v_hat = v ./ (1 - β₂^t)
+         
+         # Actualización
+         θ = θ .- (η ./ (sqrt.(v_hat) .+ ε)) .* m_hat
+      end
+      
+      return θ, history
+   end
+   ```
+   </details>
+
+#### Comparación de algoritmos
+
+Podemos hacer una comparación visual de los algoritmos de optimización en un problema de optimización no convexo, como la función de Rosenbrock [@rosenbrock1960], que tiene un único mínimo, $(1, 1)$, situado al fondo de un valle estrecho y curvado: llegar al valle es fácil, pero recorrerlo hasta el mínimo es muy lento para los métodos básicos (las trayectorias de cada método sobre las curvas de nivel se dibujan en el bloque *Pruébalo* que sigue):
+
+!!!code:# Comparación en la función de Rosenbrock
+   ~~~~ Julia live
+   using Plots
+
+   # Función de prueba: Rosenbrock (valle estrecho, difícil)
+   # f(x,y) = (a - x)² + b(y - x²)²
+   # Mínimo global en (a, a²) = (1, 1) con a=1, b=100
+   rosenbrock(θ) = (1.0 - θ[1])^2 + 100.0 * (θ[2] - θ[1]^2)^2
+
+   function grad_rosenbrock(θ)
+      x, y = θ[1], θ[2]
+      dx = -2*(1 - x) - 400*x*(y - x^2)
+      dy = 200*(y - x^2)
+      return [dx, dy]
+   end
+
+   # Ejecutar todos los métodos desde el mismo punto
+   θ₀ = [-1.5, 2.5]  # lejos del mínimo
+
+   # GD básico (requiere η muy pequeño para no divergir)
+   θ_gd, hist_gd = gradient_descent(rosenbrock, grad_rosenbrock, θ₀;
+                                    η=0.001, max_iter=5000, tol=1e-8)
+
+   # Momentum
+   θ_mom, hist_mom = gd_momentum(rosenbrock, grad_rosenbrock, θ₀;
+                                 η=0.001, β=0.9, max_iter=5000, tol=1e-8)
+
+   # RMSprop
+   θ_rms, hist_rms = rmsprop(rosenbrock, grad_rosenbrock, θ₀;
+                              η=0.01, max_iter=5000, tol=1e-8)
+
+   # Adam
+   θ_adam, hist_adam = adam(rosenbrock, grad_rosenbrock, θ₀;
+                           η=0.05, max_iter=5000, tol=1e-8)
+
+   for (nombre, θ) in ("GD" => θ_gd, "Momentum" => θ_mom, "RMSprop" => θ_rms, "Adam" => θ_adam)
+      println(rpad(nombre, 10), " → θ = ", round.(θ, digits = 4), ",  f = ", rosenbrock(θ))
+   end
+
+   # Visualización
+   p1 = plot([h[1] for h in hist_gd], label="GD", yscale=:log10,
+            title="Rosenbrock - Convergencia", xlabel="Iteración", ylabel="f(θ)")
+   plot!(p1, [h[1] for h in hist_mom], label="Momentum")
+   plot!(p1, [h[1] for h in hist_rms], label="RMSprop")
+   plot!(p1, [h[1] for h in hist_adam], label="Adam")
+
+   # Norma del gradiente
+   p2 = plot([h[2] for h in hist_gd], label="GD", yscale=:log10,
+            title="Norma del Gradiente", xlabel="Iteración", ylabel="‖∇f‖")
+   plot!(p2, [h[2] for h in hist_mom], label="Momentum")
+   plot!(p2, [h[2] for h in hist_rms], label="RMSprop")
+   plot!(p2, [h[2] for h in hist_adam], label="Adam")
+
+   plot(p1, p2, size=(900, 400), left_margin = 4Plots.mm, bottom_margin = 4Plots.mm)
+   ~~~~
+
+!!!code: Pruébalo: trayectorias en el valle de Rosenbrock
+   Los mismos métodos (y Nesterov), dibujando sobre las curvas de nivel los puntos por los que pasa cada uno. Para obtenerlos se *espía* el gradiente con `registrar_llamadas`; Nesterov evalúa el gradiente en el punto *adelantado*, así que en su caso se espía la función, que todos los métodos evalúan en cada punto visitado. Observa cómo GD baja enseguida al valle y luego avanza muy despacio por él, cómo el momento acelera ese avance y cómo los métodos adaptativos dan pasos de tamaño parecido en cualquier zona. Cambia las tasas de aprendizaje (¿qué le pasa a GD con `η = 0.003`?), el punto de partida o añade AdaGrad (`adagrad`, prueba `η = 0.5`). La figura es **interactiva**: acerca con la rueda (o seleccionando un rectángulo) la zona del mínimo, donde las trayectorias se amontonan, y pulsa en la leyenda para ocultar o mostrar cada método.
+
+   ~~~~ Julia live interactivo
+   trayectorias = []
+
+   ∇_gd, tray_gd = registrar_llamadas(grad_rosenbrock)
+   gradient_descent(rosenbrock, ∇_gd, θ₀; η = 0.001, max_iter = 5000, tol = 1e-8)
+   push!(trayectorias, "GD" => tray_gd)
+
+   ∇_mom, tray_mom = registrar_llamadas(grad_rosenbrock)
+   gd_momentum(rosenbrock, ∇_mom, θ₀; η = 0.001, β = 0.9, max_iter = 5000, tol = 1e-8)
+   push!(trayectorias, "Momentum" => tray_mom)
+
+   rosenbrock_nes, tray_nes = registrar_llamadas(rosenbrock)
+   nesterov(rosenbrock_nes, grad_rosenbrock, θ₀; η = 0.001, β = 0.9, max_iter = 5000, tol = 1e-8)
+   push!(trayectorias, "Nesterov" => tray_nes)
+
+   ∇_rms, tray_rms = registrar_llamadas(grad_rosenbrock)
+   rmsprop(rosenbrock, ∇_rms, θ₀; η = 0.01, max_iter = 5000, tol = 1e-8)
+   push!(trayectorias, "RMSprop" => tray_rms)
+
+   ∇_adam, tray_adam = registrar_llamadas(grad_rosenbrock)
+   adam(rosenbrock, ∇_adam, θ₀; η = 0.05, max_iter = 5000, tol = 1e-8)
+   push!(trayectorias, "Adam" => tray_adam)
+
+   # Con escala_log los niveles se concentran cerca del mínimo y se ve el valle
+   dibujar_curvas_nivel(rosenbrock, -2:0.02:2, -1:0.02:3; escala_log = true,
+                        trayectorias = trayectorias,
+                        titulo = "Rosenbrock desde (-1.5, 2.5): mínimo en (1, 1)")
+   ~~~~
+
+En esta ejecución, el momento es el que más rápido baja al principio, pero Adam, gracias a su combinación de momento y adaptación de la tasa de aprendizaje, es el primero en alcanzar la tolerancia (unas $2\,300$ iteraciones, frente a las $4\,300$ del momento); GD, con un $\eta$ tan pequeño, no llega al mínimo en $5\,000$ iteraciones, y RMSprop, cuyo paso ($\eta\, g_t/\sqrt{r_t}$) no se hace más pequeño cerca del mínimo, se queda oscilando en el fondo del valle sin terminar de converger. La siguiente animación muestra otra comparativa, en la función no convexa de la sección del momento, desde $x = -5$ (con $\eta = 0{,}05$ en GD y momento, $1$ en AdaGrad, $0{,}2$ en RMSprop y $0{,}8$ en Adam): GD, AdaGrad y RMSprop se quedan en el mínimo local, mientras que el momento y Adam, que acumulan la dirección de los pasos anteriores, superan la colina y llegan al mínimo global. No es una regla general: con otras tasas de aprendizaje, o desde otro punto, el resultado puede cambiar.
+
+![](img/metodos_1d.gif width=65%)
+
+### Diferenciación Automática
+
+En los ejemplos de este capítulo hemos calculado los gradientes a mano, derivando cada función. En la práctica no hace falta: la **diferenciación automática** calcula la derivada **exacta** de cualquier función escrita como código, aplicando la regla de la cadena a cada operación que hace el programa, con un coste del mismo orden que calcular la función. Es lo que hace el paquete `ForwardDiff` de Julia, que usamos en las prácticas de este capítulo (por ejemplo, `ForwardDiff.gradient(f, x)` en [`Optimizacion.jl`](../../Julia/Practicas/Optimizacion/Optimizacion.jl)), y es también lo que permite entrenar las redes neuronales, cuyo error depende de millones de parámetros.
+
+La programaremos desde cero, en sus dos variantes (el modo directo, con números duales, y el modo inverso, que en las redes neuronales se llama retropropagación), en el capítulo de [Diferenciación Automática](../Diferenciacion_Automatica/index.html).
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en infografías](../../Compl/Infografias/index.html#optimizacion).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="kochenderfer2019,goodfellow2016,ruder2016,boyd2004,russell2020,feo1995"></div>

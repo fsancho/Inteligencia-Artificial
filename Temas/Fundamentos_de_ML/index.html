@@ -1,0 +1,899 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Fundamentos de Machine Learning
+
+
+
+## Introducción
+
+!!!side:#
+   **Machine Learning**, **ML**, por su nombre en inglés, más en uso que la traducción al español.
+Grosso modo, el **Aprendizaje Automático**$^#$ es la rama de la Inteligencia Artificial que tiene como objetivo *desarrollar técnicas que permitan a las computadoras aprender*. Pero esta definición es de poco valor si no damos un significado concreto a _aprender_. Por ello, de forma más concreta, se trata de *crear algoritmos capaces de generalizar comportamientos y reconocer patrones a partir de una información suministrada en forma de ejemplos*. Es, por lo tanto, un proceso de **inducción del conocimiento**, es decir, un método que busca obtener un enunciado general a partir de enunciados que describen casos particulares.
+
+Cuando se han observado todos los casos particulares la inducción se considera **completa**, por lo que la generalización a la que da lugar se considera **válida**. No obstante, en la mayoría de los casos es imposible obtener una inducción completa, por lo que el algoritmo obtenido queda sometido a un cierto grado de incertidumbre y, en consecuencia, no se puede considerar como un esquema de inferencia formalmente válido ni se puede justificar empíricamente. 
+
+En muchas ocasiones el campo de actuación del aprendizaje automático se solapa con el de **Data Mining**, ya que las dos disciplinas están enfocadas en el análisis de datos, pero los objetivos que persiguen son completamente distintos.
+
+!!!side:#
+   Un ejemplo de mucha actualidad sería, por ejemplo, el de predecir si un determinado producto le va a gustar a un usuario basándonos en las valoraciones (aunque sea, subjetivas) que ese mismo usuario ha hecho de otros productos que sí ha probado.
+A un nivel muy básico, podríamos decir que una de las tareas del ML es _intentar extraer conocimiento sobre algunas propiedades no observadas de un objeto basándose en las propiedades que sí han sido observadas de ese mismo objeto (o incluso de propiedades observadas en otros objetos similares)_... o, en palabras más llanas, **predecir** _comportamiento futuro a partir de lo que ha ocurrido en el pasado_ $^#$. 
+
+### Sobre el Aprendizaje
+
+En cualquier caso, como el tema del que estamos hablando está relacionado con el aprendizaje, lo primero que hemos de preguntarnos es **¿qué entendemos por aprender?** y, ya que queremos dar metodologías generales para producir un aprendizaje de forma automática, una vez que fijemos este concepto habremos de dar métodos para medir el grado de éxito/fracaso de un aprendizaje. En cualquier caso, ya que estamos trasladando un concepto intuitivo y que usamos normalmente en la vida diaria a un contexto computacional, ha de tenerse en cuenta que todas las definiciones que demos de aprendizaje desde un punto de vista computacional, así como las diversas formas de medirlo, estarán íntimamente relacionadas con contextos muy concretos y, posiblemente, no coincidan al 100% con lo que, de forma general, entendemos por aprendizaje.
+
+Una definición relativamente general de **aprendizaje** dentro del contexto humano podría ser la siguiente: 
+
+!!!def:# Aprendizaje
+   *Proceso a través del cual se adquieren o modifican habilidades, destrezas, conocimientos, conductas o valores como resultado del estudio, la experiencia, la instrucción, el razonamiento y la observación. *
+
+De esta definición es importante hacer notar que el aprendizaje debe producirse a partir de la experiencia con el entorno, no se considera aprendizaje las habilidades o conocimientos innatos en el individuo o que se adquieren como resultado del crecimiento natural de éste. 
+
+!!!side:#
+   En un sistema de recomendación de productos, un ejemplo sería un par particular _(cliente, producto)_, junto con la valoración que aquel haya hecho de éste.
+Siguiendo un esquema similar, en ML vamos a considerar aprendizaje aquello que la máquina pueda **adquirir a partir de la experiencia**, no a partir del reconocimiento de patrones programados a priori. Por tanto, una tarea central de cómo aplicar esta definición al contexto de la computación va a consistir en alimentar la experiencia de la máquina por medio de objetos con los que entrenarse (que muchas veces llamaremos **ejemplos**) para, posteriormente, aplicar los patrones que haya reconocido sobre otros objetos distintos $^#$.
+
+#### Primera Clasificación
+
+Hay un gran número de problemas que pueden abordarse desde el ángulo de lo que estamos definiendo como **aprendizaje**, y podemos agruparlos según el tipo de objeto que se necesita aprender (**predecir**, en el lenguaje de ML): 
+
+!!!side:#
+   Por ejemplo, predecir el valor de la bolsa mañana a partir del comportamiento de la bolsa que está almacenado (pasado).
+* **Regresión**: Intentan predecir un valor real $^#$. 
+
+!!!side:#
+   Por ejemplo, clasificar si una determinada noticia es de deportes, entretenimiento, política, etc.
+* **Clasificación** (binaria o multiclase): Intentan predecir la clasificación de objetos sobre un conjunto de clases prefijadas $^#$. Si solo se permiten 2 posibles clases, se llama **clasificación binaria**; si se permiten más de 2 clases, estamos hablando de **clasificación multiclase**.
+
+!!!side:#
+   Por ejemplo, el orden en que un buscador devuelve recursos de internet como respuesta a una búsqueda de un usuario.
+* **Ranking**: Intentar predecir el orden óptimo de un conjunto de objetos según un orden de relevancia predefinido $^#$. 
+
+![Figura [tipos_problemas]: Regresión (predecir un número), clasificación binaria y clasificación multiclase (las tres especies de iris, según el tamaño de sus pétalos).](./img/tipos_problemas.png width=72%)
+
+Normalmente, cuando se aborda un nuevo problema de ML lo primero que se hace es enmarcarlo dentro de alguna de las clases anteriores ya que, dependiendo de cómo se clasifique, así será la forma en que podemos medir el error cometido entre la predicción y la realidad.
+
+#### Segunda Clasificación
+
+Por otra parte, y dependiendo de cómo se aborde el tratamiento de los ejemplos, los diferentes algoritmos de ML se pueden agrupar en:
+
+!!!side:#
+   Un ejemplo de este tipo sería una lista de pares en la que tenemos alturas de individuos y su peso, y el objetivo es poder predecir el peso correcto a partir de la altura.
+* **Aprendizaje supervisado**: cuando del problema tenemos **ejemplos etiquetados** (es decir, disponemos del ejemplo y de la salida que deberíamos producir con él), el objetivo es generar una función que establezca una correspondencia entre entradas y salidas deseadas $^#$. Cuidado, que el objetivo no es solo predecir la salida de un ejemplo concreto, sino que el objetivo es **generalizar** a partir de los ejemplos que tenemos para poder predecir la salida de ejemplos que no hemos visto antes.
+
+* **Aprendizaje no supervisado**: donde el proceso de modelado se lleva a cabo sobre un conjunto de ejemplos formados únicamente por entradas al sistema, sin conocer su clasificación correcta, por lo que se busca que el sistema sea capaz de reconocer patrones sin hacer uso de etiquetas específicas de las entradas. Es un problema más complejo, ya que no sabemos ninguna solución correcta a priori. 
+
+* **Aprendizaje semisupervisado**: es una combinación de los dos anteriores, donde se tienen en cuenta ejemplos etiquetados y no etiquetados.
+
+* **Aprendizaje por refuerzo**: está destinado a facilitar la toma de decisiones de agentes inteligentes en un entorno/mundo dinámico y en continua ejecución. En este caso, se quiere aprender observando cómo funciona el mundo, con un continuo flujo de información en las dos direcciones (del mundo al agente por observación, y del agente al mundo por acción) y, realizando un proceso de ensayo-error, y reforzando aquellas acciones que reciben una respuesta positiva en el mundo, poder definir una estrategia que permita desenvolverse lo mejor posible al agente.
+
+| Tipo de aprendizaje | Qué datos tiene | Tareas típicas | Ejemplos de aplicación |
+|---|---|---|---|
+| Supervisado | ejemplos con su etiqueta | regresión, clasificación | diagnóstico médico, detección de fraude, previsión de ventas |
+| No supervisado | ejemplos sin etiqueta | clustering, reducción de dimensionalidad | segmentación de clientes, visualización de datos con muchas variables |
+| Semisupervisado | unos pocos ejemplos etiquetados y muchos sin etiquetar | clasificación con pocas etiquetas | clasificar imágenes o textos etiquetando a mano solo unos pocos |
+| Por refuerzo | las recompensas que el entorno da a las acciones | aprender una política | robots, juegos, decisiones en tiempo real |
+[Tabla [tipos_aprendizaje]: Los tipos de aprendizaje, con sus tareas típicas y algunas aplicaciones.]
+
+En esta parte del libro nos centraremos en las dos categorías más habituales, el aprendizaje supervisado y el no supervisado (el aprendizaje por refuerzo apareció ya en el capítulo de [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html#aprendizaje_por_refuerzo)).
+   
+!!!ejercicio:Ejercicio 1
+   Clasifica los siguientes problemas según:
+   - **Tipo de tarea** (Regresión, Clasificación binaria, Multiclase, Ranking, Clustering, Detección de anomalías)
+   - **Tipo de aprendizaje** (Supervisado, No supervisado, Semisupervisado)
+
+   **Problemas:**
+
+   1. Predecir si una imagen contiene un gato o no
+   2. Agrupar documentos similares sin etiquetar previamente
+   3. Predecir el precio de una casa basado en sus características
+   4. Clasificar emails como spam/no-spam/importante
+   5. Ordenar resultados de búsqueda por relevancia
+   6. Detectar anomalías en un servidor a partir de sus registros, sin ejemplos etiquetados como anómalos
+   7. Predecir si un cliente comprará (usando algunos datos etiquetados y muchos sin etiquetar)
+   8. Estimar la temperatura máxima de mañana
+
+
+## Componentes del ML
+
+!!!note: Procedencia
+   La presentación del aprendizaje automático como la combinación de tres componentes (datos, modelo y función de pérdida), y buena parte de las definiciones de este apartado, siguen {@jung2022}, un libro de acceso abierto.
+
+En el resto de este capítulo daremos una presentación de ML como un sistema formal, destacando su estructura como una combinación de tres componentes:
+
+- **Datos**: que son los ejemplos dados como colecciones de puntos individuales sobre un espacio determinado.
+- Un **Modelo** o **espacio de hipótesis**: que contiene las funciones (_hipótesis_) entre las que se busca la que aplica el aprendizaje obtenido (a esa hipótesis aprendida también se la suele llamar _modelo_).
+- Una **Función de pérdida**: para medir la _calidad_ de una hipótesis.
+
+Un **problema/aplicación de ML** conlleva elegir todos los elementos anteriores. Las distintas clases que se pueden considerar respecto a estas elecciones es lo que denominamos **métodos de ML**, de los que veremos algunos ejemplos en capítulos posteriores.
+
+Observa que el problema se traduce con esta formalización en algo similar a lo que ya hemos conocido y explorado en los capítulos anteriores:
+
+!!!def:# ¿Qué busca ML? (informalmente)
+   Dado un conjunto de datos, encontrar una hipótesis que produzca la mejor calidad posible para los datos conocidos y que generalice correctamente en datos desconocidos.
+
+Pasemos pues, a detallar los tres componentes para poder dar una formalización completa de los problemas de ML.
+
+### Datos
+
+Quizá el componente más importante de cualquier problema (y método) de ML sean los **datos**. Ya que en la propia raíz del aprendizaje se encuentra la idea de aprender a partir de la experiencia: los datos son la **experiencia** que se le proporciona al sistema para que aprenda.
+
+!!!def:# Datos
+   Consideramos los datos como colecciones de unidades atómicas *contenedoras de información*. 
+   
+Un dato puede representar un único documento de texto, o un conjunto de documentos, una serie temporal generada por un sensor, o el conjunto de series temporales completas generadas por colecciones de sensores, un fotograma dentro de un único vídeo, escenas de vídeo dentro de una base de datos de películas, etc. 
+
+En este sentido, se utiliza el concepto de **dato** de forma muy abstracta y, por tanto, muy flexible, pudiendo representar tipos de objetos muy diferentes que se manipulan para aplicaciones muy diversas.
+
+!!!att
+   En general, la definición, descripción y estructura de los datos es una elección de diseño.
+
+La mayoría de los métodos de ML construyen estimaciones/predicciones sobre un conjunto de datos de referencia (lo que se denomina **entrenamiento**), y que se vuelven más precisas a medida que aumenta el número de datos utilizados y se itera sobre el proceso de optimización que suele acompañar la construcción de una estimación. Por ello, un parámetro clave de un conjunto de datos es el número de datos que contiene, lo que se llama el **tamaño de la muestra**. 
+
+Aunque estadísticamente, cuanto mayor sea el tamaño de la muestra, mejor será el resultado, puede haber restricciones en los recursos informáticos (como el tamaño de la memoria) que limitan el tamaño máximo de la muestra que se puede procesar.
+
+Aunque a veces los datos son objetos monolíticos, es muy común encontrar una estructura interna que hace que se traten de una determinada forma. Muchas veces, un solo dato está formado por dos subestructuras bien diferenciadas:
+* **Características**, también denominadas *variables de entrada*.
+* **Etiquetas**, también denominadas **objetivo** o **variable de salida**.
+
+| Superficie (m²) | Dormitorios | Baños | Código postal | Precio (miles de €) |
+|---:|---:|---:|---:|---:|
+| 65 | 1 | 1 | 41003 | 129 |
+| 110 | 3 | 1 | 41010 | 214 |
+| 160 | 3 | 2 | 41020 | 310 |
+| 190 | 4 | 3 | 41092 | 375 |
+[Tabla [viviendas]: Cuatro viviendas (datos inventados). Las cuatro primeras columnas son las características; la última, el precio, es la etiqueta que queremos predecir.]
+
+
+La distinción entre características y etiquetas es algo borrosa. La misma propiedad de un dato puede utilizarse como característica en una aplicación y como etiqueta en otra. 
+
+!!!ejemplo:#
+   Por ejemplo, en una base de datos ambientales (con información temporal sobre la presión atmosférica, temperatura, velocidad del viento, etc.) cada uno de esos elementos puede considerarse como una característica para ayudar a predecir los demás, o como una etiqueta que queremos predecir a partir del resto.
+
+#### Características
+
+Al igual que ocurre con la definición de los datos, la elección de qué se utilizará como características también es una decisión de diseño y depende muchas veces del problema planteado y de nuestra capacidad para extraer información útil del mismo. 
+
+!!!def:# Características
+   En general, *las características son propiedades de un dato que pueden calcularse o medirse fácilmente o, simplemente, la información a la que tenemos acceso directo*. 
+
+Sin embargo, se trata de una caracterización muy informal, ya que no existe un criterio universal para medir esta dificultad. Por ello, la tarea de elegir qué utilizar como características puede ser la parte más delicada de la aplicación de los métodos de ML, donde hace falta un conocimiento experto del dominio de aplicación que ayude a tomar decisiones acerca de qué considerar y qué no.
+
+!!!side:#
+   Aunque nos podríamos sorprender de encontrar relaciones inesperadas entre hechos aparentemente desconectados.
+!!!ejemplo:#
+   En algunos dominios de aplicación existe una elección bastante natural para las características de un dato. Por ejemplo, para datos que representan imágenes parece natural utilizar los niveles de intensidad del color (rojo, verde y azul) de cada uno de los píxeles como características. Y también una elección de qué información no parece ser relevante, por ejemplo, el nombre de la persona que tomó la imagen $^#$.
+
+Junto al tamaño de la muestra (número de datos individuales en la muestra), $m$, también se considera el número de características que se utilizan para describir cada dato individual, $n$ ^[En el capítulo de [Optimización](../Optimizacion/index.html) llamamos $n$ al número de ejemplos; a partir de aquí, $m$ es el número de ejemplos y $n$ el de características.]. El comportamiento de los métodos ML suele depender crucialmente de la relación entre estas dos cantidades: *su rendimiento suele mejorar al aumentar $m/n$*. Como regla general, deberíamos utilizar conjuntos de datos para los que $m/n ≫ 1$.
+
+!!!code: Pruébalo: características, etiquetas, $m$ y $n$
+   El conjunto de datos *iris* [@fisher1936] tiene $150$ flores; de cada una se conocen $4$ medidas (longitud y anchura del sépalo y del pétalo: `sl`, `sw`, `pl`, `pw`) y su especie. `cargar_datos` separa las características (la matriz `X`, **un dato por fila**) de la etiqueta (el vector `y`, por defecto la última columna). En el segundo bloque se cargan los mismos datos con otra etiqueta, la longitud del pétalo: la especie pasa a ser una característica y el problema pasa de clasificación (etiquetas en un conjunto finito) a regresión (etiquetas numéricas), como se decía más arriba.
+
+   ~~~~ Julia live
+   include("ML.jl")      # librería del tema (carga también ML_Utils y Vis)
+
+   X, y, nombres = cargar_datos("iris")
+   m, n = size(X)                       # m datos (filas) y n características (columnas)
+   println("Características: ", nombres)
+   println("m = ", m, " datos, n = ", n, " características, m/n = ", m / n)
+   println("Espacio de etiquetas Y = ", unique(y))
+   X[1:3, :]                            # los vectores de características de los 3 primeros datos
+   ~~~~
+
+   ~~~~ Julia live
+   # Los mismos datos, pero ahora la etiqueta es la longitud del pétalo (pl)
+   X2, y2, nombres2 = cargar_datos("iris"; objetivo = :pl)
+   println("Características: ", nombres2)
+   println("Etiquetas de los 5 primeros datos: ", y2[1:5])
+   ~~~~
+
+!!!side:#nota9
+   La mayoría de los métodos de ML trabajan con valores numéricos reales, por lo que hay procedimientos estandarizados para convertir características no numéricas en características numéricas.
+!!!side:#
+   Operaciones internas entre vectores, externas con escalares, operaciones paralelizables por medio de matrices, algoritmos muy depurados, etc.
+Muchos dominios importantes de aplicación de ML generan datos que se caracterizan por varias cantidades numéricas $^{#nota9}$,  $x_1, \dots, x_n \in \mathbb{R}$. Cada dato se define entonces por su vector de características $\mathbb{x}\in X\subseteq \mathbb{R}^n$, donde a $X$ se le denomina **espacio de características**. Una de las razones por las que  se consideran vectores de un espacio euclídeo es que éstos tienen una rica estructura geométrica y algebraica que podemos aprovechar $^#$.
+
+!!!code: Pruébalo: de características no numéricas a números
+   En el conjunto *Golf* cada día se describe con el tiempo que hacía (texto) y la etiqueta dice si se jugó. Para usar métodos que trabajan con vectores de $\mathbb{R}^n$ hay que convertir esas características en números. `codificar_categorica` lo hace de dos formas: `:label` sustituye cada categoría por un entero (e introduce un orden que quizá no existe: ¿es *Rain* &lt; *Sunny*?) y `:one_hot` crea una característica $0/1$ por cada categoría (más características, pero sin orden artificial).
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   golf = leer_dataset("Golf")
+   first(golf, 5)
+   ~~~~
+
+   ~~~~ Julia live
+   println(first(codificar_categorica(golf, :label, :Outlook), 5))
+   first(codificar_categorica(golf, :one_hot, :Outlook), 5)
+   ~~~~
+
+!!!note
+   A primera vista, podría parecer que *cuantas más características, mejor*, ya que el uso de más características podría transmitir más información relevante para lograr el objetivo general. Sin embargo, veremos que puede ser perjudicial para el rendimiento de los métodos de ML utilizar una cantidad excesiva de características (sobre todo, si son irrelevantes):
+   
+   * Desde el punto de vista computacional, el uso de demasiadas características puede dar lugar a requisitos computacionales prohibitivos (como el tiempo de procesamiento). 
+   
+   * Desde el punto de vista estadístico, cada característica adicional suele introducir una cantidad adicional de ruido (debido a errores de medición o modelización) que es perjudicial para la precisión del método ML. 
+   
+   * Como es conveniente que $m/n ≫ 1$, incrementar en exceso $n$ nos obliga a adquirir muchos más datos. Así pues, se debe mantener un equilibrio entre un número de características suficiente como para enriquecer la información del dato, y un número no tan grande como para introducir ruido u obligarnos a adquirir demasiados datos. 
+   
+   * Además, se debe tener en cuenta algo más:
+
+   <center>La adquisición de datos (etiquetados) puede resultar costosa y requerir el trabajo de expertos humanos. </center>
+
+!!!ejercicio:Ejercicio 2
+   Para cada dominio, proporciona 5 ejemplos de **características adecuadas** y 2-3 ejemplos de **características inadecuadas**. Justifica tu respuesta.
+
+   1. **Predicción de diabetes:** Dadas características médicas de un paciente, predecir si tiene diabetes.
+   2. **Recomendación de películas:** Basado en las películas que viste, recomendar nuevas películas.
+   3. **Detección de fraude:** Identificar transacciones fraudulentas bancarias.
+   4. **Clasificación de noticias:** Categorizar noticias en temas.
+
+
+#### Etiquetas
+
+Además de sus características, un dato puede contener otro tipo de información, que se denomina **etiqueta** y que puede ser nuestro objetivo de salida. Por lo que, siguiendo la notación funcional habitual, suele denotarse por $y$. El conjunto de todos los posibles valores de etiqueta de los datos que surgen en una aplicación de ML se denomina **espacio de etiquetas**, $Y$. 
+
+En general, determinar la etiqueta de un dato es más difícil (de automatizar) que determinar sus características. Muchos métodos de ML giran en torno a la búsqueda de formas eficientes de predecir (estimar o aproximar) la etiqueta de un dato basándose únicamente en sus características.
+
+!!!att
+   Obsérvese que en la diferenciación entre características y etiquetas introducimos una suposición muy fuerte: que hay una dependencia funcional entre ellas, concretamente, que a partir de las características podemos calcular la etiqueta.
+
+De nuevo, para obtener métodos de ML eficientes, debemos explotar nuestro conocimiento de la estructura de $Y$.  Los ejemplos más habituales que encontramos, y que están relacionados con la clasificación que dimos más arriba, son:
+
+* $Y = \mathbb{R}$ (o $\mathbb{R}^d$). En este caso, los métodos de ML se denominan métodos de **regresión**.
+* $Y=\{c_1,\dots,c_k\}$, un conjunto finito que indica la posible categoría o clase a la que pertenecen los datos. En este caso, los métodos de ML se denominan métodos de **clasificación**:
+   * si $|Y|=2$ se denomina problema de **clasificación binaria**, como $Y=\{0, 1\}$, $Y=\{-1, 1\}$, o $Y=\{Sí, No\}$. 
+   * Si $|Y|>2$ de denomina problema de **clasificación multiclase**. 
+   * Si entre las clases hay un orden con sentido (por ejemplo, $Y=\{\text{bajo}, \text{medio}, \text{alto}\}$, que suele codificarse como $\{1,\dots,k\}$ respetando ese orden), se dice que usa **etiquetas ordinales**, algo intermedio entre las etiquetas numéricas y las categóricas (es una cantidad finita, pero hay cierto orden y similitud entre etiquetas según este orden).
+   * También hay aplicaciones en las que los datos pueden pertenecer a varias categorías simultáneamente, es lo que se denomina **clasificación multietiqueta** (es decir, que realmente $Y=\cal{P}(\{c_1,\dots, c_k\})$). 
+
+!!!ejemplo:#
+   $\quad$
+
+   1. Un ejemplo de regresión sería predecir el precio de una vivienda en función de sus características (número de habitaciones, metros cuadrados, ubicación, etc.). 
+   
+   2. Un ejemplo de clasificación binaria sería determinar si un correo electrónico es spam o no basándose en las palabras que contiene y metadatos del correo. 
+   
+   3. Un ejemplo de clasificación multiclase sería identificar el tipo de animal en una imagen (perro, gato, pájaro, etc.) basándose en los píxeles de la imagen.
+
+   4. Un ejemplo de clasificación multietiqueta sería etiquetar una película con múltiples géneros (acción, comedia, drama) basándose en su contenido y descripción.
+
+De nuevo, la distinción entre los problemas y métodos de regresión y clasificación es algo borrosa, ya que podemos pasar de regresión a clasificación por medio de un proceso de discretización (por ejemplo, por medio de umbrales), y de clasificación a regresión, por ejemplo, considerando la confianza que se tiene en la respuesta.
+
+!!!def:# Datos Etiquetados
+   Consideramos que un dato está etiquetado si, además de sus características, $\mathbb{x}$, se conoce el valor de su etiqueta, $y$. En este caso, suele escribirse el dato como el par $(\mathbb{x},y)$.
+   
+Se puede considerar un caso extremo, donde no conocemos la etiqueta de ningún dato. Incluso en ausencia de datos etiquetados, hay métodos de ML que pueden ser útiles para extraer información relevante sólo de las características. Como vimos en una de las clasificaciones anteriores, en este caso se dice que los métodos de ML son **no supervisados**.
+
+#### Aproximación probabilística
+
+!!!side:#
+   Para introducir esta idea vamos a considerar que los datos vienen descritos por una única característica $x$, aunque todo lo que vamos a hacer es fácilmente extendible a considerar datos con un vector de características y etiquetas.
+Una de las ideas más fructíferas que ha habido en el desarrollo de los fundamentos del ML ha sido la de  interpretar cada dato como una muestra extraída de una variable aleatoria $^#$. 
+
+El modelo probabilístico más sencillo presupone que los distintos datos de la muestra se corresponden con **variables aleatorias independientes e idénticamente distribuidas** (**i.i.d.**) siguiendo la misma distribución de probabilidad, $p(x)$.
+
+!!!ejercicio:Ejercicio 3
+   Para cada conjunto de datos, ¿se puede asumir i.i.d.? ¿Por qué sí o no?:
+   - Lanzamientos de una moneda.
+   - Temperaturas diarias en una ciudad.
+   - Precios de acciones en la bolsa.
+   - Notas de exámenes de 100 estudiantes.
+   - Imágenes de perros de una base de datos.
+
+La distribución de probabilidad, $p(x)$, subyacente a los datos dentro de la hipótesis i.i.d. se conoce (basándose en algún conocimiento del dominio) o se estima a partir de los datos. Dependiendo de la complejidad de $p$, a menudo basta con estimar sólo algunos parámetros de la distribución $p(x)$. El principio que se sigue se denomina **Principio de Máxima Verosimilitud**:
+
+!!!def:# Principio de Máxima Verosimilitud
+   El objetivo del **Principio de Máxima Verosimilitud** es encontrar (los parámetros de) una distribución $p(x)$ que maximice la probabilidad de observar realmente los datos disponibles, es decir, _cuál sería la distribución de probabilidad que tiene más opciones de generar los datos que tenemos_.
+
+Dos de los parámetros más básicos y utilizados de una distribución de probabilidad $p(x)$ son el **valor esperado** y la **varianza**:
+
+$$μ_X = E[X] = \int_x x\ p(x)\ dx\quad, \quad σ^2_X = E[(X − E[X])^2]$$
+
+Estos parámetros pueden estimarse en la práctica, incluso sin conocer $p$, utilizando la **media** (promedio) y la **varianza** de la muestra:
+
+$$\hat{μ}_X  = \frac{1}{m} \sum_{i=1}^m x^i\quad , \quad \hat{σ^2_X} = \frac{1}{m} \sum_{i=1}^m (x^i − \hat{μ}_X)^2$$
+
+Por ejemplo, si solo usamos estos indicadores, se sabe que la media y la varianza muestrales son los estimadores de máxima verosimilitud para la media y la varianza de una distribución normal (gaussiana).
+
+!!!code: Pruébalo: media y varianza muestrales, y máxima verosimilitud
+   Se generan $m$ datos de una normal de media $2$ y desviación $0{,}5$ (que, en un problema real, no conoceríamos) y se calculan la media y la varianza muestrales. Para una normal, maximizar la verosimilitud respecto de $\mu$ equivale a minimizar la suma de los cuadrados $(x^i-\mu)^2$, es decir, el riesgo empírico con la pérdida cuadrática (que veremos más abajo) de la hipótesis constante $h = \mu$: la curva tiene su mínimo justo en la media muestral. Prueba con más o menos datos (`m`): ¿cuánto se acercan las estimaciones a los valores reales?
+
+   ~~~~ Julia live
+   include("ML.jl")
+   Random.seed!(1)
+
+   m = 200
+   datos = 2 .+ 0.5 .* randn(m)          # muestra de una normal N(2, 0,5²)
+
+   μ̂ = mean(datos)
+   σ̂² = mean((datos .- μ̂) .^ 2)          # dividiendo entre m, como en la fórmula
+   println("media muestral μ̂ = ", round(μ̂, digits = 3), "    varianza muestral σ̂² = ", round(σ̂², digits = 3),
+           "    (reales: 2 y 0.25)")
+
+   # Riesgo empírico de cada valor μ (menor riesgo ⇔ mayor verosimilitud)
+   μs = 1:0.01:3
+   riesgos = [riesgo_empirico(perdida_cuadratica, datos, fill(μ, m)) for μ in μs]
+   println("μ con menor riesgo: ", μs[argmin(riesgos)])
+   dibujar_curvas(["riesgo empírico" => (μs, riesgos)]; xlabel = "μ", ylabel = "pérdida cuadrática media",
+                  titulo = "Mínimo en la media muestral")
+   ~~~~
+
+!!!side:#
+   Aunque sí hay métodos estadísticos basados en pruebas de hipótesis para determinar si pueden aproximarse bien como realizaciones de variables aleatorias i.i.d.
+La mayoría de los métodos de ML que se estudian de forma habitual están motivados por el supuesto i.i.d., pero es importante señalar que esta suposición no es más que una suposición de modelización, no hay forma de verificar si un conjunto arbitrario de datos se corresponde *en realidad* con un muestreo de variables aleatorias i.i.d. $^#$.
+
+
+### Modelos
+
+!!!side:#
+   En realidad, aquí estamos dando un principio general para el aprendizaje supervisado.
+!!!def:# Principio del ML
+   El principio informal de la mayoría de los métodos ML supervisado es aprender una **hipótesis** $h : X → Y$ tal que $^#$
+
+   $$y ≈ h(x),\ ∀ x∈ X$$
+
+   (El ideal sería $y=h(x),\ \forall x\in X$).
+
+![](img/espacio_hipotesis.png width=220px align=right)Para conseguir este objetivo, en primer lugar necesitamos cuantificar el error de aproximación que comete una hipótesis $h$ dada. En segundo lugar, necesitamos precisar qué queremos decir realmente al exigir que la aproximación anterior se cumpla para *cualquier* dato (ya que, a priori, solo disponemos de un conjunto finito de datos de muestra) ^[En la figura, $f^*$ es la función real (desconocida), $h^*$ la mejor hipótesis del espacio de hipótesis $H$ (que definimos un poco más abajo) y $\hat{h}$ la que obtenemos con los datos. La distancia de $f^*$ a $h^*$ es el **error de aproximación**, que se debe a la elección de $H$; la de $h^*$ a $\hat{h}$, el **error de estimación**, que se debe a que solo vemos una muestra finita.].
+
+Si encontramos una hipótesis razonable $h$ que aproxima nuestros datos, podemos entonces utilizarla para predecir la etiqueta de cualquier dato del que conozcamos sus características (sin etiqueta), por lo que parece natural referirse a una hipótesis como un **predictor** de la etiqueta.
+
+!!!note
+   Para los problemas de ML que utilizan un espacio de etiquetas finito $Y$ (por ejemplo, $Y = \{-1, 1\}$), las hipótesis también se llaman **clasificadores**, y en este caso $h$ se puede caracterizar utilizando sus diferentes **regiones de decisión**:
+
+   $$R_c = h^{-1}(c) = \{x ∈ X : h(x) = c\},\ ∀ c∈ Y$$
+
+!!!side:#
+   Al fin y al cabo, acabamos de convertir el problema de ML en un problema de búsqueda con optimización: encontrar la mejor hipótesis $h$ que minimice el error cometido al predecir las etiquetas de los datos.
+El conjunto de todas las posibles aplicaciones desde el espacio de características $X$ hasta el espacio de etiquetas $Y$ (que se denota matemáticamente como $Y^X$), es donde, en principio, deberíamos buscar nuestra mejor hipótesis pero, en general, este espacio es demasiado grande como para disponer de métodos prácticos para buscar en él $^#$. 
+
+!!!def:# Espacio de Hipótesis
+   Los métodos prácticos de ML sólo pueden buscar y evaluar un subconjunto (minúsculo) de todas las hipótesis posibles, $H⊆ Y^X$, que se denomina **espacio de hipótesis** o **modelo subyacente** a un método ML. 
+
+!!!att
+   De forma similar a las características y etiquetas utilizadas para caracterizar los datos, también el espacio de hipótesis subyacente a un método ML es una elección de diseño y, desde el punto de vista práctico, implica un compromiso entre la complejidad computacional y las propiedades estadísticas de los métodos de ML resultantes.
+
+!!!side:#
+   Por ejemplo, los métodos de ML implementados en un pequeño sistema integrado (una pulsera de actividades, por ejemplo) pueden optar por un espacio de hipótesis lineal que dé lugar a algoritmos que requieran un pequeño número de operaciones aritméticas, mientras que un entorno de computación en la nube puede utilizar espacios de hipótesis mucho mayores obtenidos a partir de, por ejemplo, redes neuronales profundas.
+La preferencia por un espacio de hipótesis concreto depende a menudo de la infraestructura computacional disponible para un método de ML $^#$, otras del gusto del diseñador... y otras muchas al desconocimiento de otras opciones más adecuadas. 
+
+En términos generales, la elección del espacio de hipótesis $H$ de un método ML tiene que equilibrar dos requisitos contradictorios:
+
+- Tiene que ser lo suficientemente grande como para contener, al menos, una hipótesis que prediga con precisión, es decir, cercana a la función real $f^*$. Si $H$ es demasiado pequeño, incluso su mejor hipótesis, $h^*$, queda lejos de $f^*$ (el error de aproximación es grande). En este caso, decimos que el método ML está **infraajustado**.
+
+!!!ejemplo:#
+   Por ejemplo, si los datos que estamos tratando tienen una relación cuadrática entre las características y la etiqueta, pero el espacio de hipótesis $H$ sólo contiene funciones lineales, entonces no podremos encontrar una hipótesis que prediga bien las etiquetas de los datos.
+
+- Tiene que ser lo suficientemente pequeño como para que su procesamiento se ajuste a los recursos computacionales disponibles (memoria, ancho de banda, tiempo de procesamiento). Debemos ser capaces de _buscar_ eficientemente en el espacio de hipótesis para encontrar buenos predictores. Este requisito implica también que las hipótesis de $H$ puedan evaluarse (calcularse) de forma eficiente. 
+
+!!!ejemplo:#
+   Por ejemplo, si el espacio de hipótesis $H$ contiene todas las funciones posibles de $X$ a $Y$, entonces no habrá forma práctica de buscar en él una buena hipótesis predictora.
+
+- Otra razón importante para utilizar un espacio de hipótesis que no sea demasiado grande es evitar el **sobreajuste**: si $H$ es demasiado grande, podríamos encontrar por casualidad una hipótesis que prediga (casi) perfectamente las etiquetas de los datos de un conjunto de entrenamiento que se utiliza para aprender una hipótesis, pero que podría ofrecer predicciones pobres para datos fuera del conjunto de entrenamiento. En este caso, decimos también que la **hipótesis no generaliza bien**.
+
+!!!ejemplo:#
+   Por ejemplo, si el espacio de hipótesis $H$ contiene todas las funciones posibles de $X$ a $Y$, entonces es casi seguro que encontraremos muchas hipótesis que predigan perfectamente las etiquetas del conjunto de entrenamiento, pero que cada una de ellas actuará de forma distinta para datos fuera del conjunto de entrenamiento.
+
+![Figura [infra_sobreajuste]: Los mismos datos (con un 8 % de etiquetas cambiadas al azar) y tres espacios de hipótesis. Las rectas se quedan cortas (infraajuste); las cónicas aciertan con datos nuevos casi tanto como con los de entrenamiento; kNN con $k = 1$ (que da a cada punto la clase del ejemplo de entrenamiento más cercano; lo veremos en el capítulo de [Modelos Básicos](../Modelos_Basicos/index.html)) acierta el 100 % del entrenamiento porque memoriza hasta el ruido, pero falla más con datos nuevos (sobreajuste).](img/infra_sobreajuste.png width=72%)
+
+!!!ejercicio:Ejercicio 4
+   Imagina que quieres crear un modelo para predecir el precio de una casa.
+
+   1. **Infraajuste:** Proporciona un ejemplo de espacio de hipótesis que estaría **infraajustado**. ¿Por qué?
+   2. **Sobreajuste:** Proporciona un ejemplo de espacio de hipótesis que estaría **sobreajustado**. ¿Por qué?
+   3. **Equilibrio:** Proporciona un espacio de hipótesis equilibrado y justifica por qué.
+
+
+#### Espacios de hipótesis parametrizadas
+
+!!!side:#
+   _Vectores_, _matrices_ y _tensores_ son tablas de números (*arrays*) que reciben un nombre distinto según su dimensión: los **vectores** son $1D$, las **matrices** $2D$ y llamamos **tensor** a una tabla $N$-dimensional ($N\geq 3$).
+Una amplia gama de dispositivos computacionales actuales (como las GPUs) disponen de herramientas (software y hardware) que ofrecen capacidades de álgebra lineal numérica eficiente, procesando datos en forma de matrices numéricas $^#$. Para aprovechar esta infraestructura computacional, muchos métodos de ML utilizan las **aplicaciones lineales** como espacio de hipótesis:
+
+$$H^{(n)} =\{h_W :\mathbb{R}^n → \mathbb{R}:\ h_W(x)= W x,\  W ∈ \mathbb{R}^n\}$$
+
+En este caso, los elementos del espacio de hipótesis $H$ están parametrizados por el vector de pesos $W ∈ \mathbb{R}^n$, lo que permite procesar y manipular hipótesis mediante operaciones vectoriales (dejando la abstracción del espacio de hipótesis original). En particular, en lugar de buscar sobre el espacio de funciones $H$ para encontrar una buena hipótesis, podemos buscar sobre todos los posibles vectores de pesos $W ∈ \mathbb{R}^n$ que, aunque sigue siendo infinito (y no numerable), tiene una rica estructura geométrica y algebraica que permite buscar en su interior de forma efectiva (permitiendo, al menos, aproximaciones muy buenas).
+
+Además, como ya comentamos, este espacio también puede utilizarse para problemas de clasificación, por ejemplo, con el espacio de etiquetas $Y = \{-1, 1\}$, dado un mapa predictor lineal $h_W$, podemos clasificar los datos haciendo $h = sign \circ h_W$.
+
+!!!code: Pruébalo: hipótesis lineales y regiones de decisión
+   Dos nubes de puntos del plano con etiquetas $-1$ y $+1$, y dos hipótesis del espacio lineal, cada una dada por su vector de pesos. En la librería, `clasificar(X, W)` calcula $sign(h_W(x))$ para cada fila de `X`, con $h_W(x) = w_0 + w_1 x_1 + w_2 x_2$ (añade el término independiente $w_0$, que equivale a añadir a cada dato una característica constante $1$). Cada hipótesis divide el plano en dos **regiones de decisión** separadas por una recta. Cambia los pesos: ¿qué hipótesis acierta más?
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   X, y = generar_clasificacion_2d(200; separacion = 2.5, seed = 3)
+
+   W1 = [0.0, 1.0, 0.0]        # h(x) = x₁:       frontera x₁ = 0
+   W2 = [0.0, 1.0, 1.0]        # h(x) = x₁ + x₂:  frontera x₁ + x₂ = 0
+   println("Acierto de W1: ", accuracy(y, clasificar(X, W1)))
+   println("Acierto de W2: ", accuracy(y, clasificar(X, W2)))
+   dibujar_frontera(Xm -> clasificar(Xm, W2), X, y; titulo = "Regiones de decisión de W2")
+   ~~~~
+
+![Figura [separabilidad]: A la izquierda, dos clases que una recta separa (linealmente separables); a la derecha, el XOR, que ninguna recta separa: necesita una frontera no lineal.](img/separabilidad_lineal.png width=70%)
+
+!!!note
+   Cuando la relación entre las características y la etiqueta es muy poco lineal y no es buena solución aproximarla por una lineal, hay que buscar espacios de hipótesis parametrizados que contengan aplicaciones no lineales. Uno muy común y que veremos más adelante son las **redes neuronales**.
+
+!!!side:#
+   Por ejemplo, en el caso de los datos de texto, recientemente se han producido avances significativos en los métodos que mapean un texto generado por humanos en secuencias de vectores.
+El espacio de hipótesis lineal sólo tiene sentido cuando las características de los datos son vectores numéricos, pero sería interesante poder hacer lo mismo para otros tipos de características no numéricas y poder aplicar toda la potencia que tienen los métodos basados en técnicas del álgebra lineal numérica $^#$. Además, también existen métodos para generar características numéricas para datos que tienen una noción intrínseca de similitud. En general, estas técnicas se denominan **inmersiones**, o **embedding**.
+
+
+### Función de pérdida (coste)
+
+Cada método de ML utiliza un espacio de hipótesis $H$ (más o menos explícito) que está formado por un conjunto de hipótesis computacionalmente viables. Pero, entre todas ellas, ¿cuál es la mejor para el problema de ML concreto que estemos resolviendo? 
+
+Para responder a esta pregunta, los métodos de ML utilizan el concepto de **función de pérdida**:
+
+!!!def:# Función de pérdida
+   Formalmente, una función de pérdida es una aplicación
+   
+   $$\begin{array}{lll}
+   L :& (X × Y) × H &→ &\mathbb{R}^+\\
+   &(x, y), h &\mapsto& L((x, y), h)
+   \end{array}$$
+   
+   que asigna a un par formado por un dato, con características $x$ y etiqueta $y$, y una hipótesis $h ∈ H$ el número real no negativo $L((x, y), h)$.
+
+El valor de pérdida $L((x, y), h)$ cuantifica la discrepancia entre la etiqueta verdadera, $y$, y la etiqueta predicha, $h(x)$. Un valor $L((x, y), h)$ pequeño (cercano a $0$) indica una discrepancia baja. La situación ideal sería $L((x,y),h)=0$, que en regresión se da cuando $h(x)=y$ (en clasificación veremos pérdidas, como la logística, que solo se acercan a $0$ cuando la hipótesis acierta con mucha confianza).
+
+![Figura [residuos]: La pérdida cuadrática de dos hipótesis lineales con los mismos datos. Cada segmento rojo es un residuo, $y - h(x)$; la pérdida media es la media de sus cuadrados, y la recta de mínimos cuadrados es la que la hace mínima.](img/perdida_residuos.png width=80%)
+
+A partir de las funciones de pérdida, el principio básico de los métodos de ML puede reformularse como: 
+
+!!!def:# Principio del ML
+   Encontrar (aprender) una hipótesis de $H$ que provoque una pérdida mínima $L((x, y), h)$ para cualquier dato.
+
+!!!att
+   Lo más importante de introducir una función de pérdida para dirigir el principio del ML es que **hemos convertido una idea intuitiva en un problema de optimización**, un área en la que se han dado muchos resultados en el último siglo y con el que ya estamos familiarizados por los capítulos anteriores.
+
+Al igual que todos los elementos anteriores, también la función de pérdida es una elección de diseño. La elección de esta función de pérdida debe seguir algunas consideraciones importantes:
+
+* Por ejemplo, si el método ML utiliza un espacio parametrizado, la función de pérdida se podrá expresar en función de este parámetro. 
+
+* Si la función de pérdida es una función convexa y diferenciable respecto del parámetro, entonces la búsqueda de una hipótesis con una pérdida pequeña se puede hacer de manera eficiente utilizando métodos basados en el gradiente. Si no es convexa o no es diferenciable, entonces este proceso suele ser mucho más difícil desde el **punto de vista computacional**.
+
+* La elección de $L$ también debería tener en cuenta **aspectos estadísticos**. Algunas funciones de pérdida dan lugar a métodos de ML más robustos frente a valores atípicos (malas mediciones, ruido, anomalías, ...). De nuevo, el principio de máxima verosimilitud de la inferencia estadística proporciona una construcción explícita de funciones de pérdida en términos de una distribución de probabilidad (supuesta) para los datos.
+
+* La elección de $L$ también puede verse influida por su **interpretabilidad**. Por ejemplo, cuando se trabaja en clasificación binaria, parece natural medir la calidad de una hipótesis por el número medio de datos clasificados erróneamente, que es precisamente la **pérdida media $0/1$**, que puede interpretarse como una tasa de clasificación errónea (o error). Sin embargo, utilizar la pérdida media $0/1$ para aprender una hipótesis precisa da lugar a problemas computacionalmente difíciles. 
+
+Los aspectos anteriores (computación, estadística, interpretabilidad) suelen dar lugar a objetivos contrapuestos para la elección de una función de pérdida: 
+* Una función de pérdida que tenga propiedades estadísticas favorables podría incurrir en una alta complejidad computacional del método ML resultante. 
+* Las funciones de pérdida que dan lugar a métodos ML eficientes desde el punto de vista computacional pueden no permitir una interpretación sencilla.
+
+Por tanto, puede ser útil utilizar diferentes funciones de pérdida para la búsqueda de una buena hipótesis y para su evaluación final. 
+
+!!!ejemplo:#
+   Por ejemplo, en un problema de clasificación binaria, podríamos utilizar la **pérdida logística** para buscar (aprender) una buena hipótesis utilizando métodos eficientes basados en gradientes. Después de haber encontrado (aprendido) una hipótesis, podemos utilizar la **pérdida media $0/1$** para la evaluación final del rendimiento, que puede interpretarse como una tasa de error o clasificación errónea.
+
+#### Riesgo empírico
+
+El principio anterior pide una pérdida pequeña "para cualquier dato", pero no podemos evaluar la pérdida en todos los datos posibles: solo conocemos los del conjunto de entrenamiento. Si, como en la aproximación probabilística que vimos más arriba, pensamos que los datos (ahora, pares $(x, y)$) se generan según una distribución de probabilidad $p(x, y)$, la calidad de una hipótesis vendría medida por su pérdida esperada, y lo que podemos calcular es una estimación de ella:
+
+!!!def:# Riesgo y Riesgo Empírico
+   El **riesgo** (o error de generalización) de una hipótesis $h$ es su pérdida media sobre todos los datos posibles:
+   $$R(h) = \mathbb{E}_{(x,y) \sim p}\left[L((x, y), h)\right]$$
+   y el **riesgo empírico** es su pérdida media sobre un conjunto de datos $D = \{(x^i, y^i)\}_{i=1}^m$:
+   $$\hat{R}(h \mid D) = \frac{1}{m}\sum_{i=1}^{m} L((x^i, y^i), h)$$
+
+La mayoría de los métodos de ML siguen el principio de **minimización del riesgo empírico** (*Empirical Risk Minimization*, **ERM**) [@vapnik1995]: elegir la hipótesis de $H$ con menor riesgo empírico en los datos de entrenamiento,
+$$\hat{h} = \arg\min_{h \in H} \hat{R}(h \mid D)$$
+confiando en que, si $D$ es suficientemente grande y representativo, $\hat{R}(h \mid D)$ será una buena aproximación de $R(h)$. Pero no siempre lo es: una hipótesis puede tener un riesgo empírico muy pequeño (incluso $0$, si "memoriza" los datos) y un riesgo real grande. Es el **sobreajuste**, al que volveremos al final del capítulo.
+
+!!!code: Pruébalo: minimización del riesgo empírico
+   Datos generados con $y = 2x$ más ruido y el espacio de hipótesis más sencillo posible: las rectas que pasan por el origen, $h_w(x) = w\,x$, con un único parámetro $w$. `riesgo_empirico(perdida, y, predicciones)` calcula $\hat{R}(h_w \mid D)$. Buscar la mejor hipótesis es ahora buscar el $w$ que minimiza una función de una variable: un problema de optimización, como en el capítulo anterior. En el segundo bloque se dibuja la hipótesis elegida.
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   x, y = generar_datos(t -> 2t, 30; ruido = 0.3, seed = 5)
+
+   for w in [0.0, 1.0, 2.0, 3.0]
+       println("w = ", w, "   →   riesgo empírico = ",
+               round(riesgo_empirico(perdida_cuadratica, y, w .* x), digits = 3))
+   end
+
+   # ERM: la w de menor riesgo empírico (buscándola entre muchos valores)
+   ws = -1:0.01:5
+   riesgos = [riesgo_empirico(perdida_cuadratica, y, w .* x) for w in ws]
+   w_erm = ws[argmin(riesgos)]
+   println("Hipótesis elegida: w = ", w_erm)
+   dibujar_curvas(["riesgo empírico" => (ws, riesgos)]; xlabel = "w", ylabel = "R̂(h_w | D)",
+                  titulo = "Minimización del riesgo empírico")
+   ~~~~
+
+   ~~~~ Julia live
+   dibujar_ajuste(x, y, t -> w_erm .* t; nombres = ["h(x) = $(w_erm) x"], titulo = "Hipótesis elegida")
+   ~~~~
+
+#### Para etiquetas numéricas
+
+!!!def:# Pérdida de error cuadrático
+   Para los problemas de regresión ($Y\subseteq  \mathbb{R}$ o $Y\subseteq  \mathbb{R}^d$), una (primera) opción ampliamente utilizada para la función de pérdida puede ser la **pérdida de error cuadrático**:
+
+   $$L((x, y), h) = (y − h(x))^2\quad, \quad L((x, y), h) = ||y − h(x)||^2$$
+
+   que depende de las características $x$ sólo a través del valor de $h(x)$ (y, por ello, en estos casos utilizaremos la abreviatura $L(y, h)$).
+
+Esta función de pérdida tiene propiedades computacionales y estadísticas atractivas:
+
+* Para hipótesis lineales, $h_W(x) = W x$, la pérdida de error cuadrático es una función convexa y diferenciable de $W$, lo que permite buscar eficientemente la hipótesis lineal óptima utilizando métodos de optimización iterativos eficientes. 
+* Además, también tiene una interpretación útil en términos de un modelo probabilístico para las características y las etiquetas, ya que minimizar la pérdida de error cuadrático es equivalente a la estimación de máxima verosimilitud dentro de un modelo lineal gaussiano.
+
+!!!def:# Pérdida de error absoluto
+   Otra función de pérdida utilizada en problemas de regresión es la **pérdida de error absoluto**:
+    $$|h(x) - y|$$
+   cuyo uso da lugar a métodos que son robustos frente a pocos valores atípicos en el conjunto de entrenamiento. 
+   
+Sin embargo, esta robustez se consigue a expensas de una mayor complejidad computacional al minimizar la pérdida de error absoluto (porque es no diferenciable).
+
+!!!code: Pruébalo: error cuadrático y error absoluto ante un dato atípico
+   Con hipótesis constantes, $h(x) = c$, se busca el $c$ que mejor resume $9$ etiquetas parecidas y, después, las mismas con un dato atípico ($20$, una medida errónea). El $c$ que minimiza el riesgo con error cuadrático es la **media**, y con error absoluto, la **mediana**. El atípico arrastra la media, pero apenas mueve la mediana: esa es la robustez de la pérdida de error absoluto.
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   y_normal   = [2.1, 1.9, 2.0, 2.2, 1.8, 2.0, 2.1, 1.9, 2.0]
+   y_atipico  = vcat(y_normal, 20.0)
+   cs = 0:0.01:6                                   # hipótesis candidatas h(x) = c
+
+   for (nombre, y) in ["sin atípico" => y_normal, "con atípico" => y_atipico]
+       r_cuad = [riesgo_empirico(perdida_cuadratica, y, fill(c, length(y))) for c in cs]
+       r_abs  = [riesgo_empirico(perdida_absoluta,   y, fill(c, length(y))) for c in cs]
+       println(nombre, ":")
+       println("   error cuadrático → c = ", cs[argmin(r_cuad)], "   (media = ", round(mean(y), digits = 2), ")")
+       println("   error absoluto   → c = ", cs[argmin(r_abs)],  "   (mediana = ", median(y), ")")
+   end
+   ~~~~
+
+#### Para etiquetas categóricas
+
+!!!side:#
+   Cuidado, porque las funciones que veremos serán erróneas si se usan sobre otros espacios de etiquetas, y deben ser adaptadas.
+!!!note
+   Como ejemplo de funciones de pérdida para problemas de clasificación vamos a centrarnos en clasificación binaria $^#$. Además, sin pérdida de generalidad, asumimos que los valores de las etiquetas son $Y = \{-1, 1\}$.
+
+En principio, también podríamos medir la calidad de un clasificador con la pérdida de error cuadrático combinada con una discretización como vimos antes, pero resulta ser una mala medida de la calidad de una hipótesis debido a lo siguiente: en general, queremos que la función de pérdida castigue (con valores grandes) una hipótesis que tenga mucha confianza ($|h(x)|$ es grande) en una clasificación errónea, y no lo haga (con valores pequeños) con hipótesis muy confiadas ($|h(x)|$ es grande) en una clasificación correcta. Sin embargo, por su propia definición, la pérdida al cuadrado arroja valores grandes si la confianza $|h(x)|$ es grande, sin importar si la clasificación resultante es correcta o incorrecta. 
+
+!!!ejemplo:#h1000
+   Supongamos que en unas características concretas, $x$, el clasificador debería devolver $1$, y $h$, correctamente, devuelve $h(x)=1000$ (que en efecto, con el umbral, da como resultado $1$), sin embargo, el error cuadrático es del orden de $1000^2$; si devolviera $h(x)= -1$ estaría clasificando la etiqueta como $-1$ y sin embargo el error cuadrático sería de $4$, mucho menor a pesar de ser erróneo. 
+
+!!!def:# Pérdida $0/1$
+   Esto sugiere que es preferible aprender una hipótesis $h(x)$ minimizando la **pérdida $0/1$**:
+
+   $$L((x, y), h) = \begin{cases}
+   1 & \text{, si } y \neq \hat{y}\\
+   0 & \text{, en otro caso}
+   \end{cases}$$
+
+   donde se supone que estamos usando el umbral discretizado para $h$:
+   $$\begin{cases}
+   \hat{y} = 1 & \text{, si } h(x) ≥ 0\\
+   \hat{y} = -1 & \text{, si } h(x) < 0
+   \end{cases}$$
+
+Esta pérdida es conceptualmente atractiva cuando los datos se interpretan como realizaciones de variables aleatorias i.i.d. con la misma distribución de probabilidad $p(x, y)$ ya que, si tenemos $\{(x^i, y^i)\}_{i=1}^m$ muestreados a partir de variables aleatorias i.i.d.,
+
+$$\frac{1}{m}\sum_{i=1}^m L((x^i, y^i), h) \approx p(y \neq \hat{y})$$
+
+con alta probabilidad para un tamaño de muestra, $m$, suficientemente grande.
+
+Por ello, la pérdida $0/1$ parece una opción muy natural para evaluar la calidad de un clasificador si nuestro objetivo es hacer cumplir la clasificación correcta, pero tiene una alta complejidad computacional, ya que no es convexa ni diferenciable.
+
+Para poder usar métodos basados en el gradiente se utilizan, en su lugar, funciones de pérdida que **se parecen** a la pérdida $0/1$ pero son convexas. Todas ellas dependen del **margen** $y \cdot h(x)$, que es positivo cuando la clasificación es correcta (y tanto mayor cuanto más seguro está el clasificador) y negativo cuando es errónea:
+
+!!!def:# Pérdidas logística y bisagra
+   * **Pérdida logística**: $L((x, y), h) = \log\left(1 + e^{-y\, h(x)}\right)$. Es convexa y diferenciable, nunca llega a $0$ y crece linealmente con los márgenes negativos. Es la que usa la **regresión logística** (y, con otra notación, es la **entropía cruzada**, que usan también las redes neuronales).
+   * **Pérdida bisagra** (*hinge loss*): $L((x, y), h) = \max\left(0,\ 1 - y\, h(x)\right)$. Es convexa, vale $0$ si el ejemplo está bien clasificado con margen suficiente ($y\,h(x) \geq 1$), y crece linealmente en otro caso. Es la que usan las **Máquinas de Soporte Vectorial** (SVM).
+
+![](img/perdidas_clasificacion.png width=55%)
+
+Ambas penalizan las clasificaciones erróneas hechas con mucha confianza (margen muy negativo) y apenas penalizan (o no penalizan) las correctas, que es justo lo que pedíamos. En la librería [`ML.jl`](../../Julia/IALib/ML.jl) son `perdida_01`, `perdida_logistica` y `perdida_bisagra`, y `riesgo_empirico(perdida, y, scores)` calcula su media sobre un conjunto de datos (sección 3 de [`Ejemplos_ML.jl`](../../Julia/Practicas/Fundamentos_de_ML/Ejemplos_ML.jl)).
+
+!!!code: Pruébalo: las pérdidas de clasificación, dato a dato
+   Un dato de la clase $y = 1$ y varias puntuaciones $h(x)$, de muy confiada y correcta ($1000$) a muy confiada y errónea ($-1000$); el margen es $y\,h(x)$. Las dos primeras filas son el caso del [[#h1000]]: la pérdida cuadrática castiga mucho más el acierto confiado que el error. Las pérdidas $0/1$, logística y bisagra, en cambio, crecen al bajar el margen. (Con $h(x) = 1000$ la pérdida logística vale $\log(1 + e^{-1000}) \approx e^{-1000}$, tan pequeña que el ordenador la redondea a $0$.)
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   y = 1
+   println(rpad("h(x)", 8), rpad("cuadrática", 12), rpad("0/1", 6), rpad("logística", 12), "bisagra")
+   for s in [1000, -1, 3, 1, 0.5, -0.5, -3, -1000]
+       println(rpad(s, 8), rpad(perdida_cuadratica(y, s), 12), rpad(perdida_01(y, s), 6),
+               rpad(round(perdida_logistica(y, s), digits = 3), 12), perdida_bisagra(y, s))
+   end
+   ~~~~
+
+#### Matriz de Confusión
+
+Vamos a extender algunos conceptos para el caso de los problemas de clasificación. Sea entonces $D\subseteq X\times Y$ un conjunto de datos, donde $Y$ es un conjunto finito. Como hemos visto, podríamos medir la calidad de una hipótesis por la pérdida media $0/1$ incurrida en $D$. El problema es que si $D$ no tiene representación equilibrada de las distintas clases de $Y$, la hipótesis podría tener un rendimiento malo para los datos de una categoría minoritaria incluso aunque en media se comportara bien, y no podríamos saberlo usando solo lo que hemos visto.
+
+La matriz de confusión generaliza el concepto de pérdida $0/1$ a dominios con datos desequilibrados. En lugar de considerar únicamente la pérdida media $0/1$ sufrida por una hipótesis en un conjunto de datos $D$, utilizamos toda una familia de funciones de pérdida. En concreto, 
+
+!!!def:# Matriz de Confusión
+   Para cada par de valores de etiqueta $p, q ∈ Y$, definimos la pérdida:
+
+   $$L^{(p→q)} ((x, y) , h) = \begin{cases}
+   1 & \text{, si } y = p \text{ y } h(x) = q \\ 
+   0 & \text{, en caso contrario}
+   \end{cases}
+   $$
+
+   A continuación, calculamos la pérdida media sufrida en el conjunto de datos $D$, para $p, q ∈ Y$, como:
+
+   $$\hat{L}^{(p→q)}(h|D) = \frac{1}{m}\sum_{i=1}^m L^{(p→q)} ((x^i, y^i), h)$$
+
+   Es conveniente ordenar los valores anteriores como una matriz que se denomina **matriz de confusión** (identificando previamente $Y=\{1,\dots,k\}$):
+
+   $$\left( M_{pq} \right)= \left(\hat{L}^{(p→q)}(h|D)\right)$$
+
+![Figura [cm_iris]: Matriz de confusión de kNN (el clasificador de los $k = 5$ vecinos más cercanos) sobre las 45 flores de iris que no ha visto al entrenar: solo confunde 2 versicolor con virginica. Dividiendo cada casilla entre $m = 45$ se obtienen las proporciones $M_{pq}$ de la definición.](img/matriz_confusion_iris.png width=45%)
+
+!!!def:# Métricas de rendimiento
+   En el caso de la **clasificación binaria** (vamos a suponer que $Y=\{\mathtt{Yes},\ \mathtt{No}\}$), esta matriz da lugar a un conjunto de definiciones que son muy comunes en el mundo del aprendizaje y que, conjuntamente, dan una información muy completa del funcionamiento del modelo (y, más importante, dónde falla para que podamos mejorarlo):
+
+   |                 | Predicción: `No`                | Predicción: `Yes`               |
+   |-----------------|:-------------------------------:|:-------------------------------:|
+   | **Real: `No`**  | $TN$ (*True Negative*, verdadero negativo) | $FP$ (*False Positive*, falso positivo) |
+   | **Real: `Yes`** | $FN$ (*False Negative*, falso negativo)    | $TP$ (*True Positive*, verdadero positivo) |
+
+
+   * **Accuracy**: Puede definirse como el porcentaje de predicciones correctas hechas por el modelo de clasificación. Es una buena métrica para usar cuando las clases están balanceadas, es decir, la proporción de instancias de todas las clases son similares. Sin embargo, no es una métrica fiable cuando los conjuntos de datos tienen un desbalanceo de clases, es decir, cuando el número total de instancias de una clase de datos es muy inferior al número total de instancias de otra clase de datos: $$Accuracy= \frac{TN+TP}{TN+TP+FN+FP}$$
+   * **Precision**: Indica, de todas las predicciones positivas, cuántas son realmente positivas. Se define como la relación entre las predicciones positivas correctas y las predicciones positivas generales: $$Precision=\frac{TP}{TP+FP}$$
+   * **TPR/Sensitivity/Recall**: Indica, de todos los valores realmente positivos, cuántos se predicen como positivos. Es la proporción de predicciones positivas correctas con respecto al número total de casos positivos en el conjunto de datos: $$TPR=Sensitivity=\frac{TP}{TP+FN}$$
+   * **Specificity**: Indica, de todos los valores realmente negativos, cuántos se predicen como negativos. Es la proporción de predicciones negativas correctas con respecto al número total de casos negativos en el conjunto de datos: $$Specificity=\frac{TN}{TN+FP}$$
+   * **FPR**: Suele ser útil trabajar con el complementario de la Specificity, y se define como: $$FPR = 1 - Specificity = \frac{FP}{TN+FP}$$
+
+Cuando las clases no están balanceadas es preferible usar **Precision** o **Sensitivity** en vez de **Accuracy**, pero, en general, no es posible aumentar ambas simultáneamente: al mover el umbral de decisión, mejorar una suele empeorar la otra (hay un compromiso entre ellas). Por ello, dependiendo del problema, habrá que decidir cuál de ellas es más importante. 
+
+En primer lugar, hay que decidir si es importante evitar los falsos positivos o los falsos negativos para el problema. La **Precision** se utiliza como métrica cuando el objetivo es minimizar los falsos positivos, y la **Sensitivity** se utiliza cuando el objetivo es minimizar los falsos negativos. Es esencial tomar esta decisión, porque se optimizará el rendimiento del modelo según la métrica seleccionada (y $h^*$ puede salir distinta).
+
+!!!code: Pruébalo: la *accuracy* engañosa con clases desbalanceadas
+   $1000$ pacientes, de los que solo $50$ tienen la enfermedad, y un "clasificador" perezoso que siempre dice que no. Su *accuracy* es del $95\,\%$, pero la matriz de confusión muestra que no detecta ni un enfermo. `matriz_confusion(y_real, y_pred)` la calcula (filas: clase real; columnas: clase predicha) y `metricas_por_clase` da, para cada clase considerada como la positiva, $TP$, $FP$, $FN$, $TN$, *Precision*, *Recall*, *Specificity* (columna `Especificidad`) y $F1$. Como el perezoso nunca dice «sí», la *Precision* de esa clase es $0/0$; la librería la da como $0$ por convenio (y, por la misma razón, también $F1$).
+
+   ~~~~ Julia live
+   include("ML.jl")
+   Random.seed!(2)
+
+   y_real = shuffle(vcat(fill("sí", 50), fill("no", 950)))
+   y_perezoso = fill("no", 1000)                    # predice siempre "no"
+
+   cm = matriz_confusion(y_real, y_perezoso)
+   ~~~~
+
+   ~~~~ Julia live
+   metricas_por_clase(cm)                           # mira la fila de la clase "sí"
+   ~~~~
+
+Cuando evitar tanto los falsos positivos como los falsos negativos es igualmente importante para el problema, se necesita un equilibrio entre **Precision** y **Sensitivity**, en este caso se puede usar la métrica **F1**, que se define como la media armónica entre estos valores:
+
+$$F1=\frac{2}{\frac{1}{Precision} + \frac{1}{Recall} } = \frac{2 \times Precision \times Recall}{Precision+Recall}$$
+
+Se puede utilizar un modelo de clasificación para predecir directamente la clase real de los datos o, algo mucho más interesante, predecir su probabilidad de pertenecer a diferentes clases. Esto último da más control sobre el resultado, y se puede hacer uso de un umbral personalizado para interpretar el resultado del clasificador, algo que suele ser más prudente que construir un modelo completamente nuevo si el último ha fallado.
+
+Hay que tener presente que establecer diferentes umbrales para clasificar la clase positiva para los datos cambia la sensibilidad y la especificidad del modelo, dando resultados distintos para cada umbral considerado, y uno de estos umbrales probablemente dará un mejor resultado que los otros (este _mejor_ dependerá de si estamos tratando de reducir el número de falsos negativos o de falsos positivos).
+
+!!!code: Pruébalo: el umbral cambia *Precision* y *Recall*
+   Datos reales: $768$ pacientes con $8$ medidas clínicas y la etiqueta $1$ si desarrollaron diabetes. Se entrena una regresión logística (capítulo de Modelos Básicos), que da para cada paciente la **probabilidad** de la clase $1$, y se clasifica como positivo si supera un umbral. Al bajar el umbral se detectan más enfermos (sube el *Recall*), a costa de más falsos positivos (baja la *Precision*). Busca el umbral con mejor $F1$.
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   X, y, _ = cargar_datos("pima-indians-diabetes.txt"; header = false)
+   Xtr, ytr, Xte, yte = train_test_split(X, y, 0.75; semilla = 3)
+   nrm = ajustar_normalizador(Xtr)                  # media y desviación, SOLO con el entrenamiento
+   W, _ = regresion_logistica_gd(normalizar(Xtr, nrm), ytr; lr = 0.1, max_iter = 1000)
+   p = probabilidad(normalizar(Xte, nrm), W)        # probabilidad de la clase 1 en el test
+
+   println(rpad("umbral", 9), rpad("Precision", 11), rpad("Recall", 9), "F1")
+   for umbral in [0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+       y_pred = [prob >= umbral ? 1 : 0 for prob in p]
+       fila = metricas_por_clase(matriz_confusion(yte, y_pred; clases = [0, 1]))[2, :]   # la clase 1
+       println(rpad(umbral, 9), rpad(round(fila.Precision, digits = 3), 11),
+               rpad(round(fila.Recall, digits = 3), 9), round(fila.F1, digits = 3))
+   end
+   ~~~~
+
+
+#### Curva ROC y AUC
+
+![](img/curvas_roc_auc.png align=right width=40%)Para no depender de un umbral concreto, se puede estudiar el comportamiento del clasificador con **todos** los umbrales a la vez. La **curva ROC** (*Receiver Operating Characteristic*) [@fawcett2006] representa, para cada posible umbral, la tasa de verdaderos positivos ($TPR$, en el eje vertical) frente a la tasa de falsos positivos ($FPR$, en el eje horizontal). Con un umbral muy alto todo se clasifica como negativo (punto $(0, 0)$); con uno muy bajo, todo como positivo (punto $(1, 1)$); y entre ambos, la curva muestra el compromiso entre detectar más positivos y cometer más falsos positivos.
+
+* Un clasificador **perfecto** pasa por el punto $(0, 1)$: detecta todos los positivos sin ningún falso positivo.
+* Un clasificador **aleatorio** sigue la diagonal $TPR = FPR$.
+
+El **área bajo la curva** (**AUC**, *Area Under the Curve*) [@hanley1982] resume la curva en un número entre $0$ y $1$: vale $1$ para un clasificador perfecto y $0{,}5$ para uno aleatorio, y se puede interpretar como la probabilidad de que el clasificador asigne una puntuación mayor a un ejemplo positivo elegido al azar que a uno negativo elegido al azar. Permite comparar clasificadores independientemente del umbral que se elija después. En `ML.jl`, `curva_roc(y, scores)` calcula los puntos de la curva y `roc_auc(y, scores)` devuelve además el área (sección 4.7 de `Ejemplos_ML.jl`).
+
+!!!code: Pruébalo: curvas ROC de tres clasificadores
+   Dos nubes de puntos del plano que se solapan un poco (clases $-1$ y $+1$). Se entrena una regresión logística (que veremos en el capítulo de Modelos Básicos) con el $75\,\%$ de los datos y se dibuja su curva ROC sobre el $25\,\%$ restante. Para comparar, dos "clasificadores" peores: uno que puntúa con la segunda coordenada del punto (las nubes solo están desplazadas en la primera, así que la segunda no da información y se comporta como uno aleatorio) y la propia logística con las puntuaciones cambiadas de signo (su curva es la simétrica y su AUC, $1$ menos el de la logística). La ROC necesita **puntuaciones** (cuanto mayor, más probable la clase $+1$), no clases. Con el [servidor del libro](../../Julia/Servidor/index.html) puedes modificarlo y ejecutarlo: cambia la `separacion` de las nubes (con $0$ no hay nada que aprender; con $5$ casi no se solapan) y observa cómo cambian las curvas y su AUC.
+
+   ~~~~ Julia live
+   include("ML.jl")      # librería del tema (carga también ML_Utils y Vis)
+
+   # 300 puntos en dos nubes; 75 % para entrenar y 25 % para evaluar
+   X, y = generar_clasificacion_2d(300; separacion = 2.0, seed = 4)
+   Xtr, ytr, Xte, yte = train_test_split(X, y, 0.75; semilla = 4)
+
+   W, _ = regresion_logistica_gd(Xtr, ytr; lr = 0.1, max_iter = 500)
+
+   # Puntuaciones de cada clasificador sobre los ejemplos de test
+   puntos_logistica = probabilidad(Xte, W)    # probabilidad de la clase +1
+   puntos_x2        = Xte[:, 2]               # las nubes NO se distinguen por x₂
+   puntos_reves     = -puntos_logistica       # el mismo modelo, con las clases al revés
+
+   r1 = roc_auc(yte, puntos_logistica)
+   r2 = roc_auc(yte, puntos_x2)
+   r3 = roc_auc(yte, puntos_reves)
+   dibujar_roc(r1, r2, r3; nombres = ["Logística", "Solo x₂", "Logística al revés"])
+   ~~~~
+
+## Evaluación de modelos y generalización
+
+Lo que de verdad nos interesa de un modelo no es cómo se comporta con los datos con los que ha aprendido, sino con datos **nuevos**: su capacidad de **generalización**, es decir, su riesgo real $R(h)$. Para estimarlo, hay que evaluar el modelo con datos que **no** se hayan usado para entrenarlo.
+
+### Entrenamiento, validación y test
+
+La práctica habitual es dividir los datos disponibles en tres conjuntos disjuntos:
+
+* **Entrenamiento**: los datos con los que se aprenden los parámetros del modelo (se minimiza el riesgo empírico).
+* **Validación**: los datos con los que se toman las **decisiones de diseño** (elegir entre varios modelos, el grado de un polinomio, el número de vecinos de kNN, la fuerza de una regularización...: los **hiperparámetros**). Se entrena cada alternativa con los datos de entrenamiento y se elige la que menor error tiene en validación.
+* **Test**: los datos con los que, al final, se estima el rendimiento del modelo elegido. Se deben usar **una sola vez**: si se usan para tomar decisiones, el modelo se acaba adaptando también a ellos, y la estimación del error deja de ser fiable (es demasiado optimista).
+
+Una proporción habitual es, por ejemplo, $60\,\%$, $20\,\%$ y $20\,\%$, aunque depende de la cantidad de datos disponible. En la librería de prácticas, `train_test_split(X, y, p; semilla)` divide los datos al azar (de forma reproducible si se fija la semilla), y aplicándola dos veces se obtienen los tres conjuntos.
+
+!!!code: Pruébalo: entrenamiento, validación y test
+   Con *iris*: primero se aparta el $20\,\%$ para test y el resto se divide en entrenamiento ($75\,\%$ del resto, es decir, el $60\,\%$ del total) y validación. Como la división es al azar, las tres especies no quedan exactamente en la misma proporción en cada parte; cambia la `semilla` y observa cómo varía.
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   X, y, _ = cargar_datos("iris")
+   X_dev, y_dev, X_test, y_test = train_test_split(X, y, 0.8; semilla = 1)
+   X_tr, y_tr, X_val, y_val     = train_test_split(X_dev, y_dev, 0.75; semilla = 1)
+
+   println("Ejemplos de cada especie ", unique(y), ":")
+   for (nombre, parte) in ["entrenamiento" => y_tr, "validación" => y_val, "test" => y_test]
+       println("   ", rpad(nombre, 14), [count(==(c), parte) for c in unique(y)])
+   end
+   ~~~~
+
+### Validación cruzada
+
+Cuando hay pocos datos, apartar un conjunto de validación es costoso (son datos que no se usan para aprender), y la estimación que se obtiene con él depende mucho de qué ejemplos han caído en él. La **validación cruzada** [@stone1974] aprovecha mejor los datos:
+
+!!!def:# Validación cruzada de $k$ iteraciones (*k-fold*)
+   1. Se dividen los datos (sin el test) al azar en $k$ partes del mismo tamaño (habitualmente, $k = 5$ o $k = 10$).
+   2. Para cada $i = 1, \dots, k$: se entrena el modelo con las $k - 1$ partes restantes y se calcula su error en la parte $i$.
+   3. El error estimado es la **media** de los $k$ errores (y su **desviación típica** indica cuánto varía la estimación).
+
+Así, cada ejemplo se usa $k-1$ veces para entrenar y una vez para validar. El coste es entrenar el modelo $k$ veces. Cuánto nos podemos fiar de la estimación que da, cómo comparar dos modelos con ella o cómo elegir sus hiperparámetros sin que la estimación salga optimista son cuestiones que veremos en el capítulo siguiente, [Metodología Experimental](../Metodologia_Experimental/index.html).
+
+!!!code:# Julia
+   <details>
+   En [`ML.jl`](../../Julia/IALib/ML.jl), la validación cruzada recibe como argumentos las funciones de entrenar y evaluar, de modo que sirve para cualquier modelo:
+
+   ~~~~Julia linenumbers
+   # Divide los índices 1:n, barajados, en k partes
+   function crear_folds(n::Int, k::Int)
+       idx = shuffle(1:n)
+       return [idx[i:k:n] for i in 1:k]
+   end
+
+   function validacion_cruzada_kfold(X, y, entrenar::Function, evaluar::Function; k::Int=5)
+       n = length(y)
+       folds = crear_folds(n, k)
+       resultados = Float64[]
+       for fold in folds
+           tr = setdiff(1:n, fold)
+           modelo = entrenar(filas(X, tr), y[tr])
+           push!(resultados, evaluar(modelo, filas(X, fold), y[fold]))
+       end
+       return (media = mean(resultados), std = std(resultados), resultados = resultados)
+   end
+   ~~~~
+
+   En la sección 5.7 de [`Ejemplos_ML.jl`](../../Julia/Practicas/Fundamentos_de_ML/Ejemplos_ML.jl) se usa para elegir el grado de un polinomio que se ajusta a $64$ datos generados con $y = \sin(3x)$ más ruido: con $5$ iteraciones, el error cuadrático medio estimado es de $0{,}28$ para grado $1$ y $0{,}31$ para grado $2$, y baja a entre $0{,}09$ y $0{,}11$ para grados entre $3$ y $10$. Se elige el grado $6$ ($0{,}091$), el de menor error medio, se reentrena con los $64$ datos y, solo entonces, se evalúa una vez en el test.
+   </details>
+
+!!!code: Pruébalo: elegir el grado de un polinomio con validación cruzada
+   $80$ datos de $y = \sin(3x)$ con ruido; se aparta el $20\,\%$ para test y, con el resto, se estima por validación cruzada ($k = 5$) el error cuadrático medio de polinomios de grado $1$ a $10$. A `validacion_cruzada_kfold` se le pasan dos funciones: cómo entrenar (ajustar el polinomio de grado `g`) y cómo evaluar (su `mse` en la parte apartada). Se elige el grado de menor error medio, se reentrena con todos los datos de desarrollo y, solo entonces, se mira el test **una vez**. Es el mismo experimento de la sección 5.7 de `Ejemplos_ML.jl`, con la misma partición. Con otra partición de los mismos datos el resultado cambia: el grado $10$ puede dispararse ($0{,}38$, con desviación $0{,}64$) y elegirse el grado $4$. Con tan pocos datos, también la validación cruzada depende de cómo caen en cada parte.
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   x, y = generar_datos(t -> sin(3t), 80; ruido = 0.3, seed = 21)
+   x_dev, y_dev, x_test, y_test = train_test_split(x, y, 0.8; semilla = 1)
+
+   Random.seed!(16)
+   errores = Float64[]
+   for g in 1:10
+       r = validacion_cruzada_kfold(x_dev, y_dev,
+               (xt, yt) -> ajustar_polinomio(xt, yt, g),               # entrenar
+               (W, xv, yv) -> mse(yv, predecir_polinomio(xv, W)); k = 5) # evaluar
+       push!(errores, r.media)
+       println("grado ", rpad(g, 3), " error medio = ", round(r.media, digits = 3), "   (desviación ", round(r.std, digits = 3), ")")
+   end
+
+   g_mejor = argmin(errores)
+   W_final = ajustar_polinomio(x_dev, y_dev, g_mejor)
+   println("Grado elegido: ", g_mejor, ".  Error en test: ", round(mse(y_test, predecir_polinomio(x_test, W_final)), digits = 3),
+           "  (el ruido solo ya da 0.3² = 0.09)")
+   ~~~~
+
+### Sobreajuste, sesgo y varianza
+
+Como ya vimos al hablar del espacio de hipótesis, si el modelo es demasiado simple no puede representar la relación entre las características y la etiqueta (**infraajuste**), y si es demasiado complejo se ajusta también al ruido de los datos de entrenamiento (**sobreajuste**). Con los conjuntos anteriores, ambos se diagnostican fácilmente:
+
+* **Infraajuste**: el error es alto tanto en entrenamiento como en validación.
+* **Sobreajuste**: el error de entrenamiento es bajo, pero el de validación es mucho mayor.
+
+Al aumentar la complejidad del modelo, el error de entrenamiento siempre disminuye, mientras que el de validación primero disminuye y después vuelve a aumentar: el mejor modelo está en el mínimo de esa curva en forma de "U".
+
+!!!code: Pruébalo: infraajuste, buen ajuste y sobreajuste
+   $80$ datos generados con $y = \sin(3x)$ más ruido, divididos en entrenamiento ($60\,\%$), validación ($20\,\%$) y test ($20\,\%$). En el primer bloque se ajustan a los datos de entrenamiento polinomios de grado $1$, $3$ y $12$ (modelos cada vez más complejos); en el segundo, se calcula el error de entrenamiento y de validación de los polinomios de grado $1$ a $12$ y se dibuja la curva de complejidad. Prueba a cambiar los grados del primer bloque, el ruido o el número de datos (con muchos más datos, ¿sigue sobreajustando el grado $12$?).
+
+   ~~~~ Julia live
+   include("ML.jl")
+
+   f_real(t) = sin(3t)
+   x, y = generar_datos(f_real, 80; ruido = 0.3, seed = 21)
+
+   # desarrollo (80 %) / test (20 %), y el desarrollo en entrenamiento / validación
+   x_dev, y_dev, x_test, y_test = train_test_split(x, y, 0.8; semilla = 1)
+   x_tr, y_tr, x_val, y_val     = train_test_split(x_dev, y_dev, 0.75; semilla = 1)
+
+   grados = [1, 3, 12]
+   Ws = [ajustar_polinomio(x_tr, y_tr, g) for g in grados]
+   modelos = [t -> predecir_polinomio(t, W) for W in Ws]
+   dibujar_ajuste(x_tr, y_tr, modelos..., t -> f_real.(t);
+                  nombres = vcat(["grado $g" for g in grados], "función real"),
+                  titulo = "Polinomios de distinto grado")
+   ~~~~
+
+   ~~~~ Julia live
+   cc = curva_complejidad(x_tr, y_tr, x_val, y_val; grados = 1:12)
+   println("Grado con menor error de validación: ", cc.grados[argmin(cc.errores_val)])
+   dibujar_curva_complejidad(cc)
+   ~~~~
+
+Esta situación se puede explicar con la **descomposición sesgo-varianza** [@geman1992] del error. Si imaginamos que repetimos el aprendizaje muchas veces, cada vez con un conjunto de entrenamiento distinto (de la misma distribución), el error cuadrático esperado de la predicción en un punto $x$ se descompone en tres términos:
+$$\mathbb{E}\left[(y - \hat{h}(x))^2\right] = \underbrace{\left(f(x) - \mathbb{E}[\hat{h}(x)]\right)^2}_{\text{sesgo}^2} + \underbrace{\mathbb{E}\left[\left(\hat{h}(x) - \mathbb{E}[\hat{h}(x)]\right)^2\right]}_{\text{varianza}} + \underbrace{\sigma^2}_{\text{ruido}}$$
+donde $f$ es la función que realmente genera los datos y $\sigma^2$ la varianza del ruido:
+
+* El **sesgo** mide cuánto se aleja la predicción **media** de la verdadera: es grande en los modelos demasiado simples, que se equivocan siempre de la misma forma.
+* La **varianza** mide cuánto **cambia** la predicción según los datos con los que se entrene: es grande en los modelos demasiado complejos, que se adaptan a cada muestra concreta.
+* El **ruido** es el error irreducible: ningún modelo puede eliminarlo.
+
+![Sesgo² y varianza de polinomios de distinto grado ajustados a 40 datos de $y = \sin(3x)$ con ruido (100 repeticiones; sección 5.6 de `Ejemplos_ML.jl`)](img/sesgo_varianza.png width=55%)
+
+Al aumentar la complejidad, el sesgo disminuye y la varianza aumenta: es el **compromiso sesgo-varianza**. En la figura, los polinomios de grado $1$ y $2$ tienen un sesgo alto (no pueden seguir la forma del seno), a partir de grado $3$ el sesgo es muy pequeño, y a partir de grado $7$ la varianza crece rápidamente (de $0{,}04$ con grado $6$ a $3{,}6$ con grado $10$). El mejor modelo es el que minimiza la suma.
+
+!!!code: Pruébalo: sesgo y varianza
+   Se repite $100$ veces el aprendizaje de un polinomio, cada vez con $40$ datos nuevos de $y = \sin(3x)$ con ruido, y se miden el sesgo² y la varianza de sus predicciones (`analisis_sesgo_varianza`). En las figuras, cada curva azul es un entrenamiento distinto y la roja es su media: con grado $1$ todas se equivocan igual (sesgo), con grado $10$ cada una va por su lado (varianza). Prueba a aumentar `n_train`: ¿qué le pasa a la varianza?
+
+   ~~~~ Julia live
+   include("ML.jl")
+   Random.seed!(15)
+
+   for g in 1:8
+       r = analisis_sesgo_varianza(t -> sin(3t), g; n_train = 40, n_experimentos = 100)
+       println("grado ", rpad(g, 3), " sesgo² = ", rpad(round(r.sesgo2, digits = 4), 8),
+               " varianza = ", round(r.varianza, digits = 4))
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   display(dibujar_sesgo_varianza(analisis_sesgo_varianza(t -> sin(3t), 1; n_train = 40); titulo = "Grado 1: sesgo alto"))
+   display(dibujar_sesgo_varianza(analisis_sesgo_varianza(t -> sin(3t), 10; n_train = 40); titulo = "Grado 10: varianza alta"))
+   ~~~~
+
+Además de elegir bien la complejidad del modelo, hay dos formas de reducir la varianza: conseguir **más datos** (la más eficaz, cuando es posible) y usar **regularización**, que añade a la pérdida un término que penaliza las hipótesis complejas (por ejemplo, los pesos grandes), como la regresión **Ridge** que veremos en el capítulo de Modelos Básicos o las técnicas de regularización de las redes neuronales. En `ML.jl`, `curva_complejidad`, `curva_aprendizaje`, `curva_regularizacion` y `analisis_sesgo_varianza` (con sus funciones de dibujo) permiten reproducir todos estos experimentos (sección 5 de `Ejemplos_ML.jl`).
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#fundamentos_teoricos).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="jung2022,hastie2009,shalev2014,mitchell1997,bishop2006,murphy2022"></div>

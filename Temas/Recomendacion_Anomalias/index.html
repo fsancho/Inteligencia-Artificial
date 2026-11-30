@@ -1,0 +1,240 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Recomendación y Detección de Anomalías
+
+Los capítulos anteriores han construido una caja de herramientas: vecinos más cercanos, modelos de densidad, reducción de dimensionalidad, árboles, descenso del gradiente. Este capítulo las aplica a dos problemas clásicos que no encajan del todo en el esquema de «aprender a predecir una etiqueta a partir de ejemplos etiquetados», y que están entre las aplicaciones del aprendizaje automático con más impacto práctico.
+
+* Un **sistema de recomendación** sugiere a cada persona productos, películas o libros que probablemente le gustarán, a partir de lo que han valorado ella y otras personas. Es un problema de **rellenar huecos**: de una matriz enorme de valoraciones, casi todo está vacío.
+* Un **detector de anomalías** señala los datos que no se parecen a los demás: una transacción fraudulenta, una pieza defectuosa, un sensor estropeado. Casi nunca hay ejemplos etiquetados de anomalías, así que el detector aprende cómo son los datos **normales** y mide cuánto se aparta cada dato de ellos.
+
+Los dos problemas comparten una idea: **modelar lo habitual**. Para recomendar, qué suele gustar a quién; para detectar anomalías, qué es lo normal. Y los dos se evalúan con cuidado, porque el acierto medio engaña: las librerías del capítulo son [`Recomendacion.jl`](../../Julia/IALib/Recomendacion.jl) y [`Anomalias.jl`](../../Julia/IALib/Anomalias.jl).
+
+## Sistemas de recomendación
+
+### Una matriz casi vacía
+
+Los datos de un sistema de recomendación forman una **matriz de valoraciones** $R$, con una fila por usuario y una columna por ítem (película, libro, producto): $r_{ui}$ es la valoración que el usuario $u$ ha dado al ítem $i$, por ejemplo de $1$ a $5$ estrellas. Cada usuario solo ha valorado unos pocos ítems, así que casi toda la matriz está **vacía**. Recomendar es predecir los huecos: cuánto le gustaría a cada usuario cada ítem que no ha valorado, para sugerirle los mejores.
+
+Hay dos grandes familias de métodos. Los **basados en contenido** usan las características de los ítems (el género de una película, el autor de un libro) y recomiendan cosas parecidas a las que le gustaron al usuario. Los de **filtrado colaborativo** no necesitan saber nada de los ítems: usan solo las valoraciones de todos los usuarios, con la idea de que personas que coincidieron en el pasado coincidirán en el futuro. Este capítulo trata del filtrado colaborativo.
+
+!!!code: Pruébalo: unas valoraciones inventadas
+   Para poder comprobar qué descubren los métodos, usamos valoraciones **inventadas** con una estructura oculta conocida: $60$ ítems de $3$ géneros, $400$ usuarios con un gusto (entre $-1$ y $1$) por cada género, y unas valoraciones de $1$ a $5$ que dependen de esos gustos, de lo bueno que es cada ítem y de un poco de ruido. Solo se observa un $15\,\%$ de las parejas usuario-ítem. Las valoraciones se guardan como **tripletas** `(usuario, ítem, valoración)`, porque la matriz completa estaría casi vacía. Separamos un $20\,\%$ para la prueba: el sistema tendrá que predecirlas sin haberlas visto.
+
+   ~~~~ Julia live
+   include("Recomendacion.jl")
+   include("Vis.jl")
+   using Random, Statistics
+
+   valoraciones, info = valoraciones_sinteticas()            # 400 usuarios, 60 ítems, 3 géneros
+   n_usuarios, n_items = info.usuarios, info.items
+   println(length(valoraciones), " valoraciones de ", n_usuarios * n_items, " parejas posibles (",
+           round(100 * length(valoraciones) / (n_usuarios * n_items); digits = 1), " %)")
+   println("Ejemplos: ", valoraciones[1:4])
+   entrenamiento, prueba = dividir_valoraciones(valoraciones, 0.8)
+   dibujar_valoraciones(matriz_valoraciones(valoraciones, n_usuarios, n_items)[1:80, :]; titulo = "Las valoraciones de 80 usuarios")
+   ~~~~
+
+### La media y los sesgos
+
+Antes de nada, conviene saber cuánto aciertan las predicciones más simples, que sirven de **referencia**. Las predicciones se miden con la raíz del error cuadrático medio (**RMSE**) en las valoraciones de prueba. La más simple de todas es predecir siempre la **media global** $\mu$. Un poco mejor es el **modelo de sesgos**:
+$$\hat r_{ui} = \mu + b_u + b_i,$$
+donde $b_u$ dice cuánto puntúa el usuario $u$ por encima de la media (hay usuarios generosos y exigentes) y $b_i$, cuánto recibe el ítem $i$ por encima de la media (hay ítems mejores que otros). Se estiman con medias de los residuos, **encogidas** hacia $0$ con una regularización $\lambda$: un ítem con dos valoraciones de $5$ no debe tener un sesgo enorme, porque dos valoraciones dicen poco.
+
+El modelo de sesgos no personaliza nada: recomienda a todos los mismos ítems, los mejor valorados. Pero es sorprendentemente difícil de batir por mucho, y todo método serio lo incluye.
+
+### Vecinos: ítems parecidos
+
+El primer método de filtrado colaborativo fue el de **vecinos**, la idea de kNN aplicada a las valoraciones [@sarwar2001]. Para predecir cuánto le gustará a $u$ el ítem $i$, se buscan, entre los ítems que $u$ **sí** ha valorado, los $k$ más **parecidos** a $i$, y se promedian sus valoraciones, ponderadas por la similitud. Dos ítems son parecidos si los usuarios que han valorado los dos los valoran de forma parecida: con la similitud del coseno entre sus columnas de residuos (lo que cada usuario los puntuó por encima o por debajo de lo que predice el modelo de sesgos), usando solo los usuarios que han valorado los dos.
+
+La similitud entre ítems tiene una ventaja práctica sobre la similitud entre usuarios: cada ítem tiene muchas valoraciones y su similitud con los demás cambia poco, así que se puede calcular una vez.
+
+!!!code: Pruébalo: media, sesgos y vecinos
+   El RMSE en las valoraciones de prueba de las tres referencias. `similitudes_items` calcula la matriz de similitudes entre los $60$ ítems; `predecir_vecinos` usa los $10$ ítems más parecidos que ha valorado cada usuario.
+
+   ~~~~ Julia live
+   μ = media_global(entrenamiento)
+   s = sesgos(entrenamiento, n_usuarios, n_items)
+   S = similitudes_items(entrenamiento, n_usuarios, n_items; s)
+   de_cada_usuario = por_usuario(entrenamiento, n_usuarios)
+   println("Media global: ", round(rmse((u, i) -> μ, prueba); digits = 3))
+   println("Sesgos:       ", round(rmse((u, i) -> predecir_sesgos(s, u, i), prueba); digits = 3))
+   println("Vecinos:      ", round(rmse((u, i) -> predecir_vecinos(de_cada_usuario[u], S, s, u, i; k = 10), prueba); digits = 3))
+   ~~~~
+
+   Los sesgos bajan el error de $1{,}12$ a $0{,}90$, y los vecinos, que ya personalizan, a $0{,}84$.
+
+### Factorización de matrices
+
+El método que ganó el concurso de recomendación de Netflix (2006-2009) se basa en una idea de [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html): suponer que la matriz de valoraciones, aunque enorme, tiene **rango bajo**, es decir, que los gustos se pueden describir con unos pocos factores [@koren2009]. Cada usuario $u$ se representa con un vector $\mathbf{p}_u$ de $k$ **factores latentes** y cada ítem $i$ con otro $\mathbf{q}_i$ de la misma dimensión, y la predicción es su producto escalar (más los sesgos):
+$$\hat r_{ui} = \mu + b_u + b_i + \mathbf{p}_u \cdot \mathbf{q}_i.$$
+Si un factor mide, digamos, «cuánta acción», $q_{i1}$ dice cuánta acción tiene la película $i$ y $p_{u1}$ cuánto le gusta la acción al usuario $u$: su producto es la parte de la valoración que se debe a la acción. Nadie le dice al modelo qué significa cada factor: los descubre a partir de las valoraciones.
+
+Con la matriz completa, la mejor aproximación de rango $k$ es la de PCA (la descomposición en valores singulares). Pero la matriz está casi vacía, y rellenar los huecos con ceros o medias falsearía todo. La solución es ajustar los factores **solo con las valoraciones observadas**, minimizando
+$$\sum_{(u, i)\ \text{observadas}} \big(r_{ui} - \hat r_{ui}\big)^2 + \lambda \Big(\sum_u \|\mathbf{p}_u\|^2 + \sum_i \|\mathbf{q}_i\|^2 + \sum_u b_u^2 + \sum_i b_i^2\Big).$$
+
+!!!alg:# Factorización por descenso del gradiente estocástico
+   1. Iniciar $\mathbf{p}_u$ y $\mathbf{q}_i$ con valores pequeños al azar y los sesgos a $0$.
+   2. En cada época, recorrer las valoraciones observadas en orden aleatorio. Para cada $r_{ui}$, con error $e = r_{ui} - \hat r_{ui}$:
+      $$b_u \leftarrow b_u + \eta\,(e - \lambda b_u), \qquad b_i \leftarrow b_i + \eta\,(e - \lambda b_i),$$
+      $$\mathbf{p}_u \leftarrow \mathbf{p}_u + \eta\,(e\,\mathbf{q}_i - \lambda\,\mathbf{p}_u), \qquad \mathbf{q}_i \leftarrow \mathbf{q}_i + \eta\,(e\,\mathbf{p}_u - \lambda\,\mathbf{q}_i).$$
+
+Son los pasos del descenso del gradiente estocástico de [Búsqueda por Optimización](../Optimizacion/index.html) para el error de una sola valoración. La regularización $\lambda$ es imprescindible: un usuario con cinco valoraciones tiene tantos factores como uno con cincuenta, y sin regularizar se los ajusta a su ruido.
+
+!!!code: Pruébalo: factorizar con y sin suficiente regularización
+   Factorizaciones con $k = 3$ factores y dos valores de $\lambda$, apuntando el RMSE en el entrenamiento y en la prueba tras cada época.
+
+   ~~~~ Julia live
+   fuerte = factorizar(entrenamiento, n_usuarios, n_items; k = 3, λ = 0.1, prueba)
+   debil = factorizar(entrenamiento, n_usuarios, n_items; k = 3, λ = 0.02, prueba)
+   println("λ = 0,1:   entrenamiento ", round(fuerte.historial.entrenamiento[end]; digits = 3),
+           ", prueba ", round(fuerte.historial.prueba[end]; digits = 3))
+   println("λ = 0,02:  entrenamiento ", round(debil.historial.entrenamiento[end]; digits = 3),
+           ", prueba ", round(debil.historial.prueba[end]; digits = 3), " (la mejor, ",
+           round(minimum(debil.historial.prueba); digits = 3), ", en la época ", argmin(debil.historial.prueba), ")")
+   dibujar_curvas(["λ = 0,1, prueba" => fuerte.historial.prueba, "λ = 0,02, prueba" => debil.historial.prueba,
+                   "λ = 0,02, entrenamiento" => debil.historial.entrenamiento]; xlabel = "época", ylabel = "RMSE")
+   ~~~~
+
+   Con $\lambda = 0{,}1$, la factorización baja el error de prueba a $0{,}82$, por debajo de los vecinos. Con $\lambda = 0{,}02$ se ve el sobreajuste de libro: el error de entrenamiento sigue bajando, hasta $0{,}41$, mientras que el de prueba toca fondo hacia la época $26$ y después sube, hasta $0{,}96$, peor que el modelo de sesgos.
+
+### ¿Qué ha aprendido?
+
+Los factores de los ítems, $\mathbf{q}_i$, colocan cada ítem en un espacio de $k$ dimensiones, y los ítems que gustan a las mismas personas quedan cerca, igual que las palabras con significado parecido en los *embeddings* de Word2Vec que veremos en el capítulo de [Redes Generativas](../Redes_Generativas/index.html). En nuestros datos sabemos de qué género es cada ítem: si la factorización ha descubierto la estructura, los ítems de un mismo género tienen que agruparse.
+
+!!!code: Pruébalo: los factores de los ítems, coloreados por su género
+   Los factores de los $60$ ítems (las filas de `Q`), proyectados con PCA sobre un plano y coloreados con su género verdadero, que el modelo **no ha visto**.
+
+   ~~~~ Julia live
+   Q = fuerte.Q
+   Qc = Q .- mean(Q; dims = 1)
+   W = eigen(Symmetric(cov(Q))).vectors[:, end:-1:end-1]        # las dos direcciones de más varianza
+   dibujar_puntos(Qc * W, ["género $(g)" for g in info.genero]; titulo = "Factores de los ítems (proyectados)",
+                  xlabel = "dirección 1", ylabel = "dirección 2")
+   ~~~~
+
+   Los tres géneros aparecen como tres grupos separados: la factorización ha descubierto, solo a partir de quién valora qué, que hay tres tipos de ítems. Los ejes no son los géneros tal cual (cualquier giro de los factores da las mismas predicciones), pero la estructura sí está.
+
+### Recomendar y evaluar
+
+Para recomendar, se predicen las valoraciones de todos los ítems que el usuario no ha valorado y se le muestran los mejores (`recomendar`). Lo que el usuario ve es una **lista**, así que además del RMSE conviene evaluar la lista: por ejemplo, la **precisión en $k$**, la proporción de los $k$ primeros recomendados que de verdad le gustan. Y, como en todo experimento, con las precauciones del capítulo de [Metodología Experimental](../Metodologia_Experimental/index.html): valoraciones ocultas que no se usan para ajustar nada, y comparaciones emparejadas.
+
+Los sistemas reales tienen además problemas propios:
+
+* El **arranque en frío**: un usuario o un ítem nuevo no tiene valoraciones, y el filtrado colaborativo no puede decir nada de él. Se combina con métodos basados en contenido.
+* La **retroalimentación implícita**: casi nunca hay valoraciones explícitas, sino clics, compras o tiempo de visionado, que dicen lo que alguien ha mirado, no si le ha gustado.
+* El **sesgo de popularidad** y las **burbujas**: un sistema que recomienda lo que más gusta refuerza lo que ya es popular, y uno que recomienda solo lo parecido a lo que ya te gustó te encierra en tus gustos. Son las mismas preguntas de equidad que veremos en el capítulo de [Explicabilidad y Equidad](../Explicabilidad_Equidad/index.html).
+
+!!!code: Pruébalo: recomendaciones para un usuario
+   Las $5$ recomendaciones de la factorización para el usuario $7$, entre los ítems que no ha valorado en el entrenamiento, comparadas con lo que le gustarían según el modelo verdadero (sin ruido), que en un sistema real no conoceríamos.
+
+   ~~~~ Julia live
+   u = 7
+   vistos = [i for (i, _) in de_cada_usuario[u]]
+   println("El usuario ", u, " ha valorado ", length(vistos), " ítems; sus gustos verdaderos por género: ",
+           round.(info.gustos[u, :]; digits = 2))
+   for (i, prediccion) in recomendar((uu, ii) -> predecir_valoracion(fuerte, uu, ii), u, n_items; excluir = vistos)
+       println("  ítem ", lpad(i, 2), " (género ", info.genero[i], "): predicción ", round(prediccion; digits = 2),
+               ", valoración verdadera ", round(clamp(info.verdadera[u, i], 1, 5); digits = 2))
+   end
+   ~~~~
+
+## Detección de anomalías
+
+### Aprender lo normal
+
+Una **anomalía** (o valor atípico, *outlier*) es un dato que se aparta tanto de los demás que hace sospechar que lo ha generado otro mecanismo [@chandola2009]. Detectarlas es útil en muchísimos campos: fraude con tarjetas, intrusiones en una red, averías en máquinas, defectos de fabricación, errores en los datos.
+
+Lo que lo distingue de la clasificación es que casi nunca hay ejemplos **etiquetados** de anomalías: son raras, cada una es distinta y, a menudo, son justo las que nadie ha visto antes. Por eso los detectores son **no supervisados**: aprenden cómo son los datos normales (o simplemente la mayoría) y dan a cada dato una **puntuación de anomalía**, más alta cuanto más se aparte. Después se elige un umbral, por ejemplo para revisar a mano el $1\,\%$ de datos más raros.
+
+Hay muchas formas de medir «cuánto se aparta», y cada una supone algo distinto sobre cómo son los datos normales:
+
+* **Por distancia**: un dato normal tiene vecinos cerca; uno raro, lejos. La puntuación es la distancia a su $k$-ésimo vecino más cercano.
+* **Por densidad**: se ajusta un modelo de densidad a los datos (una gaussiana o una mezcla de gaussianas, como en [Clusterización](../Clustering/index.html)) y la puntuación es lo **improbable** que es cada dato. Con una sola gaussiana, es la **distancia de Mahalanobis**, la distancia a la media medida en desviaciones típicas y teniendo en cuenta las correlaciones. El ruido de DBSCAN es una versión de esta idea.
+* **Por reconstrucción**: si los datos normales viven cerca de un subespacio, el **error de reconstrucción** de PCA (lo que se pierde al proyectar sobre las primeras componentes y volver) es pequeño para ellos y grande para los raros. Es la misma idea que el error de reconstrucción de un autoencoder, que veremos en [Redes Generativas](../Redes_Generativas/index.html).
+
+!!!code: Pruébalo: tres maneras de medir la rareza
+   Unos datos **inventados** en el plano: $500$ normales en dos grupos (uno alargado, en diagonal, y otro pequeño y redondo) y $15$ anomalías repartidas al azar, a más de una unidad de cualquier dato normal. Algunas están lejos de todo; otras, entre los dos grupos. Se dibuja la puntuación de cada método sobre el plano (oscuro = raro), y se calcula la **precisión media** de la lista ordenada por puntuación, que explicaremos al final de la sección: $1$ si todas las anomalías quedan las primeras.
+
+   ~~~~ Julia live
+   include("Anomalias.jl")
+   include("Clust.jl")                       # em_gaussianas, log_verosimilitud
+   X, y = datos_con_anomalias()
+   puntos = [collect(x) for x in eachrow(X)]
+   mezcla = em_gaussianas(puntos, 2; repeticiones = 3, semilla = 1)
+   por_distancia(Z) = puntuacion_knn(Z, X; k = 5)
+   una_gaussiana(Z) = puntuacion_gaussiana(Z, X)
+   por_mezcla(Z) = [-log_verosimilitud(mezcla, [collect(z)]) for z in eachrow(Z)]
+   for (nombre, f) in [("kNN (k = 5)", por_distancia), ("una gaussiana", una_gaussiana), ("mezcla de 2 gaussianas", por_mezcla),
+                       ("PCA (k = 1)", Z -> puntuacion_pca(Z, X; k = 1))]
+       println(rpad(nombre, 24), "precisión media ", round(precision_media(y, f(X)); digits = 3))
+   end
+   ~~~~
+
+   Y los mapas de las tres primeras:
+
+   ~~~~ Julia live
+   juntar(dibujar_puntuacion(por_distancia, X; y, titulo = "Distancia al 5.º vecino"),
+          dibujar_puntuacion(una_gaussiana, X; y, titulo = "Una gaussiana"),
+          dibujar_puntuacion(por_mezcla, X; y, titulo = "Mezcla de 2 gaussianas"); columnas = 3)
+   ~~~~
+
+   La distancia a los vecinos encuentra las $15$ anomalías antes que cualquier dato normal (precisión media $1$): solo mira alrededor de cada punto, y le da igual la forma de los grupos. Una sola gaussiana se equivoca de forma muy instructiva ($0{,}35$): para cubrir los dos grupos tiene que ser muy ancha, y considera normales las anomalías que caen entre ellos. La mezcla de dos gaussianas, que modela cada grupo por separado, sube a $0{,}95$. PCA con una componente ($0{,}15$) fracasa porque los datos no viven cerca de una recta: el grupo redondo queda lejos de ella. Cada método funciona cuando lo que supone sobre los datos normales es cierto.
+
+### Bosques de aislamiento
+
+Los métodos anteriores necesitan calcular distancias o densidades, algo costoso con muchos datos y muchas dimensiones. El **bosque de aislamiento** (*isolation forest*) [@liu2008] parte de otra idea, sencillísima: una anomalía es un dato **fácil de aislar**. Si partimos los datos con cortes al azar, un dato raro, lejos de los demás, queda solo en su trozo tras muy pocos cortes; uno normal, rodeado de otros, necesita muchos.
+
+!!!alg:# Bosque de aislamiento
+   1. Construir $T$ árboles de aislamiento, cada uno con una submuestra de $m$ datos (por ejemplo, $m = 256$): en cada nodo se elige una característica **al azar** y un valor de corte **al azar** entre su mínimo y su máximo en los datos del nodo, hasta que cada dato queda solo o se alcanza la profundidad $\lceil \log_2 m \rceil$.
+   2. Para cada dato $x$, calcular la profundidad $h(x)$ a la que queda aislado en cada árbol (más una estimación de lo que faltaba en las hojas que se dejaron de dividir) y su media $E[h(x)]$.
+   3. La puntuación es $s(x) = 2^{-E[h(x)]/c(m)}$, donde $c(m)$ es la profundidad media esperada en un árbol de $m$ datos. Vale cerca de $1$ para lo que se aísla muy pronto y en torno a $0{,}5$ o menos para lo normal.
+
+Son árboles como los del capítulo de [Árboles de Decisión](../Arboles_de_Decision/index.html), pero sin etiquetas y sin elegir el mejor corte: el azar hace el trabajo, y el conjunto de muchos árboles, como en un bosque aleatorio, compensa lo que cada uno tiene de arbitrario. Es muy rápido y funciona bien con muchas dimensiones irrelevantes. Su debilidad se ve en el dibujo: los cortes son paralelos a los ejes, así que un grupo alargado en diagonal deja «esquinas» vacías que el bosque no ve como raras.
+
+!!!code: Pruébalo: un bosque de aislamiento
+   El bosque, con $100$ árboles y submuestras de $256$ datos, en los mismos datos.
+
+   ~~~~ Julia live
+   bosque = bosque_aislamiento(X; arboles = 100, muestra = 256)
+   aislamiento(Z) = puntuacion_aislamiento(bosque, Z)
+   println("Precisión media: ", round(precision_media(y, aislamiento(X)); digits = 3))
+   dibujar_puntuacion(aislamiento, X; y, titulo = "Bosque de aislamiento")
+   ~~~~
+
+   La precisión media es de $0{,}59$: encuentra las anomalías alejadas, pero varias de las que están junto al grupo diagonal quedan en las zonas que los cortes paralelos a los ejes no separan bien del grupo.
+
+### Evaluar un detector
+
+Con anomalías raras, el **acierto** no sirve para nada: en nuestros datos hay un $3\,\%$ de anomalías, así que un detector que dice que todo es normal acierta el $97\,\%$. Lo que interesa es la **lista** ordenada por puntuación, que es lo que se revisará:
+
+* La **precisión**: de los datos marcados como anomalía, cuántos lo son.
+* La **exhaustividad** (*recall*): de las anomalías, cuántas se han marcado.
+
+Al bajar el umbral se marcan más datos, y la exhaustividad sube mientras la precisión suele bajar: la **curva precisión-exhaustividad** recorre todos los umbrales, y la **precisión media** la resume en un número (la media de la precisión en cada posición de la lista donde aparece una anomalía). Con puntuaciones al azar, la precisión media es la proporción de anomalías, aquí $0{,}03$. La curva ROC, que vimos en [Fundamentos de ML](../Fundamentos_de_ML/index.html), puede ser engañosamente buena con tan pocos positivos, porque la tasa de falsos positivos se calcula sobre la enorme mayoría de normales.
+
+!!!code: Pruébalo: dígitos que no son unos
+   Un caso con más dimensiones: imágenes de MNIST ($784$ píxeles) en las que lo normal es el dígito $1$ ($340$ imágenes) y las anomalías son $20$ dígitos de otras clases. Se comparan PCA (con $10$ componentes), kNN y el bosque de aislamiento, y se dibujan las curvas precisión-exhaustividad y las $8$ imágenes más raras según PCA.
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")                    # cargar_mnist
+   Xm, ym = cargar_mnist(3000)
+   unos, otros = findall(==(1), ym), findall(!=(1), ym)
+   elegidas = vcat(unos, otros[randperm(MersenneTwister(1), length(otros))[1:20]])
+   Xd, yd = Xm[elegidas, :], ym[elegidas] .!= 1
+   puntuaciones = ["PCA (10 componentes)" => puntuacion_pca(Xd; k = 10), "kNN (k = 5)" => puntuacion_knn(Xd),
+                   "aislamiento" => puntuacion_aislamiento(bosque_aislamiento(Xd), Xd)]
+   for (nombre, p) in puntuaciones
+       println(rpad(nombre, 22), "precisión media ", round(precision_media(yd, p); digits = 3),
+               ",  precisión en 20: ", round(precision_en_k(yd, p, 20); digits = 2))
+   end
+   curvas = [nombre => (precision_exhaustividad(yd, p).exhaustividad, precision_exhaustividad(yd, p).precision)
+             for (nombre, p) in puntuaciones]
+   mas_raras = sortperm(last(puntuaciones[1]); rev = true)[1:8]
+   juntar(dibujar_curvas(curvas; xlabel = "exhaustividad", ylabel = "precisión", titulo = "Precisión-exhaustividad"),
+          dibujar_imagenes(Xd[mas_raras, :]; columnas = 4, titulos = ["dígito $(ym[elegidas][i])" for i in mas_raras]))
+   ~~~~
+
+   Con $784$ dimensiones, PCA y kNN funcionan muy bien (precisiones medias de $0{,}96$ y $0{,}94$): los unos son muy parecidos entre sí y viven cerca de un subespacio pequeño, y cualquier otro dígito se sale de él. El bosque de aislamiento se queda en $0{,}75$: con tantos píxeles y cortes de uno en uno, muchos cortes caen en píxeles que no distinguen nada.
+
+## Referencias
+
+<div class="referencias" data-lecturas="koren2009,chandola2009"></div>

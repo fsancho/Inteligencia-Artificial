@@ -1,0 +1,282 @@
+<meta charset="utf-8" lang="es"><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Presentación
+
+
+La **Inteligencia Artificial** (**IA**) es un campo de investigación transdisciplinar que generalmente se relaciona con *el desarrollo e investigación de sistemas que operan o actúan inteligentemente*. Está considerada una subdisciplina de las **Ciencias de la Computación** (y de las **Matemáticas**, por su gran relación con áreas como la **Lógica** y, más recientemente, **Optimización Matemática**) ya que tiene un enfoque principalmente computacional, aunque no se pueden minimizar las aportaciones recibidas desde otras áreas (como **Neurociencia**, **Estadística** o **Psicología**). 
+
+Aunque la propia definición de qué es la **inteligencia** es un tema de debate y no hay una definición formal ni universalmente aceptada, podemos partir de esta:
+
+!!!def:# Inteligencia
+   La **inteligencia** es la capacidad de resolver problemas de forma general.
+
+La resolución de problemas es una característica que se puede observar en muchos animales, aunque con distintos niveles de complejidad. En este sentido, la IA se centra en _el desarrollo de sistemas que puedan resolver problemas de forma automática y eficiente_, una idea que concretaremos más adelante ([[#def-ia]]).
+
+!!!side:#
+   Aunque ya veremos que hay indicios incluso antes de la aparición del primer ordenador digital.
+La IA clásica nace formalmente en los años 50 como una rama de las Matemáticas $^#$, sobre la base de los primeros modelos de computación formales y teóricos (de los años 30), y se enriquece enormemente con avances casi simultáneos acerca de la comprensión del cerebro por medio de la [Neurociencia](https://es.wikipedia.org/wiki/Neurociencia), las nuevas [Teorías Matemáticas de la Información](https://es.wikipedia.org/wiki/Teor%C3%ADa_de_la_informaci%C3%B3n), la [Teoría de Control](https://es.wikipedia.org/wiki/Teor%C3%ADa_del_control) que surge desde la [Cibernética](https://es.wikipedia.org/wiki/Cibern%C3%A9tica) y la aparición del ordenador digital. A pesar de ello, si hacemos un [rápido recorrido por su historia](../Historia_de_la_IA/index.html), podemos situar sus fundamentos y motivación matemática incluso antes del nacimiento formal de la computación. 
+
+!!!side:#nota2
+   En forma de grandes inversiones y financiación.
+!!!side:#nota3
+   Donde las grandes tecnológicas dominan actualmente el mundo de las aplicaciones.
+!!!side:#
+   Saturando los medios de comunicación, aunque la mayoría de las veces dando información inexacta y confusa de los hitos conseguidos.
+Su evolución a lo largo del tiempo ha estado caracterizada por una sucesión de momentos álgidos (denominados **primaveras**), en los que se cree firmemente que la IA será capaz de resolver todos los problemas planteados por el hombre, y periodos de abandono y olvido (denominados **inviernos**) donde la decepción de ver que esos problemas son más complicados de lo que la ilusión promete hace que pierda una atención casi absoluta y pase a formar parte de las áreas científicas más ignoradas. En la actualidad estamos viviendo una de las primaveras más fuertes que se recuerdan desde sus inicios, tan esperanzadora y extendida que apenas es comparable a ninguno de los mejores momentos vividos por otras disciplinas, tanto en atención gubernamental $^{#nota2}$, de las empresas privadas $^{#nota3}$, del público general $^#$ y, por supuesto, del mundo académico, donde el número de investigadores, revistas científicas, congresos, etc. que se relacionan directa o indirectamente con la IA supera todo lo vivido en las décadas anteriores. Las expectativas que despierta son tales que muchos de los cursos de IA que se imparten por universidades del mundo reciben más asistentes que muchas titulaciones completas, hasta el punto de que un buen número de estas universidades han generado titulaciones específicas que preparan especialistas de IA, cuando antes apenas se consideraba una rama algo exótica restringida a los grados como Informática y Ciencias de la Computación.
+
+![](https://www.youtube.com/watch?v=z6mFrGb3-sM)
+
+
+Aunque los capítulos de este libro profundizan en técnicas concretas de la IA, a continuación daremos algunas ideas generales acerca de diversas aproximaciones que pueden explicar cómo ha evolucionado y, quizás, cómo evolucionará en el futuro.
+
+## Aproximaciones a la IA
+
+Teniendo en cuenta que la IA trata sobre la generación de sistemas inteligentes no humanos, y el concepto de inteligencia lo definimos siempre en relación a lo que observamos en el ser humano (y, en menor medida, en algunos mamíferos superiores), {@russell2020}, en su famoso libro [Inteligencia Artificial: un enfoque moderno](http://aima.cs.berkeley.edu/), proporcionan una perspectiva que describe esencialmente 4 posibles aproximaciones a la hora de entender cómo se puede desarrollar la IA, dependiendo de las combinaciones posibles que se pueden dar entre si consideramos una IA basada en _cómo piensan los humanos_ frente a una que considera _una racionalidad ideal_ (no necesariamente similar a la humana), y si consideramos una IA _basada en el razonamiento_ o _basada en el comportamiento_:
+
+|                              | Basado en humanos                 | Racionalidad Ideal                 |
+|------------------------------|-----------------------------------|------------------------------------|
+| **Basado en razonamiento**   | Sistemas que piensan como humanos | Sistemas que piensan racionalmente |
+| **Basado en comportamiento** | Sistemas que actúan como humanos  | Sistemas que actúan racionalmente  |
+
+* **Sistemas que piensan como humanos**: ![](./img/el_turco_racknitz.jpg align="right" width=300px)modelan las propiedades del procesamiento cognitivo de los humanos (como, por ejemplo, un resolvedor general de problemas) que mimetizan las metodologías desarrolladas por el ser humano.
+* **Sistemas que actúan como humanos**: pueden realizar actividades específicas que hacen normalmente los humanos, aunque no sigan los mismos procedimientos que estos. Incluye tareas como aquellas destinadas a superar el **Test de Turing** [@turing1950], realizar procesamiento de lenguaje natural, razonamiento automático, representación del conocimiento, aprendizaje automático, visión computacional y robótica.
+* **Sistemas que piensan racionalmente**: aporta leyes de racionalismo ideal y un pensamiento estructurado, tales como aquellos basados en lógica formal, aunque puedan estar alejados de la forma real en que razona el ser humano. 
+* **Sistemas que actúan racionalmente**: realizan actividades racionales, tales como maximizar la utilidad esperada por medio de agentes racionales, cuyos resultados se consideran correctos, aunque no podamos decir si siguen un proceso de pensamiento concreto.
+
+Debe tenerse presente que esta clasificación es intuitiva, y no pretende hacer encajar cada posible sistema en una de las cuatro opciones, solo destacar algunas propiedades interesantes que ponen de manifiesto que solo el hecho de plantearse una IA nos lleva a tener que dar respuesta a muchísimos conceptos que tratamos de forma aproximada y difusa. La mayoría de los sistemas de IA pisan varias de las cajas anteriores de forma parcial.
+
+## Arquetipos de la IA
+
+En cualquier caso, una de las grandes problemáticas que se observa dentro de la Inteligencia Artificial se debe a la falta de una definición clara acerca de qué se considera IA y qué no, y se puede observar que muchas de las encendidas disputas que hay al respecto tienen su origen en que los interlocutores están asumiendo definiciones distintas del tema de discusión. Es importante tener en cuenta estas diferencias ya que puede haber suposiciones provenientes de visiones distintas que pueden generar contradicciones e inconsistencias a la hora de planificar un proyecto de IA a largo plazo.
+
+En este sentido, Beau Cronin en su artículo [AI's dueling definitions](https://www.oreilly.com/radar/ais-dueling-definitions/) presenta cuatro arquetipos de IA (los cuatro primeros de la lista siguiente), todos ellos presentes en diversas líneas de investigación y desarrollo de la IA, aunque no son los únicos posibles; les añadimos un quinto, el que adopta este libro:
+
+* **IA como interlocutor**: es el concepto que se escondió originalmente tras ideas como [HAL](https://es.wikipedia.org/wiki/HAL_9000), [Apple Siri](https://www.apple.com/es/siri/), [Microsoft Cortana](https://es.wikipedia.org/wiki/Microsoft_Cortana) o [IBM Watson](https://en.wikipedia.org/wiki/IBM_Watson), un ordenador que puede comunicarse en lenguaje natural, y que es capaz de responder a nuestras dudas de forma tan eficiente (y a veces mejor) a como lo harían expertos humanos. Mucha de la investigación más llamativa y de los productos/servicios que se desarrollan últimamente van en esta línea y son el centro de negocio de muchos de los actuales gigantes tecnológicos y de Internet. Además, está también en la línea del famoso [Test de Turing](https://es.wikipedia.org/wiki/Prueba_de_Turing), ya que el objetivo es que el interlocutor humano no note diferencia (al menos en cuanto al uso, no a su capacidad) entre interactuar con esta IA o con otro humano. Se puede considerar que la última explosión (y el peligro es que, desde 2020, hay una explosión cada pocos meses) se ha dado en esta línea, donde productos como GPT, de [OpenAI](https://openai.com/) han revolucionado la forma en que vemos las capacidades de los modelos basados en redes neuronales (actualmente, usando como punta de lanza los modelos basados en _Transformers_).
+
+!!!side:#
+   Que ha pasado por las manos de Google, SoftBank y, desde 2021, Hyundai.
+* **IA como androide**: a la vista de la imaginería resultante de películas como [Blade Runner](https://es.wikipedia.org/wiki/Blade_Runner), [Yo Robot](https://es.wikipedia.org/wiki/Yo,_robot_%28pel%C3%ADcula%29), [Alien](https://es.wikipedia.org/wiki/Alien:_el_octavo_pasajero), [Terminator](https://es.wikipedia.org/wiki/The_Terminator), etc. es común transferir las expectativas de estos ejemplos de ficción a los desarrollos industriales del mundo real, como lo demuestran los últimos productos de empresas como [Boston Dynamics](http://www.bostondynamics.com/)$^#$  o [Unitree Robotics](https://www.unitree.com/). Para muchos entusiastas de la IA, ésta debe ser dotada de un cuerpo para que complete las verdaderas ambiciones del área. No parece descabellado pensar que una inteligencia similar a la de un humano (o un animal) precise de un cuerpo que experimente sensaciones similares.
+
+!!!side:#
+     Una de las empresas del conglomerado de Alphabet (Google).
+* **IA como razonador y resolvedor de problemas**: aunque los robots humanoides y los sistemas de conversación mantienen la atracción del público, los pioneros de la IA se dirigieron originalmente a crear sistemas mucho más refinados y orientados a actividades mentales elevadas, tales como jugar al ajedrez, generar demostraciones lógicas, o planificar tareas complejas. En uno de los errores colectivos más llamativos de la ciencia, resultó que las máquinas eran especialmente aptas para la ejecución de estas tareas abstractas, y sin embargo no era nada fácil resolver problemas que animales con poca inteligencia aprendían a resolver de forma natural, como moverse por un entorno desconocido valorando las diversas opciones que se presentan o manipular objetos simples dentro de un entorno. Los sistemas que se desarrollaron para resolver juegos como el ajedrez resultaron ser de muy poca utilidad para resolver tareas del mundo real. A pesar de ello, estas tareas superinteligentes que parecen más asequibles son las que generan las mayores reservas a la hora de plantear una inteligencia abstracta elevada, ¿qué pasaría si consiguiéramos una IA que resuelva problemas generales tan bien como [Deep Blue](https://es.wikipedia.org/wiki/Deep_Blue_%28computadora%29) juega al ajedrez?, ¿de qué forma se pueden extrapolar las propiedades de un buen jugador de ajedrez a otro tipo de habilidades? En este sentido, Deepmind $^#$ desarrolló [AlphaZero](https://en.m.wikipedia.org/wiki/AlphaZero) con técnicas que generalizan bien la obtención de jugadores artificiales en el contexto de un conjunto más amplio de juegos de tablero. Recientemente, diversas empresas han [publicado demostraciones de conjeturas matemáticas abiertas](https://openai.com/es-ES/index/sharing-ai-progress-in-mathematics/) que se han resistido durante años a las aproximaciones _clásicas_.
+
+!!!side:#nota7
+   La mayoría de las veces, por desgracia, orientado a fines comerciales, pero poco a poco ganando terreno en otros campos más interesantes, como el de la salud o el de medioambiente.
+!!!side:#
+   Con su orientación hacia la aplicación de la IA a la Ciencia.
+* **IA como modelador de datos**: este se ha convertido en el arquetipo por excelencia en la actualidad, donde cantidades ingentes de datos son devoradas por compañías tecnológicas y gobiernos. Así como en el pasado se equiparaba la IA con la habilidad de tener una conversación aceptable o de jugar al ajedrez, hoy en día se relaciona con la capacidad de obtener sistemas de predicción, optimización y recomendación $^{#nota7}$. Esta versión de la IA le ha devuelto el halo de respetabilidad perdido tras muchos años de éxitos y fracasos alternos. Sin embargo, no parece que los paradigmas recurrentes del aprendizaje automático acerca de clasificación, regresión, clusterización y reducción de la dimensionalidad contengan la riqueza suficiente para expresar los problemas que una inteligencia sofisticada debe resolver. Quizás aproximaciones más recientes, como las que proporcionan Deep Learning o la Programación Diferenciable $^#$, puedan ofrecer soluciones más interesantes cuando alcancen un grado de madurez mayor al ser comprendidas en profundidad.
+
+* **IA como Agente** (este no está en la lista de Cronin): es el arquetipo que se adopta en este libro, y se centra en la idea de que un agente (un robot, un programa de ordenador, un asistente virtual, etc.) percibe su entorno y actúa sobre él para conseguir ciertos objetivos. La IA entonces se centra en cómo diseñar agentes que puedan actuar de forma inteligente en entornos complejos y cambiantes, utilizando técnicas de razonamiento, planificación, aprendizaje y adaptación. Recientemente, este enfoque se ha popularizado con la llamada [**IA Agéntica**](https://mitsloan.mit.edu/ideas-made-to-matter/agentic-ai-explained): agentes cuyo componente deliberativo es un **gran modelo de lenguaje** (LLM), que planifica, usa herramientas y actúa. Un LLM, por sí solo, no es un agente en sentido estricto, pero puede ser el componente que decide dentro de un agente inteligente. El otro gran motor de los agentes actuales es el **Aprendizaje por Refuerzo**, con el que aprenden a actuar a partir de recompensas (como AlphaZero).
+
+Aunque esta lista no es exhaustiva, en ella podemos encontrar las principales líneas que se reconocen como parte de la IA en la actualidad. Cuál de ellas es la más prometedora es una pregunta que cae fuera de este capítulo (si es que se pudiera responder), pero lo más seguro es que ninguna de ellas por separado pueda ser suficientemente rica como para resolver los problemas que queremos resolver y en la forma en que queremos resolverlos (de forma verificada, completa y explicable), y que una combinación de ellas, junto con la creación de nuevos enfoques, puede ser una vía a seguir en el futuro de esta disciplina. 
+
+!!!side:#
+   Por desgracia, la mayoría de estos canales son puramente divulgativos y, con demasiada frecuencia, alejados del mundo del conocimiento y cercanos a la prensa amarilla que se ha formado alrededor de las grandes tecnológicas.
+Como medio de obtener un poco de cultura general acerca de las últimas novedades relacionadas con la IA puede ser aconsejable seguir alguno de los muchos canales de información que sobre el tema han surgido en los últimos años (donde destacan, por ejemplo, [DOT CSV](https://www.youtube.com/@DotCSV), o [IA en acción](https://www.youtube.com/@XavierMitjana)) $^#$.
+
+## Agentes Inteligentes
+
+La cuarta de las aproximaciones anteriores, la de los **sistemas que actúan racionalmente**, es la que ha resultado más útil para organizar la IA como disciplina, y es la que adopta el libro de Russell y Norvig. Su elemento central es el concepto de **agente** [@russell2020, cap. 2].
+
+!!!def:# Agente
+   Un **agente** es cualquier sistema que **percibe** su **entorno** a través de **sensores** y **actúa** sobre él a través de **actuadores**. Lo que el agente percibe en cada instante es una **percepción**, y la secuencia de todas las percepciones que ha recibido hasta un momento dado es su **historia de percepciones**.
+
+   Formalmente, el comportamiento de un agente queda descrito por su **función de agente**, que asigna una acción a cada posible historia de percepciones:
+   $$f: \mathcal{P}^* \to \mathcal{A}$$
+   y el **programa de agente** es la implementación concreta (el algoritmo) de esa función.
+
+Un robot aspirador percibe con sus sensores si hay suciedad y dónde están los obstáculos, y actúa con sus ruedas y su aspiradora; un programa que juega al ajedrez percibe el estado del tablero y actúa moviendo piezas; un asistente conversacional percibe el texto que le escribimos y actúa respondiendo. En este sentido, el ciclo **percepción → decisión → acción** es la forma más general de describir lo que hace cualquier sistema de IA.
+
+### Racionalidad
+
+¿Qué significa que un agente actúe *bien*? Para responder hace falta fijar una **medida de rendimiento**, que evalúa las secuencias de estados del entorno que el comportamiento del agente produce (no lo que el agente "cree" haber hecho): limpiar la mayor superficie posible gastando poca batería, ganar la partida, responder correctamente...
+
+!!!def:# Agente Racional
+   Un **agente racional** es aquel que, para cada posible historia de percepciones, elige la acción que **maximiza el valor esperado de su medida de rendimiento**, teniendo en cuenta la información que le proporcionan sus percepciones y el conocimiento previo que tenga sobre el entorno.
+
+Obsérvese que racional no significa *omnisciente* (el agente no conoce el resultado real de sus acciones, solo puede maximizar su valor **esperado**) ni *infalible* (una decisión racional puede salir mal por mala suerte o capacidades limitadas del agente). Y lo que es racional en cada momento depende de cuatro cosas: la medida de rendimiento, el conocimiento previo que tiene el agente sobre el entorno, las acciones que puede realizar y su historia de percepciones. Para diseñar un agente, se empieza describiendo su entorno de trabajo con las siglas **REAS** (en inglés, *PEAS*): la medida de **R**-endimiento, el **E**-ntorno, los **A**-ctuadores y los **S**-ensores.
+
+### Tipos de entornos
+
+La dificultad del problema que debe resolver un agente depende, sobre todo, de las propiedades de su entorno:
+
+* **Totalmente observable** / **parcialmente observable**: ¿perciben los sensores todo lo relevante del estado del entorno, o hay información oculta?
+* **Determinista** / **estocástico**: ¿el estado siguiente queda completamente determinado por el estado actual y las acciones de los agentes (lo que decidan los demás agentes no cuenta como azar), o interviene el azar?
+* **Episódico** / **secuencial**: ¿cada decisión es independiente de las anteriores, o las acciones actuales condicionan el futuro?
+* **Estático** / **dinámico**: ¿el entorno permanece igual mientras el agente decide, o cambia por sí solo?
+* **Discreto** / **continuo**: ¿los estados, el tiempo, las percepciones y las acciones toman valores separados (que se pueden contar), o varían de forma continua?
+* **Un agente** / **multiagente**: ¿hay otros agentes cuyas decisiones afectan al resultado (cooperando o compitiendo)?
+
+| Entorno | Observable | Determinista | Episódico | Estático | Discreto | Agentes |
+|---|---|---|---|---|---|---|
+| Rompecabezas del 8 (8-puzzle) | Total | Sí | No | Sí | Sí | Uno |
+| Ajedrez | Total | Sí | No | Sí | Sí | Dos (competitivo) |
+| Backgammon | Total | No (dados) | No | Sí | Sí | Dos (competitivo) |
+| Clasificar imágenes de dígitos | Total | Sí | Sí | Sí | Sí | Uno |
+| Conducción autónoma | Parcial | No | No | No | No | Muchos |
+
+### Tipos de agentes
+
+Según la información que usa el programa de agente para decidir qué acción realizar, podemos distinguir varios tipos de agentes, de menor a mayor complejidad. Irán apareciendo a lo largo del libro, quizás no explícitamente, pero sí de forma implícita en los algoritmos que se van a estudiar. En el capítulo de [Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html), el primero de la parte III, veremos cómo se organizan por dentro y construiremos varios de ellos:
+
+* **Agentes reactivos simples**: eligen la acción a partir de la percepción actual, mediante reglas del tipo *si condición, entonces acción* (como un termostato). Solo funcionan bien si el entorno es totalmente observable. Es la aproximación de los **sistemas basados en reglas** estáticas.
+* **Agentes reactivos basados en modelos**: mantienen un **estado interno** (un modelo de cómo es y cómo evoluciona el mundo) para tener en cuenta lo que no perciben en cada instante. Es la aproximación de los **sistemas basados en modelos** dinámicos; cuando el agente no está seguro del estado del mundo, ese modelo es probabilístico, como en el capítulo de [**Razonamiento Probabilístico**](../Razonamiento_Probabilistico/index.html) (por ejemplo, los modelos ocultos de Markov).
+* **Agentes basados en objetivos**: además del modelo, tienen información sobre qué situaciones son deseables (los **objetivos**) y buscan secuencias de acciones que los alcancen. Es el planteamiento de la [**búsqueda en espacios de estados**](../Espacios_de_Estados/index.html), de la [**planificación**](../Planificacion/index.html) y de la [**satisfacción de restricciones**](../Satisfaccion_de_Restricciones/index.html). Cuando su conocimiento se expresa en un lenguaje formal y deciden razonando sobre él, hablamos de **agentes basados en conocimiento** o **agentes lógicos**, que precisan de una representación y razonamiento formales por medio de, por ejemplo, la [lógica proposicional](../Logica_Proposicional/index.html) o la [lógica de primer orden](../Logica_Primer_Orden/index.html) (o de predicados).
+* **Agentes basados en utilidad**: no se conforman con alcanzar un objetivo, sino que buscan la *mejor* forma de hacerlo según una **función de utilidad** que mide lo deseable de cada estado. Es el planteamiento de la [**búsqueda por optimización**](../Optimizacion/index.html) y, cuando hay azar o adversarios, de la toma de decisiones que maximiza la utilidad esperada: en juegos, en el capítulo de [**Adversarios e Incertidumbre**](../Incertidumbre/index.html), y en decisiones secuenciales con efectos inciertos, en el de [**Procesos de Decisión de Markov**](../Procesos_Decision_Markov/index.html).
+* **Agentes que aprenden**: mejoran su comportamiento con la experiencia, modificando cualquiera de los componentes anteriores a partir de los datos. Es el objeto de la parte de **Machine Learning**, que empieza con los [**Fundamentos de ML**](../Fundamentos_de_ML/index.html) (y, con recompensas en lugar de ejemplos, del [aprendizaje por refuerzo](../Procesos_Decision_Markov/index.html#aprendizaje_por_refuerzo) que cierra el capítulo de MDP).
+
+## Alcance del libro
+
+Como hemos comentado, la IA tiene muchas aproximaciones. Nosotros la vamos a tratar aquí como: 
+
+!!!def:#def-ia Inteligencia Artificial
+   Un _conjunto de metodologías automatizables (algorítmicas y verificables) para la resolución general de problemas para los que, normalmente, se presupone una mínima inteligencia para su resolución_.
+
+Sin embargo, debemos observar que en esta aproximación hay multitud de conceptos conocidos pero no formalizados, por lo que pueden resultar ambiguos: **problema**, **resolver**, **inteligencia**, **algorítmico**, **verificable**. 
+
+!!!att
+   Algunos de ellos pueden formalizarse (otros, no), pero ese esfuerzo se sale de los objetivos de este libro, tanto por extensión como por capacidad de profundizar en ellos, por lo que correremos el riesgo permanente de acudir a interpretaciones informales en nuestro viaje.
+
+## Sobre la Resolución de Problemas
+
+Sin lugar a dudas, una de las principales características que reconocemos en la inteligencia es la capacidad para resolver problemas. Si consideramos una inteligencia como la humana, a la habilidad para analizar los elementos intrínsecos de cada problema, que está presente también en muchas otras especies animales, se añade la **capacidad de abstraer, identificar y ordenar las acciones que se pueden realizar** sobre él para resolverlo. En un nivel incluso superior de abstracción, reconocible solo en las llamadas especies superiores, podemos considerar también la capacidad de determinar cuál puede ser, de entre los posibles métodos que se idean, el más adecuado, ya sea en términos de tiempo, de recursos, de seguridad para el individuo, etc. 
+
+De esta forma, identificamos una tripleta de capacidades: **análisis**, **abstracción** y **estrategia**, que sitúa el tema general de la resolución de problemas en el núcleo de la Inteligencia Artificial y, por ello, no resulta extraño que se consideren deseables para cualquier ente, artificial o no, que queramos que se comporte inteligentemente.
+
+Podemos pensar en una variedad de problemas que van desde cómo alcanzar una fuente de comida situada a cierta distancia, y a la que no se puede ir directamente, hasta cómo resolver un pequeño juego, como podría ser el famoso cubo de Rubik, o resolver un problema matemático, como encontrar la solución a una ecuación numérica o demostrar un teorema. En todos ellos, y tras un proceso de abstracción, encontramos elementos comunes que nos permiten asociar de forma general la **resolución de problemas** a algo como: 
+
+!!!def:# Resolución de Problemas
+   El proceso por el que, partiendo de una situación inicial y una tarea,  utilizando una colección de procedimientos explícitos y reproducibles, se detalla una sucesión de pasos que nos llevan hasta una situación final que llamamos **solución de la tarea**.
+
+Lo que consideremos, o no, *solución* dependerá del contexto concreto del problema, y puede ser, por ejemplo, el conjunto de acciones que nos llevan a cumplir cierta propiedad, el objetivo final alcanzado, o hacer una elección que verifique ciertas restricciones.
+
+!!!side:#
+   Por ejemplo, por el tipo de método que se muestra efectivo para su solución, o por las características de la solución obtenida, como su complejidad, su coste, su calidad, etc.
+Como estamos interesados en la generación de mecanismos automáticos que se puedan llamar *inteligentes*, no nos contentamos con resolver problemas individuales y dar para cada problema una solución independiente, sino que intentaremos buscar elementos comunes aplicables a una gran bolsa de problemas. De esta forma, es natural buscar una clasificación de los problemas $^#$ así como reconocer métodos y estrategias que puedan ser válidos de la forma más general posible. 
+
+!!!side:#
+   En forma de algoritmos o de heurísticas, en nuestro caso.
+Con este fin, y dentro de un proceso de **representación** que también se conoce como **modelado**, es deseable poder expresar las características de los problemas usando un lenguaje formal común a todos ellos para, posteriormente, proporcionar métodos y estrategias generales $^#$ con los que se obtengan soluciones a esos problemas con ciertas garantías.
+
+
+## ¿Qué es un Sistema de Representación?
+
+!!!note
+   Nuestro objetivo es buscar metodologías automatizables que no resuelvan únicamente instancias concretas de problemas, sino colecciones de instancias asociadas a problemas similares. 
+
+Para ello, hemos de disponer de conjuntos de problemas que puedan expresarse haciendo uso de un mismo **Sistema de Representación** con el fin de economizar esfuerzos para obtener algoritmos que usen un lenguaje común y prefijado, y así poder abordar una gran variedad de problemas de manera unificada.
+
+!!!def:# Sistema de Representación
+   Un **Sistema de Representación** es un espacio **formal**, $R$, sobre el que hay definido un lenguaje de manipulación que permite hablar de algoritmos matemáticos/computacionales que usan los elementos de $R$ como datos de _entrada_, _trabajo_ y _salida_.
+   
+   **Representar un problema**, $P$, en $R$ consiste en proyectar de manera _efectiva_ (automática y reproducible) los elementos constitutivos de $P$ en $R$, $\varphi_P:P\to R$, de forma que el problema de cálculo/decisión en las estructuras informales de $P$ se convierte en un problema de cálculo/decisión en las estructuras formales de $R$, y tal que:
+   
+   * Si $P$ es de decisión, la respuesta obtenida por la resolución de $\varphi_P(P)$ es la respuesta a $P$.
+   
+   * Si $P$ es de cálculo, la respuesta $x$ obtenida por la resolución de $\varphi_P(P)$ verifica que $\varphi_P^{-1}(x)$ es solución de $P$.
+   
+   $$\require{amscd}
+   \begin{CD}
+   P @>{\quad\text{resolverlo directamente}\quad}>{\text{no sabemos cómo}}> \text{solución de } P \\
+   @V{\varphi_P}V{\text{representar}}V @A{\text{interpretar}}A{\varphi_P^{-1}}A \\
+   \varphi_P(P) \in R @>{\quad\text{algoritmo } A_R\quad}>> A_R(\varphi_P(P)) \in R
+   \end{CD}$$
+
+Obsérvese que $\varphi_P$ depende de $P$, ya que la representación de $P$ la hacemos *ad-hoc* a partir de las características particulares de $P$. Un primer problema que se plantea es: ¿podemos obtener $\varphi$ que no dependa de $P$? Esto significaría disponer de un sistema automático de representación que funcionaría para todos los problemas imaginables. Por supuesto, este objetivo parece inalcanzable, pero merece la pena tenerlo como ideal a conseguir.
+
+### Sistemas de Representación Clásicos
+
+Algunos Sistemas de Representación clásicos que pueden resultar relativamente cercanos al alumno y que abordaremos en los primeros capítulos del libro son:
+
+* **Sistemas Lógicos**.
+* **Problemas de Satisfacción de Restricciones** (son como sistemas lógicos, pero con esteroides).
+* **Espacios de Estados** (discretos y continuos).
+
+En este libro comenzaremos trabajando sobre ellos (en el [**mapa del libro**](#mapa_del_libro), al final de este capítulo, se resume qué veremos en cada capítulo), y los mantendremos como sistemas de representación formal a lo largo de los restantes capítulos, así que en breve veremos ejemplos concretos de este tipo de representaciones y de algoritmos diseñados para ellos que permiten dar solución a los problemas representados.
+
+### Algunas aproximaciones asépticas de la IA
+
+En este sentido, y tras tener en cuenta cuál es el contexto más o menos formal en el que nos vamos a mover, hay dos aproximaciones (de distinta complejidad) de las que se encarga habitualmente la IA en su sentido más amplio:
+
+!!!note:Aproximación 1
+   Dado un sistema de representación adecuado, $R$, encontrar un algoritmo, $A_R$, de manera que si codificamos un problema $P$ en $R$ (como hemos comentado anteriormente), entonces $\varphi_P^{-1}\big(A_R(\varphi_P(P))\big)$ es una solución de $P$ (a veces, podemos contentarnos con obtener una *aproximación* de una solución).
+
+No se conoce una $\varphi$ general (que no dependa de $P$) capaz de tomar problemas cualesquiera y representarlos en $R$; de hecho, los problemas del mundo no son objetos formales, así que ni siquiera tiene sentido preguntarse si tal $\varphi$ es computable. Por eso, una vez obtenido $A_R$, tradicionalmente la tarea del experto en IA ha sido la de tomar problemas (o conjuntos de problemas) que presentan cierto interés y dar manualmente sus representaciones $\varphi_P$ en $R$, para poder aplicar posteriormente $A_R$.
+
+!!!side:#
+   Mejoras en tiempo y/o espacio, mejoras en su comprensibilidad, mejoras en su interpretabilidad, etc.
+Una vez encontrado $A_R$ queda después otra parte de la IA, con un carácter más cercano a la Ingeniería, que se encarga de modificar el algoritmo para mejorar el rendimiento sobre instancias del problema de cierto tamaño $^#$.
+
+La segunda aproximación, mucho más complicada, pero mucho más interesante (y que damos como dos versiones), sería:
+
+!!!note:Aproximación 2
+   * **Versión 1**: Encontrar sistemas de representación lo más generales posibles cuyas funciones de proyección sean computables para el mayor número de problemas posibles. 
+    
+   * **Versión 2**: Dar una familia de sistemas de representación y una función $\Phi$, computable, que, para un gran número de problemas, seleccione el sistema de representación sobre el que se deben proyectar, y proporcione la proyección asociada.
+   
+De esta forma, se pretende evitar la parte manual de la metodología anterior, haciendo que gran parte del proceso sea automatizable por completo, algo que consideramos más cercano a una inteligencia superior que la *simple* resolución de bolsas de problemas similares. 
+
+Obviamente, la facilidad para resolver un problema radica, pues, en la capacidad que tengamos para representarlo de forma más o menos adecuada, y se puede observar que algunas representaciones facilitan la tarea de resolver el problema mientras otras lo pueden complicar tremendamente. 
+
+!!!def:# Perspicacia
+   A la capacidad de buscar una representación adecuada para facilitar la resolución se le denomina **perspicacia**. 
+
+Así pues, mucha de la labor que hay detrás de la IA más general radica precisamente en dotar de perspicacia a las máquinas, porque ya hay muchos métodos de resolución posteriores que pueden funcionar relativamente bien.
+
+
+## Mapa del libro
+
+El libro se organiza en tres partes, precedidas de esta presentación y de un capítulo de introducción histórica. Las dos primeras responden a dos formas complementarias de abordar la resolución de problemas, y la tercera las reúne en el agente completo:
+
+* En la **parte I** (*Representación, Búsqueda y Optimización*), somos nosotros quienes **representamos** el problema en un sistema formal (la "perspicacia" la ponemos los humanos), y la IA proporciona algoritmos generales que lo resuelven. Es la **Aproximación 1** que acabamos de ver.
+* En la **parte II** (*Machine Learning* o Aprendizaje Automático), el sistema **aprende** a partir de **datos** una parte de la solución que no sabemos (o no queremos) programar explícitamente: una regla de clasificación, una función que predice un valor, una agrupación de los datos o una forma de generar datos nuevos. En cierto modo, es un paso hacia la **Aproximación 2**: automatizar también la construcción de la representación.
+* En la **parte III** (*Agentes Inteligentes*), las piezas anteriores se combinan en **agentes** completos que perciben, deciden y actúan en un entorno, y que se comunican, se coordinan y compiten con otros agentes: cómo se organiza un agente por dentro (su arquitectura), cómo se entienden varios agentes entre sí, qué ocurre cuando cada uno persigue sus propios intereses, cómo surgen comportamientos colectivos complejos de la interacción de muchos agentes simples y, por último, qué cambia cuando el razonamiento de un agente lo hace un **modelo de lenguaje** (LLM) y cuando varios de esos agentes trabajan juntos.
+
+| Capítulo | Tipo de problema | Representación / modelo | Métodos principales | Tipo de agente |
+|---|---|---|---|---|
+| **Parte I: Representación, Búsqueda y Optimización** | | | | |
+| Lógica Proposicional | Deducir consecuencias, comprobar la consistencia de un conocimiento | Fórmulas proposicionales, formas clausales | Tablas de verdad, DPLL | Basado en conocimiento |
+| Lógica de Primer Orden | Razonar sobre objetos, sus propiedades y relaciones | Términos, predicados, cuantificadores; cláusulas de Horn | Unificación, programación lógica (Prolog), resolución | Basado en conocimiento |
+| Representación del Conocimiento | Organizar el conocimiento de un dominio en categorías y relaciones, y razonar con él | Redes semánticas, lógicas descriptivas (TBox y ABox), grafos de conocimiento | Herencia por defecto, tableaux, consultas con patrones y reglas | Basado en conocimiento |
+| Satisfacción de Restricciones | Encontrar valores que cumplan un conjunto de condiciones | Variables, dominios y restricciones | Backtracking, comprobación anticipada, AC-3, GAC | Basado en objetivos |
+| Espacios de Estados | Encontrar una secuencia de acciones que lleve a un objetivo | Estados y transiciones (grafo) | BFS, DFS, profundización iterativa, A\*, IDA\*, búsqueda bidireccional, bases de patrones; búsqueda AND-OR (acciones no deterministas) | Basado en objetivos |
+| Planificación | Encontrar un plan a partir de una descripción simbólica del mundo | Hechos y acciones con precondiciones y efectos (STRIPS, PDDL) | Progresión, regresión, heurísticas del problema relajado | Basado en objetivos |
+| Adversarios e Incertidumbre | Decidir cuando hay un oponente o azar | Árboles de juego, procesos de decisión de Markov | Minimax, poda α-β, Expectimax, MCTS | Basado en utilidad (multiagente, estocástico) |
+| Razonamiento Probabilístico | Razonar con información incompleta: estimar lo que no se ve a partir de lo que se observa | Variables aleatorias, redes bayesianas, modelos ocultos de Markov | Regla de Bayes, eliminación de variables, muestreo, intervenciones y ajuste por puerta trasera, Naive Bayes, filtrado y Viterbi | Basado en modelos (con incertidumbre) |
+| Procesos de Decisión de Markov | Decidir en secuencia cuando las acciones tienen efectos inciertos | Estados, acciones, transiciones probabilísticas y recompensas; estados de creencia (POMDP) | Iteración del valor y de la política, PBVI y QMDP, Q-learning, SARSA, REINFORCE | Basado en utilidad (que aprende, con aprendizaje por refuerzo) |
+| Búsqueda por Optimización | Encontrar la mejor solución según una medida de calidad | Función a optimizar sobre un espacio de soluciones | Ascenso de colinas, Templado Simulado, algoritmos genéticos, descenso por gradiente | Basado en utilidad |
+| **Parte II: Machine Learning** | | | | |
+| Fundamentos de ML | Aprender una hipótesis a partir de ejemplos | Datos, espacio de hipótesis, función de pérdida | Minimización del error, evaluación de modelos | Que aprende |
+| Metodología Experimental | Comparar algoritmos y modelos con rigor | Repeticiones, intervalos de confianza, pruebas emparejadas | Bootstrap, pruebas de permutación, validación anidada | Que aprende |
+| Modelos Básicos | Regresión, clasificación y agrupamiento | Modelos lineales, ejemplos almacenados, hiperplanos de margen máximo, centroides | Regresión lineal y logística, kNN, máquinas de vectores soporte (SMO, núcleos), K-medias | Que aprende |
+| Clusterización | Agrupar datos sin etiquetas | Distancias, densidades y mezclas de gaussianas | K-medias, DBSCAN, AGNES, EM | Que aprende |
+| Reducción de Dimensionalidad | Describir los datos con menos características, visualizarlos | Proyecciones lineales, distancias, vecindarios | PCA, LDA, MDS, t-SNE | Que aprende |
+| Árboles de Decisión | Clasificar con reglas interpretables | Árboles de preguntas sobre atributos | ID3/C4.5, poda, bosques aleatorios, AdaBoost y gradient boosting | Que aprende |
+| Recomendación y Detección de Anomalías | Recomendar, encontrar lo que no encaja | Matriz de valoraciones, factores latentes, puntuaciones de anomalía | Factorización de matrices, vecinos, bosques de aislamiento | Que aprende |
+| Diferenciación Automática | Calcular el gradiente exacto de cualquier programa | Grafo de computación, cinta, números duales | Modo directo y modo inverso (la retropropagación) | Que aprende |
+| Redes Feed-Forward | Aproximar funciones complejas | Capas densas de neuronas y funciones de activación | Descenso por gradiente estocástico, retropropagación, regularización | Que aprende |
+| Redes Convolucionales | Percibir: reconocer imágenes | Convoluciones, *pooling*, mapas de características | Retropropagación a través de la convolución, de LeNet a ResNet | Que aprende |
+| Redes Generativas | Generar datos nuevos, aprender representaciones | Espacio latente, *embeddings* | Autoencoders, Word2Vec, VAE, GAN (un juego minimax), difusión | Que aprende |
+| Transformers | Modelar secuencias: predecir la ficha siguiente de un texto | Secuencias como matrices, atención, *embeddings* y posición | Atención multicabeza con máscara causal, conexiones residuales, normalización, generación con temperatura | Que aprende |
+| Explicabilidad y Equidad | Explicar las decisiones de un modelo y comprobar si trata igual a todos los grupos | Funciones de predicción vistas desde fuera; tasas por grupo | Importancia por permutación, dependencia parcial, LIME, valores de Shapley, criterios de equidad y umbrales por grupo | (transversal) |
+| **Parte III: Agentes Inteligentes** | | | | |
+| Arquitecturas de Agentes | Organizar un agente completo que percibe, decide y actúa | Bucle percibir-decidir-actuar, reglas, capas, creencias-deseos-intenciones | Reglas condición-acción, subsunción, planificación y replanificación, BDI | Todos: de reactivos a basados en utilidad |
+| Comunicación entre Agentes | Coordinar agentes autónomos sin control central | Mensajes (actos de habla), protocolos como autómatas | Contract Net, subastas, consenso | Multiagente (cooperativo) |
+| Sistemas Multiagente | Decidir cuando el resultado depende de lo que hagan los demás | Juegos en forma normal, juegos repetidos, coaliciones, simulación | Equilibrio de Nash, minimax, torneos de Axelrod, valor de Shapley, organizaciones y normas sociales | Multiagente (cada uno con sus intereses: compiten o cooperan) |
+| Sistemas Complejos y Emergencia | Entender comportamientos globales que surgen de muchas interacciones locales | Autómatas celulares, modelos basados en agentes, redes complejas | Simulación, bandadas, colonias de hormigas, percolación, Hopfield, autómatas celulares neuronales | Muchos agentes simples (sin razonamiento) |
+| Agentes basados en LLM | Construir agentes cuyo razonamiento lo hace un modelo de lenguaje | Mensajes, herramientas, memoria y documentos en lenguaje natural | ReAct, salida estructurada, RAG, generar y verificar con IA clásica | Basado en objetivos (deliberativo, con un LLM) |
+| Sistemas de Agentes LLM | Repartir el trabajo entre varios agentes LLM con seguridad | Mensajes entre agentes, código generado, flujos | Router, orquestador, traspasos, CodeAct aislado, defensa frente a inyecciones, LLM como juez | Multiagente (cooperativo, con LLM) |
+
+El libro termina con un [**epílogo**](../Epilogo/index.html), que vuelve al concepto de agente para ver lo que se ha construido y hacia dónde apunta la IA actual (en particular, la combinación de aprendizaje y razonamiento), y con cuatro **apéndices** de consulta: los [fundamentos matemáticos](../Fundamentos_Matematicos/index.html) que se usan a lo largo del libro, y tres guías de Julia: [programar en Julia](../Programar_en_Julia/index.html), [gráficos con Plots](../Graficos_con_Plots/index.html) e [instalar Julia y gestionar sus paquetes y entornos](../Instalar_Julia/index.html).
+
+Las partes no son independientes: el aprendizaje automático se formula como un problema de **optimización** (minimizar una función de pérdida), los árboles de decisión se construyen con una **búsqueda** voraz, la búsqueda de vecinos de kNN o las redes generativas antagónicas (un juego **minimax**) usan ideas de la primera parte y, a su vez, las técnicas de aprendizaje se usan para obtener heurísticas, funciones de evaluación o políticas para los algoritmos de búsqueda (como en AlphaGo). 
+
+Los algoritmos de cada capítulo están implementados en Julia, desde cero y con el mismo vocabulario que la teoría, en las **librerías del libro**, y cada capítulo tiene sus prácticas con ejemplos que las usan: la página [Julia: librerías y prácticas](../../Julia/index.html) indica qué librería y qué prácticas corresponden a cada capítulo, y reúne las guías de Julia y los [proyectos](../../Julia/Proyectos/index.html) que combinan varios capítulos. Si nunca has usado Julia, la práctica `Introduccion_a_Julia.jl` (en `Julia/Practicas/Presentacion`) es el recorrido mínimo para leer y usar esas librerías, con ejemplos sacados de ellas. 
+
+Además, casi todos los capítulos incluyen bloques de código **ejecutables** desde la propia página, que se pueden modificar y volver a ejecutar; para ello basta con instalar Julia, descargar el paquete de prácticas y arrancar el servidor del libro, como se explica en [Empieza aquí](../../Julia/empieza.html). 
+
+También puedes ver de un vistazo todos los conceptos del libro, dónde se explican y de qué dependen en el [mapa de conceptos](../../Mapa/index.html).
+
+## Referencias
+
+<div class="referencias" data-lecturas="russell2020,mitchell2019,nilsson2009"></div>

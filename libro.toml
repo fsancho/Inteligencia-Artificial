@@ -1,0 +1,53 @@
+# libro.toml — LA CONFIGURACIÓN DE ESTE LIBRO (PLAN_PANEL.md, fase 6 bis)
+#
+# Todo lo que es propio de este libro y no del sistema que lo mantiene: lo leen el servidor del libro, el panel y las
+# herramientas. Va en git y en el paquete de prácticas, así que NUNCA lleva claves: el servidor de modelos de lenguaje
+# y su clave están en llm.toml, que es de cada persona (ver llm.toml.ejemplo).
+#
+# Lo que tiene que estar escrito en ficheros estáticos (el título en md/tema.js y en la portada, el autor de la portada)
+# lo escribe desde aquí la tarea del panel «Aplicar la configuración del libro» (herramientas/configuracion/aplicar.jl).
+
+[libro]
+titulo = "Inteligencia Artificial en Julia"
+# (se muestra bajo el título de la portada; puede llevar HTML sencillo)
+subtitulo = "Un libro abierto de Inteligencia Artificial que  recorre desde los Fundamentos <br> hasta Agentes Inteligentes, y con implementaciones independientes en Julia."
+autor = "Fernando Sancho Caparrini"
+autor_url = "https://www.cs.us.es/~fsancho"
+# (el año del © en el pie de las páginas)
+anio = "2026"
+afiliacion = "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla"
+idioma = "es"
+# nombre en clave del proyecto: el del paquete de prácticas (carpeta y .zip) y el de las variables de entorno IAJ_*
+nombre_clave = "IAJulia"
+licencia_textos = "CC BY-NC-SA 4.0"
+licencia_codigo = "MIT"
+# (en el manifiesto libro.json)
+edicion = "2026-27 (libro vivo: cada curso académico se marca con una etiqueta de git)"
+
+[web]
+# dónde se publica el libro (el paquete de prácticas abre esta web al arrancar el servidor)
+url = "https://fsancho.github.io/Inteligencia-Artificial/"
+# webs a las que el servidor del libro permite ejecutar código (además de él mismo); IAJ_ORIGENES añade más
+origenes = ["https://www.cs.us.es", "https://fsancho.github.io"]
+# lo que NO se publica, además de lo que nunca se publica (herramientas, notas de trabajo, entorno…): comodines desde la raíz
+excluir = ["archivar/*", "examenes/*", "Julia/Practicas/datasets/mnist_*.csv"]
+publicar_en = "https://github.com/fsancho/Inteligencia-Artificial"
+
+[codigo]
+lenguaje = "julia"
+librerias = "Julia/IALib"
+practicas = "Julia/Practicas"
+proyectos = "Julia/Proyectos"
+
+[modelos]
+# El modelo de lenguaje de cada herramienta (el SERVIDOR y la clave, en llm.toml). Vacío = el del llm.toml.
+generar = "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp"   # resúmenes, usos y preguntas de autoevaluación
+juez = "gpt-oss:120b"                                            # segunda opinión de las preguntas de opción múltiple y juez de comparar.jl (asistente)
+pegamento = "gpt-oss:120b"                                       # textos de enlace de los itinerarios (gemma4:31b hasta el 26-11-2026, retirado de LLAMUS)
+asistente = ""                                                   # «Pregunta al libro» y «¿Por qué falla?» (IAJ_ASISTENTE_MODELO manda)
+
+[asistente]
+# Cómo se presenta el libro en las instrucciones del asistente: «Eres el asistente del libro «<titulo>», <descripcion>.»
+descripcion = "un libro universitario de Inteligencia Artificial con librerías propias en Julia"
+# (se añade en las instrucciones de «¿Por qué falla?»)
+lectores = "Muchos de sus lectores ven Julia por primera vez."

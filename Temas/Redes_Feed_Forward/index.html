@@ -1,0 +1,1073 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Redes Neuronales Feed-Forward
+
+
+
+## Introducción
+
+Las redes neuronales se han convertido en uno de los ejes centrales del aprendizaje automático (originalmente supervisado, pero ahora también para el no supervisado). [Como hemos visto](../Fundamentos_de_ML), el aprendizaje supervisado se basa en el ajuste de los parámetros del modelo usando explícitamente una relación conocida a priori entre datos de entrada y de salida de una muestra dada, y que su relación funcional (posiblemente muy complicada) debe aproximarse teniendo en cuenta que los datos pueden ser ruidosos. 
+
+!!!side:#
+    Gran parte de la analogía de las redes neuronales artificiales procede obviamente de las redes de neuronas biológicas y los axones del sistema nervioso y el cerebro, aunque las dependencias o conexiones implementadas por los axones son en general mucho más complicadas (y aún desconocidas en gran parte) que las que se implementan en las artificiales.
+![](img/red_capas.png width=40% align=right) El objetivo que se persigue con una Red Neuronal Artificial $^#$ es definir una función que tome un vector como entrada y produzca un vector como salida, siguiendo un flujo de cálculo similar al que muestra la figura adyacente. Cuando analizamos el proceso de cálculo según el flujo que siguen los datos (siguiendo las aristas) y las operaciones concretas que se efectúan sobre ellos (realizadas en los nodos) decimos que estamos trabajando sobre un **Grafo de Computación**.
+
+!!!side:#
+    Para simplificar la representación, mostramos en la imagen solo algunas de las dependencias que se dan entre neuronas.
+En un grafo así, los nodos representan funciones de números reales, las flechas indican dependencias de entrada/salida y los rectángulos agrupan un conjunto de números en vectores. Entre los vectores de entrada y salida (nodos en azul) hay un conjunto de niveles, o **capas** (como se llaman en el lenguaje de las redes neuronales), que se dicen *ocultas* (porque no tienen contacto con el exterior, nodos en rojo) y que están dispuestas de forma que la capa de entrada influye solo en la primera capa oculta, cada capa oculta influye solo en la siguiente capa oculta, y solo la última capa oculta influye en la capa de salida $^#$. 
+
+Por supuesto, se pueden plantear dependencias más generales, y han sido investigadas en multitud de trabajos. De hecho, hoy en día es más habitual trabajar con estructuras más complejas que esta simple ordenación secuencial del flujo, aunque para la mayoría de los modelos sigue siendo común que se agrupen en capas. La razón computacional para ello es que hace que la configuración de la red neuronal sea mucho más fácil de ajustar que en el caso general, cuando se permiten, por ejemplo, dependencias cíclicas (lo que se denomina genéricamente como **redes recurrentes**). El campo del aprendizaje profundo (**Deep Learning**) surge precisamente del estudio y manipulación de las redes neuronales que tienen muchas capas ocultas. 
+
+En este capítulo veremos la estructura de las redes neuronales con detalle, repasaremos un resultado importante que asegura que su uso no es descabellado, veremos cómo se entrenan, y desarrollaremos una versión muy simple, pero completa, de una implementación en Julia que permitirá atacar problemas de aproximación con las redes diseñadas.
+
+## Funcionamiento básico y representación matricial
+
+El funcionamiento básico de una red neuronal como máquina de cálculo, con los elementos anteriores, es el siguiente:
+
+1. **Entrada de Datos:** El funcionamiento de una red neuronal comienza por la capa de entrada, que recibe datos en forma de vector numérico. Cada nodo en esta capa representa una característica individual de los datos de entrada.
+
+2. **Peso y Sesgo:** Cada conexión entre nodos tiene un peso asociado. Además, cada nodo recibe también un sesgo, que es una constante ajustable.
+
+3. **Suma Ponderada:** Cada nodo calcula la suma ponderada (usando los pesos de las conexiones como medio de ponderación) de los valores de los nodos entrantes hacia él, así como de su sesgo.
+
+4. **Función de Activación:** Después de calcular la suma ponderada, también en cada nodo se aplica una *función de activación* al resultado, que tiene como objetivo introducir no linealidad en la red, permitiendo así que pueda calcular funciones con una elevada complejidad.
+
+5. **Capa de Salida:** Los valores calculados en la capa de salida representan el cálculo final realizado por la red neuronal, y será usado para realizar las predicciones o clasificaciones de la misma (dependiendo del tipo de problema que esté resolviendo la red).
+
+!!!side:#
+    En la animación se muestra cómo el cambio de pesos y sesgos afecta al resultado que devuelve el nodo, que es la combinación del proceso de agregación y de la función de activación, como explicitaremos más adelante.
+De forma individual, cada uno de los nodos (neuronas) podría representar su funcionamiento de la siguiente forma $^#$:
+
+![](img/neurona_pesos.gif width=75%)
+
+La complejidad del modelo se pone de manifiesto cuando tenemos en cuenta que no disponemos de un solo nodo, sino de un conjunto de nodos en la misma capa que reciben simultáneamente todos los datos de la capa anterior y los procesan en paralelo devolviendo un vector de resultados. 
+
+!!!note
+   De esta forma, una sola capa se convierte en un tipo especial de función que transforma vectores en vectores.
+   
+!!!side:#
+    La función de activación $σ$ se aplica después, a cada componente del resultado de la suma ponderada.
+La formalización de este proceso entre capas se puede simplificar enormemente si se utiliza una representación adecuada. La siguiente imagen muestra cómo se forma y usa la matriz de pesos asociada a una sola capa $^#$:
+
+![](./img/capa_matricial.png width=80%)
+
+!!!side:#
+    Una operación implementada paralelamente en muchos dispositivos de cálculo, como las [GPUs](https://es.wikipedia.org/wiki/GPGPU).
+Esta representación muestra muchas ventajas. La primera de ellas es que permite una notación compacta en la que podemos aplicar todas las herramientas que conocemos del Álgebra Lineal. Además, permite paralelizar las operaciones sobre el vector de entrada y hacer el cálculo simultáneamente sobre un conjunto de datos de entrada haciendo uso del producto de matrices $^#$:
+
+![](./img/capa_matricial_lote.png width=80%)
+
+Trabajar con varias capas es tan sencillo como componer estos productos (y las diversas funciones de activación) de forma natural:
+
+![](./img/red_composicion.png width=45%)
+
+### Feed Forward
+
+Vamos a comenzar por el paso de evaluación de una red neuronal, es decir, una especificación completa y formal de cómo una red calcula valores de salida a partir de valores de entrada. Para ello, aprovechando la estructura en capas, nos centraremos en especificar cómo funciona capa a capa. 
+
+Denotamos la salida (activación) vectorial de una capa cualquiera, $L_k$, por $𝐚^{(k)}$. La acción de la capa $L_k$ viene dada por la aplicación de una función lineal (o más precisamente, una función afín) y, a continuación, una función no lineal aplicada elemento a elemento sobre el vector resultante:
+
+$$𝐚^{(k)} = σ(W^{(k)}𝐚^{(k-1)} + 𝐛^{(k)}),$$
+
+con $𝐚^{(0)} = 𝐱$ (la entrada de la red), donde la matriz $W^{(k)}$ se denomina **matriz de pesos**, el vector $𝐛^{(k)}$ contiene los denominados **sesgos**, y la **función de activación** $σ∶ ℝ → ℝ$ se aplica elemento a elemento a su argumento, es decir:
+$$\sigma(y_1,\dots,y_n)=(\sigma(y_1),\dots, \sigma(y_n))$$
+
+!!!side:#
+     La composición de funciones lineales es lineal.
+Una característica importante de las redes neuronales es que la función de activación no es lineal. Si fuera lineal, toda la red no sería más que una función lineal escrita como una complicada composición de funciones lineales $^#$. 
+
+Hay dos consideraciones principales importantes para la elección de la función de activación: 
+1. En primer lugar, debe facilitar el cálculo de la relación funcional entre los vectores de entrada y salida que tenemos y, 
+2. En segundo lugar, debe ser adecuada para posibilitar y facilitar los cálculos necesarios para el aprendizaje que veremos más adelante. 
+
+!!!side:#
+    Un ejemplo lo encontraremos en el problema de reconocimiento de escritura a mano que veremos más adelante.
+El primer requisito suele ser difícil de satisfacer a priori, ya que depende de la complejidad de la función que queremos aproximar $^#$.
+
+El segundo requisito es especialmente importante, ya que una mala elección de la función de activación puede multiplicar la complejidad del ajuste de parámetros de la red hasta hacerlo imposible (un problema especialmente acuciante para redes neuronales profundas).
+
+!!!side:#
+    ![](img/activaciones.png width=100%)
+
+    Las diversas funciones de activación y sus derivadas difieren sustancialmente en cuanto a su comportamiento lejos del $0$. Por ejemplo, la derivada de la función sigmoidea, $σ_1$, se hace pequeña lejos de cero, lo que impide el aprendizaje por descenso de gradiente en redes profundas, ya que, como veremos, las derivadas pequeñas se multiplican, dando lugar a gradientes diminutos y, por tanto, a un aprendizaje lento. La leaky RELU, $σ_2$, elude este problema y todavía permite el aprendizaje para $x < 0$ (salvo que el parámetro $α$ sea demasiado pequeño), a diferencia de la RELU normal, $σ_3$.
+Varias opciones populares de funciones de activación son las siguientes (la figura al margen $^#$ muestra otras muchas opciones habituales):
+
+1. Función *sigmoidea* o *función logística*: ${\displaystyle σ_1(x) =\frac{1}{1 + e^{−x}}}$.
+
+2. *Leaky rectifier* (leaky RELU): $σ_2(x) = \begin{cases} 
+			x, & \text{si }x≥0\\
+            αx, & \text{si } x < 0
+		 \end{cases}$, donde $0\leq \alpha << 1$.
+         
+3. *Rectificador* (RELU): $σ_3(x) = \max(x, 0)$.
+
+4. *Rectificador suave*: $σ_4(x) = \ln(1 + e^x)$.
+
+5. *Tangente hiperbólica*: ${\displaystyle σ_5(x) = \tanh(x) = \frac{e^x-e^{-x}}{e^x+e^{-x}}}$.
+
+Por supuesto, también es posible utilizar diferentes funciones de activación en diferentes capas y utilizar capas con diferentes conexiones entre las neuronas. De hecho, esta posibilidad se ha aprovechado mucho en el diseño de redes neuronales, por ejemplo, en las **redes neuronales convolucionales**, pero será algo en lo que no entraremos en este capítulo con el fin de simplificar los cálculos y la implementación.
+
+!!!code: Pruébalo: las funciones de activación y sus derivadas
+   Cada activación de [`NN.jl`](../../Julia/IALib/NN.jl) guarda la función (`.f`) y su derivada (`.d`), que necesitará la retropropagación. A la izquierda, las funciones; a la derecha, sus derivadas: la de la sigmoide nunca pasa de $0{,}25$ y es casi $0$ lejos del origen (la neurona se **satura** y aprende muy despacio), mientras que la de ReLU vale $1$ para cualquier entrada positiva.
+
+   ~~~~ Julia live
+   include("NN.jl")            # la librería de redes neuronales (módulo NN)
+   using .NN
+   include("Vis.jl")    # dibujos
+
+   zs = collect(-5:0.05:5)
+   juntar(dibujar_curvas(["sigmoide" => sigmoid.f(zs), "tanh" => tanh_act.f(zs), "ReLU" => relu.f(zs)];
+                         x = zs, xlabel = "z", ylabel = "σ(z)", titulo = "Funciones de activación", ylims = (-1.2, 2)),
+          dibujar_curvas(["sigmoide" => sigmoid.d(zs), "tanh" => tanh_act.d(zs), "ReLU" => relu.d(zs)];
+                         x = zs, xlabel = "z", ylabel = "σ'(z)", titulo = "Sus derivadas"))
+   ~~~~
+
+
+### Interpretando la salida
+
+La salida de todas estas funciones de activación es de valor real. Por lo tanto, cuando se realiza una regresión (se aproxima una función que da valores númericos reales) utilizando una red neuronal, la capa de salida proporciona un resultado directo. 
+
+Sin embargo, en los problemas de clasificación, donde la salida de la red debe ser una de las clases discretas disponibles, la salida debe discretizarse, y tenemos varias opciones para ello:
+
+!!!side:#
+    Por ejemplo, si la función de activación es $σ_1$ y el modelo debe diferenciar dos clases, entonces se sugiere la discretización $([0, \frac{1}{2}], (\frac{1}{2}, 1])$; si la función de activación es $tanh$ y hay que diferenciar tres clases, entonces se sugiere la discretización $([-1, -\frac{1}{3}], (-\frac{1}{3}, \frac{1}{3}], (\frac{1}{3}, 1])$.
+* Si el número de clases es pequeño, es conveniente discretizar la salida de la función de activación de una sola neurona en la capa de salida $^#$.
+
+!!!side:#
+    Así haremos en el ejemplo del reconocimiento de dígitos manuscritos: trabajamos con una red con $10$ neuronas en la capa de salida, indexadas de $0$ a $9$, y el índice de la neurona con mayor activación indicará la clasificación de la imagen de entrada.
+* Por otro lado, si el número de clases es relativamente grande, entonces es mucho mejor asignar una clase a cada neurona de la capa de salida y considerar que el índice de la neurona con el mayor valor de la función de activación es la clasificación del vector de entrada $^#$.
+
+!!!side:#
+    El hecho de que una función de activación sea diferenciable solo en casi todas partes (como es el caso de la RELU) no plantea un problema en la práctica, ya que podemos simplemente utilizar el límite de la izquierda o de la derecha en su lugar en cualquier punto donde la derivada no esté definida. 
+Las redes neuronales que hacen uso de las activaciones que hemos visto son funciones diferenciables (en casi todos los puntos) $^#$. Es una característica importante que los problemas discretos, como los de clasificación, se formulen de forma que el aprendizaje se convierta en la optimización de una función diferenciable, que es mucho más fácil de resolver computacionalmente que un problema de optimización discreto. 
+
+!!!code:# Julia
+   <details>
+   Desde el punto de vista de la implementación en Julia, la librería del libro, [`NN.jl`](../../Julia/IALib/NN.jl) (con ejemplos de uso en [`Ejemplos_NN.jl`](../../Julia/Practicas/Redes_Feed_Forward/Ejemplos_NN.jl)), define un módulo llamado `NN` y una estructura de datos, `Activation`, con tres campos: un `nombre`, `f`, que contiene la función de activación, y `d`, la derivada de esa función. Ambas reciben la **matriz** $Z$ de preactivaciones de la capa (una columna por ejemplo) y se aplican elemento a elemento (el `.` de Julia). Como ejemplo, mostramos la *sigmoide* y la *ReLU* (la librería incluye también `tanh_act`, `lineal` y `softmax_act`). Los números son de tipo `Float32` (`F`), el habitual en aprendizaje profundo, y todo está escrito en Julia puro.
+
+   ```julia
+   module NN
+
+   using LinearAlgebra, Random, Printf, Serialization
+
+   const F = Float32
+
+   struct Activation
+       nombre::String
+       f::Function   # Z ↦ A = σ(Z)
+       d::Function   # Z ↦ σ'(Z), elemento a elemento
+   end
+
+   # Sigmoide: σ(x) = 1/(1+e^(-x))
+   sigma(x) = one(x) / (one(x) + exp(-x))
+   sigmad(x) = sigma(x) * (one(x) - sigma(x))            # σ'(x) = σ(x)(1 - σ(x))
+   const sigmoid = Activation("σ", Z -> sigma.(Z), Z -> sigmad.(Z))
+
+   # ReLU: max(0, x)
+   reluf(x) = max(x, zero(x))
+   relud(x) = x > zero(x) ? one(x) : zero(x)
+   const relu = Activation("ReLU", Z -> reluf.(Z), Z -> relud.(Z))
+   ```
+
+   Cada capa densa (totalmente conectada) es una estructura `Dense` que guarda su matriz de pesos $W$ y su vector de sesgos $𝐛$, su función de activación y, para poder retropropagar después, la entrada, la preactivación $𝐳$ y la activación $𝐚$ del último cálculo, además de los gradientes `dW` y `db`. Una red, `Network`, no es más que una **lista de capas** y una función de coste.
+
+   El constructor de `Dense` solo requiere los tamaños de entrada y salida de la capa (y su activación). Los pesos se inicializan con números aleatorios distribuidos normalmente, y los sesgos a $0$. Si una matriz de pesos es grande, su producto con la salida de la capa anterior tiende a ser grande también, lo que dificulta el aprendizaje con funciones de activación cuyas derivadas son pequeñas para argumentos grandes. Por lo tanto, se escalan las matrices de pesos (inicialización de *Xavier* [@glorot2010], para sigmoide y tanh, o de *He* [@he2015], para ReLU) de forma que los productos de las matrices de pesos con las entradas mantengan una varianza similar a la de las entradas.
+
+   ```julia
+   mutable struct Dense <: Capa
+       W::AbstractMatrix{F}         # (AbstractMatrix: cualquier tipo de matriz de números F)
+       b::AbstractVector{F}
+       activation::Activation
+       entrada::AbstractMatrix{F}   # A_prev (n_entrada × m)
+       Z::AbstractMatrix{F}         # preactivación (n_salida × m)
+       A::AbstractMatrix{F}         # activación (n_salida × m)
+       dW::AbstractMatrix{F}
+       db::AbstractVector{F}
+   end
+
+   function Dense(n_entrada::Int, n_salida::Int, act::Activation = sigmoid; init::String = "xavier")
+       escala = init == "xavier" ? sqrt(F(2) / (n_entrada + n_salida)) :
+                init == "he"     ? sqrt(F(2) / n_entrada) : F(0.01)
+       W = randn(F, n_salida, n_entrada) .* escala
+       b = zeros(F, n_salida)
+       vacia = Matrix{F}(undef, 0, 0)
+       return Dense(W, b, act, vacia, vacia, vacia, zero(W), zero(b))     # zero(W): ceros como W
+   end
+
+   mutable struct Network
+       capas::Vector{Capa}
+       cost::Cost
+   end
+
+   # Atajo para redes densas: tamaños de las capas y una activación por capa
+   function Network(dims::Vector{Int}, acts::Vector{Activation}; cost = nothing, init::String = "xavier")
+       length(acts) == length(dims) - 1 || error("Hace falta una activación por cada capa ($(length(dims) - 1))")
+       capas = [Dense(dims[i], dims[i+1], acts[i]; init = init) for i in 1:length(dims)-1]
+       return Network(capas; cost = isnothing(cost) ? coste_por_defecto(capas) : cost)
+   end
+   ```
+   </details>
+
+!!!side:#
+     Es decir, la red neuronal calcularía una función $f:\mathbb{R}^{100}\to \mathbb{R}$.
+!!!ejemplo:# Creación de una red neuronal
+   Una vez definidas estas estructuras de datos, podemos construir nuestra primera red neuronal ejecutando, por ejemplo (este bloque y los demás bloques ejecutables de la página se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html); el primero carga la librería):
+   ~~~~ Julia live
+   include("NN.jl")        # la librería de redes neuronales (módulo NN)
+   using .NN
+
+   red = Network([100, 10, 1], [sigmoid, sigmoid])
+   # o, capa a capa:  Network([Dense(100, 10, sigmoid), Dense(10, 1, sigmoid)])
+   resumen(red)
+   ~~~~
+   que genera una red con una entrada de $100$ valores, una capa oculta de $10$ neuronas y una capa de salida con $1$ neurona $^#$. La entrada no calcula nada, así que la librería solo guarda las otras dos capas: `resumen(red)` las muestra como capas 1 y 2, con su número de parámetros ($100 \cdot 10 + 10 = 1\,010$ en la capa oculta y $10 + 1 = 11$ en la de salida).
+
+La evaluación de una red neuronal se denomina comúnmente **feed forward**, porque solo se sigue un proceso de avance en la propagación de los valores por la red. 
+
+!!!code:# Julia
+   <details>
+   Para implementar este proceso, cada capa sabe calcular su salida a partir de la de la capa anterior (`forward!`): la activación de la capa anterior se transforma linealmente ($𝐳 = W𝐚 + 𝐛$) y, a continuación, se aplica la función de activación. Como en la representación matricial que hemos visto, `A_prev` es una matriz con **un ejemplo por columna**, de modo que la capa procesa un lote completo de ejemplos con un solo producto de matrices. La capa guarda `Z` y `A` porque los necesitará la retropropagación (de ahí el `!` del nombre: la función modifica la capa):
+
+   ```julia
+   function forward!(c::Dense, A_prev::AbstractMatrix)
+       c.entrada = A_prev
+       c.Z = c.W * A_prev .+ c.b          # combinación lineal
+       c.A = c.activation.f(c.Z)          # activación
+       return c.A
+   end
+   ```
+
+   La red solo tiene que encadenar sus capas con un bucle:
+
+   ```julia
+   function forward!(net::Network, X::AbstractArray, rango = 1:length(net.capas))
+       A = X
+       for l in rango
+           A = forward!(net.capas[l], A)
+       end
+       return A
+   end
+   ```
+
+   Para usar la red desde fuera, `predecir(red, X)` recibe los datos como en el resto de prácticas de ML (**un ejemplo por fila**), los traspone, hace el *feed forward* y devuelve una fila (o un número) por ejemplo; `clasificar(red, X)` discretiza esa salida como se ha explicado en la sección anterior (umbral $\frac{1}{2}$ si hay una sola neurona de salida, o la neurona de mayor activación si hay varias).
+   </details>
+
+!!!code: Pruébalo: el *feed forward*, a mano y con la librería
+   Una red $2 \to 3 \to 1$ con pesos al azar. Con las matrices de pesos y los vectores de sesgos de sus capas (`red.capas[k].W` y `.b`) se calcula a mano $𝐚^{(1)} = σ(W^{(1)}𝐱 + 𝐛^{(1)})$ y $𝐚^{(2)} = σ(W^{(2)}𝐚^{(1)} + 𝐛^{(2)})$, y se compara con lo que devuelve `predecir`. En el segundo bloque, cuatro entradas a la vez: una sola multiplicación de matrices por capa (las entradas, como columnas de una matriz $2 \times 4$).
+
+   ~~~~ Julia live
+   include("NN.jl")
+   using .NN
+   using Random
+
+   Random.seed!(1)
+   red_ff = Network([2, 3, 1], [sigmoid, sigmoid])
+   capa1, capa2 = red_ff.capas
+   println("W⁽¹⁾ (3×2) = ", round.(capa1.W, digits = 2), "    b⁽¹⁾ = ", round.(capa1.b, digits = 2))
+
+   x = [1.0, -2.0]                                    # una entrada con 2 características
+   a1 = sigmoid.f(capa1.W * x .+ capa1.b)             # capa oculta: 3 valores
+   a2 = sigmoid.f(capa2.W * a1 .+ capa2.b)            # capa de salida: 1 valor
+   println("Capa oculta, a mano:   ", round.(a1, digits = 4))
+   println("Salida, a mano:        ", round.(a2, digits = 4))
+   println("Salida, con predecir:  ", round.(predecir(red_ff, permutedims(x)), digits = 4))   # x como fila
+   ~~~~
+
+   ~~~~ Julia live
+   X4 = [1.0 -2.0; 0.0 0.0; 3.0 1.0; -1.0 2.0]      # 4 entradas, una por fila (convenio de ML)
+   A1 = sigmoid.f(capa1.W * X4' .+ capa1.b)           # 3×4: una columna por entrada
+   A2 = sigmoid.f(capa2.W * A1 .+ capa2.b)            # 1×4
+   println("A mano (un producto de matrices por capa): ", round.(vec(A2), digits = 4))
+   println("Con predecir:                              ", round.(predecir(red_ff, X4), digits = 4))
+   ~~~~
+
+
+## Teorema de Aproximación Universal
+
+Antes de entrenar nuestra red neuronal (es decir, ajustar los pesos y sesgos para adaptarlos a los datos que tengamos o aproximar la función que nos interese), debemos plantearnos la importante pregunta de: 
+
+!!!att
+    **¿Las redes neuronales como las que estamos considerando pueden aproximar funciones arbitrarias?**
+    
+Esta pregunta es fundamental: si las relaciones arbitrarias entre la entrada y la salida no pudieran representarse mediante tales funciones, sería absurdo intentar entrenar redes neuronales. 
+
+!!!att
+    Afortunadamente, **la respuesta a esta pregunta es positiva**.
+
+Como muestra el siguiente teorema, las redes neuronales con una única capa oculta, cuya salida consiste en una combinación lineal de un número suficientemente grande de neuronas, ya son capaces de aproximar cualquier función continua dada arbitrariamente bien en subconjuntos compactos de $ℝ^𝑑$. 
+
+!!!side:#
+    Pero si la función tuviera algunas discontinuidades, tampoco sería un gran problema.
+Los supuestos sobre la función de activación son bastante permisivos. La restricción de que la función a aproximar debe ser continua es comprensible, ya que las redes neuronales son funciones continuas $^#$.
+
+!!!teorema:# Aproximación universal
+   Supongamos que $K$ es un subconjunto compacto de $ℝ^𝑑$, que $𝑓$ es una función arbitraria en $𝐶(𝐾, ℝ)$, que $ϵ ∈ ℝ^+$ es arbitrario, y que $σ$ es una función continua no constante, acotada y monótonamente creciente. Entonces existe un número $𝑛\in \mathbb{N}$, $𝑏_𝑖 ∈ ℝ$, $𝑣_𝑖 ∈ ℝ$, y los vectores $𝐰_𝑖 ∈ ℝ^𝑑$ para $𝑖 ∈ \{1,\dots, n\}$ tales que se cumple la desigualdad 
+   $$\max_{x ∈ K}|φ(x)-f(x)| < ϵ$$
+   donde la aproximación $φ$ se define como 
+   $$\varphi(x) = \sum_{i=1}^n v_i σ(𝐰_i ⋅ x + b_i)$$
+   es decir, las funciones $\varphi$ son densas en $𝐶(𝐾)$.
+
+El resultado sigue siendo cierto con hipótesis más débiles sobre $σ$: basta con que sea continua y no polinómica [@leshno1993], lo que incluye la función ReLU, $\max(0,x)$, que no está acotada, que ya ha aparecido entre las activaciones de este capítulo y que usaremos en sus redes de la sección de Regularización y en las redes convolucionales.
+
+
+
+!!!alg:Prueba (esquema)
+   <details><summary>Mostrar</summary>
+   En lugar de dar una prueba completa del teorema, vamos a esbozar un argumento visual e intuitivo para un resultado ligeramente más débil. El argumento intuitivo funciona para redes neuronales con dos capas ocultas y para funciones de activación sigmoideas, pero sería fácilmente generalizable y es suficiente para entender por qué funciona.
+   
+   En el primer paso, aproximamos funciones $𝑔 ∈ 𝐶([𝑎, 𝑏], ℝ)$ que toman valores en $(0, 1)$ (la imagen de la sigmoide de la neurona de salida), es decir, funciones continuas con entrada y salida unidimensionales. Comenzamos considerando una red neuronal con dos neuronas en una única capa oculta y una neurona de salida. Aumentar el peso de la primera neurona oculta hace que su salida se aproxime a una función escalón, y cambiar el sesgo de la primera neurona oculta cambia la posición del escalón en consecuencia. Por tanto, podemos aproximar la salida de la primera neurona oculta mediante una función escalón con una posición de escalón ajustable. Lo mismo ocurre con la segunda neurona oculta.
+   
+   A continuación, podemos combinar las salidas de las dos neuronas de la capa oculta, que son dos funciones escalón, de forma que la neurona de la capa de salida sea distinta de cero solo entre las dos posiciones escalón. Además, la altura del escalón también puede ajustarse arbitrariamente. Esto significa que la neurona en la capa de salida antes de aplicar la función de activación puede hacerse aproximadamente igual a
+   $$φ_𝑗(𝑥) ∶= \begin{cases}
+   𝑐_𝑗 & \text{, si } 𝑥 ∈ [𝑎_𝑗, 𝑏_𝑗)\\
+   0 & \text{, en caso contrario}
+   \end{cases}$$
+   
+   Utilizando una capa oculta con $2𝑚$ neuronas, podemos aproximar cualquier función constante a trozos en el intervalo $[𝑎, 𝑏]$:
+   
+   $$\varphi(x) = \sum_{j=1}^m \varphi_j(x) ≈ σ^{−1}◦𝑔(𝑥)$$
+   
+   Estas funciones constantes a trozos aproximan $𝑔 ∈ 𝐶([𝑎, 𝑏])$ después de aplicar la función de activación $σ$ en la neurona de salida a medida que $𝑚$ aumenta. Esto concluye el primer paso, en el que aproximamos funciones continuas con entrada y salida unidimensionales.
+
+   ![](img/escalones_coseno.png width=40%)
+   
+   En el segundo paso, generalizamos esta idea para aproximar funciones $𝑓 ∈ 𝐶(K, ℝ)$, con $K ⊂ ℝ^𝑑$ compacto (y, de nuevo, con valores en $(0, 1)$). En el caso bidimensional, utilizamos dos neuronas para cada una de las dos dimensiones para construir funciones constantes a trozos de la forma:
+   
+   $$φ_{1𝑗} ((𝑥_1, 𝑥_2)) ∶= \begin{cases}
+   𝑐_{1𝑗}& \text{, si } 𝑥_1 ∈ [𝑎_{1𝑗}, 𝑏_{1𝑗})\\
+   0 & \text{, en otro caso}
+   \end{cases}$$
+   
+   $$φ_{2k} ((𝑥_1, 𝑥_2)) ∶= \begin{cases}
+   𝑐_{2k}& \text{, si } 𝑥_2 ∈ [𝑎_{2k}, 𝑏_{2k})\\
+   0 & \text{, en otro caso}
+   \end{cases}$$
+   
+   en la primera capa oculta. Estas cuatro neuronas se combinan en la segunda capa oculta para aproximar funciones de la forma:
+   
+   $$φ_{jk} ((𝑥_1, 𝑥_2)) ∶= \begin{cases}
+   𝑐_{jk}& \text{, si } (𝑥_1,x_2) ∈ ([a_{1j},b_{1j}), [𝑎_{2k}, 𝑏_{2k}))\\
+   0 & \text{, en otro caso}
+   \end{cases}$$
+   
+   ![](img/barras_3d.png align=right width=30%)que son distintas de cero solo en un rectángulo. Utilizando estas funciones $φ_{𝑗𝑘}$, podemos aproximar cualquier función continua $𝑓 ∈ 𝐶([a,b]^2, ℝ)$ con valores en $(0, 1)$ por la función constante a trozos (sobre rectángulos):
+   
+   $$\varphi((𝑥_1, 𝑥_2)) ∶= \sum_{j=1}^{m_j} \sum_{k=1}^{m_k} \varphi_{𝑗𝑘} ((𝑥_1, 𝑥_2)) ≈ \sigma^{-1}◦𝑓((𝑥_1, 𝑥_2))$$
+   
+   y finalmente aplicando la función de activación $σ$ en la capa de salida. Este argumento puede generalizarse de $2$ a $𝑑$ dimensiones.
+   
+   En el tercer y último paso, hacemos superflua la suposición de que las neuronas se aproximan mediante funciones escalonadas. En el caso unidimensional $𝐶([a, b], ℝ)$, elegimos intervalos de la misma longitud. El error debido a las funciones escalonadas suavizadas se produce donde los intervalos se encuentran. Podemos hacer que este error sea arbitrariamente pequeño añadiendo un gran número $𝑁$ de aproximaciones desplazadas de la función $𝑓(𝑥)∕𝑁$, porque entonces cada punto $𝑥$ solo se ve afectado por el error debido a una aproximación desplazada, que disminuye a medida que aumenta $N$. Estas ideas pueden generalizarse al caso multidimensional. 
+   </details>
+
+Las funciones en $𝐶(𝐾, ℝ^𝐷)$ pueden aproximarse combinando $D$ redes neuronales, una red neuronal para cada una de las funciones componentes.
+
+!!!code: Pruébalo: más neuronas ocultas, mejor aproximación
+   Entrenamos redes $1 \to n \to 1$ con una sola capa oculta ($\tanh$) y salida lineal, que calculan exactamente funciones de la forma $\varphi(x) = \sum_{i=1}^n v_i\, σ(w_i x + b_i)$ (más un sesgo), para aproximar $f(x) = \sin(3x) + 0{,}3x^3$ en $[-2, 2]$. Con $n = 1$ la red solo puede dibujar un "escalón suave"; al aumentar $n$ combina más trozos de $\tanh$ y el error cae, como promete el teorema. Prueba otros valores de `n`, otra función `y_f` (por ejemplo, `abs.(xs)` o un escalón) o la activación `sigmoid` en la capa oculta.
+   ~~~~ Julia live
+   include("ML_Utils.jl")     # mse (error cuadrático medio)
+   include("Vis.jl")         # dibujar_curvas
+   using Random
+
+   # 120 ejemplos de f(x) = sen(3x) + 0.3x³ en [-2, 2] (un ejemplo por fila)
+   xs = collect(range(-2, 2, length = 120))
+   X_f = reshape(xs, :, 1)
+   y_f = sin.(3 .* xs) .+ 0.3 .* xs .^ 3
+
+   curvas = Pair{String, Vector{Float64}}["f(x)" => y_f]
+   for n in (1, 3, 30)                                  # neuronas de la capa oculta
+       Random.seed!(5)
+       red_n = Network([1, n, 1], [tanh_act, lineal])   # regresión: salida lineal
+       fit!(red_n, X_f, y_f; epochs = 1500, batch_size = 16, optimizer = Adam(eta = 0.02), verbose = false)
+       ŷ = predecir(red_n, X_f)
+       println("n = $n neuronas ocultas → error cuadrático medio: ", round(mse(y_f, ŷ), digits = 4))
+       push!(curvas, "red 1 → $n → 1" => ŷ)
+   end
+   dibujar_curvas(curvas; x = xs, xlabel = "x", ylabel = "f(x)",
+                  titulo = "Una capa oculta con n neuronas")
+   ~~~~
+
+Este **Teorema de Aproximación Universal** [@cybenko1989; @hornik1991] es de gran importancia teórica, ya que justifica el uso de redes neuronales para aproximar funciones arbitrarias, pero no nos dice cómo deben elegirse los parámetros de la red neuronal, las funciones de activación, el número de capas y el número de neuronas en cada capa para que sea así.
+
+!!!side:#
+    Por ejemplo, en el reconocimiento de imágenes, existe una jerarquía (por niveles de profundidad) que se especializa en el reconocimiento de píxeles, bordes, formas geométricas simples, objetos más grandes formados por las formas simples e incluso escenas que contienen múltiples objetos.
+Como en el resultado anterior solo se hace uso de una capa de neuronas, puede inducirnos a creer erróneamente que las redes neuronales poco profundas son suficientes en la práctica. Lo cierto es lo contrario: la ventaja de las redes profundas con muchas capas es su estructura jerárquica $^#$. En los problemas del mundo real, las redes profundas son mucho más útiles que las superficiales.
+
+## Funciones de coste
+
+!!!side:#
+    Las presentamos de forma general en el capítulo de [Fundamentos de ML](../Fundamentos_de_ML/index.html#componentes_del_ml/funci%C3%B3n_de_p%C3%A9rdida_coste).
+Para entrenar una red neuronal y ajustarla a unos datos concretos, debemos ser capaces de medir hasta qué punto su salida coincide con las etiquetas dadas de los datos. Las funciones que miden esta diferencia se denominan *funciones de coste*, *funciones de pérdida* o *funciones objetivo*, y existen muchas opciones $^#$.
+
+!!!side:#
+   El nombre $T$ proviene del uso que se le da *Conjunto de entrenamiento*, Training Dataset, en inglés.
+En lo siguiente, $𝐱$ denota el dato de entrada, $𝐲(𝐱)$ denota el dato de salida esperado (que está almacenado en la base de datos, $T$, o se deduce de ella $^#$), y $𝐚(𝐱)$ sería la salida propuesta por la red neuronal.
+
+!!!def:# Coste Cuadrático
+    Una de las funciones de coste más populares es la **función de coste cuadrática**:
+
+    $$C_2(W, 𝐛) ∶= \frac{1}{2|T|}\sum_{𝐱 ∈ T} ||𝐲(𝐱) − 𝐚(𝐱)||_2^2$$
+
+    también llamado, salvo el factor $\frac{1}{2}$, *error cuadrático medio* (la función `mse` de `ML_Utils.jl` no lleva ese factor).
+    
+La función de coste es una función de los parámetros de la red neuronal, que se denotan por $W$ y $𝐛$ para la colección de todos los pesos y sesgos. Se introduce el factor $\frac{1}{|T|}$ para que los valores de la función de coste sean comparables aunque cambie el tamaño del conjunto de entrenamiento. Y el factor $\frac{1}{2}$ elimina el factor $2$ en la derivada de la función de coste, que utilizaremos en breve. Todos estos factores son, por supuesto, irrelevantes cuando se minimiza la función de coste. Se pueden utilizar, por supuesto, otras normas en lugar de la norma euclídea.
+
+Diferentes elecciones de funciones de coste conducen generalmente a diferentes redes neuronales, y una elección conveniente depende generalmente del problema en cuestión. 
+
+!!!def:# Coste de Entropía Cruzada (binaria)
+    Otra función de coste popular es la *función de coste de entropía cruzada*:
+
+    $$C_{BCE}(W, 𝐛) ∶= − \frac{1}{|T|} \sum_{𝐱 ∈ T} (𝐲(𝐱) ⋅ \ln 𝐚(𝐱) + (𝟏 − 𝐲(𝐱)) ⋅ \ln(𝟏 − 𝐚(𝐱)))$$
+
+    donde el logaritmo se aplica elemento a elemento a su argumento vectorial. 
+    
+La función de coste, la función de activación de la capa de salida y la rapidez con la que aprende una red están estrechamente relacionadas.
+
+### Varias clases: softmax y entropía cruzada
+
+La entropía cruzada anterior trata cada neurona de salida por separado, como si cada una respondiera a una pregunta de sí/no independiente. Cuando hay $k$ clases excluyentes (los $10$ dígitos, las $3$ especies de iris...) y codificamos la etiqueta en **one-hot** (un $1$ en la posición de la clase correcta y $0$ en las demás), es más natural que la capa de salida produzca directamente una **distribución de probabilidad** sobre las clases. Para ello se usa la función de activación **softmax**:
+
+!!!def:# Softmax y Entropía Cruzada Categórica
+   La función **softmax** transforma las preactivaciones $𝐳 = (z_1, \dots, z_k)$ de la capa de salida en:
+   $$a_i = \text{softmax}(𝐳)_i = \frac{e^{z_i}}{\sum_{j=1}^{k} e^{z_j}}, \qquad i = 1, \dots, k$$
+   que son números positivos que suman $1$: $a_i$ es la probabilidad que la red asigna a la clase $i$. A diferencia de las demás activaciones, no actúa neurona a neurona: cada $a_i$ depende de **todas** las $z_j$.
+
+   Junto a ella se usa la **entropía cruzada categórica**:
+   $$C_{CE}(W, 𝐛) ∶= − \frac{1}{|T|} \sum_{𝐱 ∈ T} \sum_{i=1}^{k} y_i(𝐱) \ln a_i(𝐱)$$
+   Como $𝐲$ es one-hot, para cada ejemplo solo sobrevive el término de la clase correcta, $-\ln a_{\text{correcta}}$: el coste es pequeño si la red asigna una probabilidad alta a la clase correcta, y crece sin límite si le asigna una probabilidad cercana a $0$.
+
+La razón de usar estas parejas (sigmoide con entropía cruzada binaria, softmax con entropía cruzada categórica) es que la derivada del coste de un ejemplo respecto a las **preactivaciones** de la salida, que es el punto de partida de la retropropagación que veremos más adelante, se simplifica en ambos casos a la misma expresión:
+$$\frac{\partial C}{\partial 𝐳^{(L)}} = 𝐚^{(L)} - 𝐲$$
+
+!!!demo
+   **Sigmoide con entropía cruzada binaria** (para una neurona de salida): $\frac{\partial C}{\partial a} = -\frac{y}{a} + \frac{1-y}{1-a} = \frac{a - y}{a(1-a)}$ y $\sigma'(z) = a(1-a)$, así que, por la regla de la cadena, $\frac{\partial C}{\partial z} = \frac{a - y}{a(1-a)} \cdot a(1-a) = a - y$.
+
+   **Softmax con entropía cruzada categórica**: derivando el cociente se obtiene $\frac{\partial a_k}{\partial z_i} = a_k(\delta_{ki} - a_i)$, donde $\delta_{ki}$ vale $1$ si $k = i$ y $0$ en otro caso. Entonces:
+   $$\frac{\partial C}{\partial z_i} = -\sum_{k} \frac{y_k}{a_k}\, a_k (\delta_{ki} - a_i) = -y_i + a_i \sum_k y_k = a_i - y_i$$
+   porque las componentes de $𝐲$ suman $1$.
+
+Es decir, la señal de error de cada neurona de salida es simplemente **lo que predice menos lo que debería predecir**. En particular, desaparece el factor $\sigma'(z)$, que es casi $0$ cuando una neurona sigmoide se satura (su salida está muy cerca de $0$ o de $1$): con el coste cuadrático, una neurona saturada en la respuesta **equivocada** apenas aprende, porque su gradiente es diminuto; con la entropía cruzada, cuanto más se equivoca, mayor es el gradiente.
+
+!!!code: Pruébalo: softmax, entropía cruzada y neuronas saturadas
+   En el primer bloque, `softmax_act` convierte unas preactivaciones en probabilidades (positivas y que suman $1$), y el coste de entropía cruzada de un ejemplo es $-\ln$ de la probabilidad de su clase correcta. En el segundo, una neurona de salida sigmoide que debería dar $y = 1$, con distintas preactivaciones $z$: la señal de error $\partial C / \partial z$ que calcula cada coste (`delta`). Con el coste cuadrático, cuando la neurona se equivoca mucho ($z$ muy negativo), la señal es **diminuta** ($-0{,}000335$ en $z = -8$, frente a $-0{,}144$ en $z = -1$), porque se multiplica por $σ'(z) \approx 0$; con la entropía cruzada es $a - y$, casi $-1$: la neurona sabe que tiene que cambiar mucho.
+
+   ~~~~ Julia live
+   include("NN.jl")
+   using .NN
+
+   z = [2.0, 1.0, -1.0]                           # preactivaciones de 3 neuronas de salida
+   a = softmax_act.f(z)
+   println("softmax(z) = ", round.(a, digits = 3), "   suma = ", sum(a))
+
+   for clase in 1:3
+       y_oh = [k == clase ? 1.0 : 0.0 for k in 1:3]  # etiqueta one-hot
+       println("Si la clase correcta es la ", clase, ":  coste = ", round(softmax_cross_entropy.f(a, y_oh), digits = 3),
+               "  (-ln ", round(a[clase], digits = 3), ")")
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   y = 1.0
+   println(rpad("z", 6), rpad("a = σ(z)", 11), rpad("δ cuadrático", 15), "δ entropía cruzada")
+   for zk in [-8.0, -4.0, -1.0, 0.0, 2.0, 6.0]
+       ak = sigmoid.f(zk)
+       println(rpad(zk, 6), rpad(round(ak, digits = 4), 11),
+               rpad(round(quadratic_cost.delta(zk, ak, y, sigmoid), sigdigits = 3), 15),
+               round(cross_entropy.delta(zk, ak, y, sigmoid), sigdigits = 3))
+   end
+   ~~~~
+
+
+!!!code:# Julia
+   <details>
+   El siguiente tipo de datos `Cost` contiene la **función de coste** que se va a utilizar: `f(A, Y)` calcula el coste medio de un lote (las columnas de `A` son las salidas de la red y las de `Y` las salidas deseadas), y `delta` calcula $\delta^{(L)}=\frac{\partial C}{\partial 𝐳^{(L)}}$ en la capa de salida, que será el punto de partida de la retropropagación que veremos más adelante. Estas son las dos funciones de coste que acabamos de ver (el `1e-8` evita calcular $\ln 0$):
+
+   ```julia
+   struct Cost
+       nombre::String
+       f::Function
+       delta::Function
+   end
+
+   # Coste cuadrático: C = (1/2m) Σ ‖a - y‖²  ⇒  ∂C/∂z = (a - y) ⊙ σ'(z)
+   const quadratic_cost = Cost("cuadrático",
+       (A, Y) -> F(0.5) * sum((A .- Y) .^ 2) / size(Y, 2),
+       (Z, A, Y, act) -> (A .- Y) .* act.d(Z))
+
+   # Entropía cruzada (salida sigmoide): C = -(1/m) Σ [y log a + (1-y) log(1-a)]  ⇒  ∂C/∂z = a - y
+   const cross_entropy = Cost("entropía cruzada",
+       (A, Y) -> -sum(Y .* log.(A .+ F(1e-8)) .+ (1 .- Y) .* log.(1 .- A .+ F(1e-8))) / size(Y, 2),
+       (Z, A, Y, act) -> A .- Y)
+
+   # Softmax: convierte cada COLUMNA en una distribución de probabilidad
+   # (restar el máximo no cambia el resultado y evita desbordamientos)
+   function softmax(Z)
+       E = exp.(Z .- maximum(Z, dims = 1))
+       return E ./ sum(E, dims = 1)
+   end
+
+   # Entropía cruzada categórica (salida softmax): C = -(1/m) Σ y·log a  ⇒  ∂C/∂z = a - y
+   const softmax_cross_entropy = Cost("entropía cruzada (softmax)",
+       (A, Y) -> -sum(Y .* log.(A .+ F(1e-8))) / size(Y, 2),
+       (Z, A, Y, act) -> A .- Y)
+   ```
+
+   En los dos casos de entropía cruzada, `delta` es simplemente `A .- Y`, como acabamos de demostrar. En la librería, la activación softmax es `softmax_act`, y si la última capa la usa, `Network` elige automáticamente `softmax_cross_entropy` como coste.
+   </details>
+
+## Descenso del Gradiente Estocástico
+
+!!!side:#
+   Recordemos que este coste mide el error que comete la versión actual de la red sobre los datos de entrenamiento.
+Para entrenar una red neuronal, nuestro objetivo es encontrar pesos y sesgos que minimicen la función de coste $^#$. 
+
+Como las redes neuronales suelen tener un gran número de pesos y sesgos, el problema de optimización de la red debe realizarse en un espacio de gran dimensión (el número total de parámetros modificables de la red). Aunque se pueden utilizar muchos métodos de optimización, debido a la alta dimensionalidad, vamos a utilizar una versión del descenso del gradiente, llamada **descenso del gradiente estocástico**, que es más robusta que la estándar (ya la presentamos en Modelos Básicos para la regresión lineal; aquí la veremos con más detalle). 
+
+Comenzaremos viendo cómo funciona la versión estándar: ¿Cómo funciona el Descenso de Gradiente?
+
+!!!note:Descenso por Gradiente
+    Para simplificar la notación, vamos a recopilar todos los parámetros de la red, es decir, todos los pesos y sesgos, en un  vector que denotaremos por $𝐩$. Por tanto, el gradiente de la función de coste $C$ es:
+
+   $$\nabla(C)=\begin{pmatrix}\frac{\partial C}{\partial p_1}\\ \vdots \\ \frac{\partial C}{\partial p_n} \end{pmatrix}$$
+
+   La derivada direccional ${\displaystyle \frac{\partial C}{\partial 𝐞} (𝐩)}$, es la derivada de $𝐶$ en $𝐩$ en la dirección del vector unitario $𝐞$ y puede escribirse usando el gradiente de $C$ en $𝐩$ como:
+   $$\frac{\partial C}{\partial 𝐞} (𝐩) = ∇𝐶(𝐩) ⋅ 𝐞$$
+
+   ![](img/descenso_superficie.gif width=40% align=right)Partiendo del punto $𝐩$, nos gustaría dar un (pequeño) paso en la dirección que minimice $C(𝐩)$ al máximo. ¿Cómo podemos encontrar una dirección $𝐞$ en la que la función $C$ cambie lo máximo posible? Hay una famosa desigualdad, la de Cauchy-Bunyakovsky-Schwarz, de la que podemos sacar la siguiente información:
+
+   $$|\frac{\partial C}{\partial 𝐞}(𝐩)| = |∇C(𝐩) ⋅ 𝐞| ≤ ||∇C(𝐩)||$$ 
+   
+   ya que $||𝐞|| = 1$. Además, esta desigualdad se convierte en igualdad cuando un vector es múltiplo del otro, es decir:
+
+   * Si la dirección es $𝐞 = ∇𝐶(𝐩)/||∇C(𝐩)||$, entonces la derivada direccional es $$\frac{\partial C}{\partial 𝐞}(𝐩)= ∇𝐶(𝐩) ⋅ \frac{∇C(𝐩)}{||∇C(𝐩)||} = ||∇C(𝐩)|| ≥ 0$$ y dar un paso en esta dirección aumenta $𝐶$ (**ascenso de gradiente**).
+
+   * Si la dirección es $𝐞 = -∇C(𝐩)/||∇C(𝐩)||$, entonces la derivada direccional es $$\frac{\partial C}{\partial 𝐞}(𝐩)= -∇C(𝐩) ⋅ \frac{∇C(𝐩)}{||∇C(𝐩)||} = -||∇C(𝐩)|| ≤ 0$$ y dar un paso en esta dirección disminuye $𝐶$ (**descenso de gradiente**).
+
+   Como nuestro objetivo es minimizar la función $C$, definimos el paso $Δ𝐩$ a tomar en el punto $𝐩$ como $Δ𝐩 ∶= -η∇C(𝐩)$, donde $η ∈ ℝ^+$ se denomina **tasa de aprendizaje**. La derivada direccional implica que el cambio $Δ𝐶$ en el valor de la función viene dado aproximadamente por 
+   $$ΔC ≈ ∇C(𝐩) ⋅ Δ𝐩$$
+   cuando $Δ𝐩$ es suficientemente pequeño, lo que produce 
+   $$ΔC ≈ -η ∇C(𝐩) ⋅ ∇C(𝐩) = -η ‖∇C(𝐩)‖^2 ≤ 0$$ 
+   Es decir, el valor de la función efectivamente disminuye.
+
+
+   $\quad$
+
+El **Descenso por Gradiente Estocástico** es una variante del método clásico de descenso por gradiente que surge de una necesidad práctica en el aprendizaje automático. Para entenderlo bien, conviene empezar recordando el problema fundamental que estamos intentando resolver.
+
+Cuando entrenamos un modelo de ML, estamos buscando los parámetros que minimizan una función de error (o pérdida). Matemáticamente, si tenemos un conjunto de entrenamiento $T$, queremos minimizar algo como $$C(𝐩) = \frac{1}{|T|} \sum_{𝐱 ∈ T} K(𝐩, 𝐱)$$ donde $K$ es la pérdida en un ejemplo y $𝐩$ son los parámetros del modelo. El descenso por gradiente clásico, que a veces llamamos **por lotes** o **batch**, calcula el gradiente completo de esta función promediando sobre **todos** los ejemplos de entrenamiento en cada iteración.
+
+Aquí es donde aparece el problema práctico: calcular ese gradiente completo requiere pasar por todos los $|T|$ ejemplos en cada paso. Si tienes millones de datos, esto se vuelve prohibitivamente costoso. Además, resulta que hay mucha redundancia en esa información. Si tienes mil imágenes de gatos, es probable que el gradiente calculado con solo diez de ellas ya te dé una dirección de descenso razonablemente buena.
+
+El descenso por gradiente estocástico aborda esto de manera elegante. En su forma más pura, en cada iteración selecciona un único ejemplo de entrenamiento al azar, calcula el gradiente solo con respecto a ese ejemplo, y actualiza los parámetros inmediatamente. Es decir, en lugar de calcular $\nabla C(𝐩) = \frac{1}{|T|} \sum_{𝐱 ∈ T} \nabla K(𝐩, 𝐱)$, simplemente usamos $\nabla K(𝐩, 𝐱_k)$ para un ejemplo $𝐱_k$ elegido al azar.
+
+Desde el punto de vista estadístico, el gradiente calculado con un solo ejemplo es un **estimador no sesgado** del gradiente verdadero que, en media (esperanza) apunta en la dirección correcta, aunque en cualquier iteración particular puede estar bastante desviado. Esto introduce ruido en el proceso de optimización, lo cual inicialmente podría parecer una desventaja, pero resulta tener beneficios inesperados.
+
+El ruido estocástico ayuda al algoritmo a escapar de mínimos locales poco profundos y puede actuar como una forma de regularización implícita. Cuando el algoritmo se acerca a una región plana del espacio de parámetros, las fluctuaciones aleatorias le permiten explorar el entorno. En la práctica, esto a menudo resulta en soluciones que generalizan mejor a datos nuevos, no solo en convergencia más rápida.
+
+En la práctica moderna, rara vez usamos SGD en su forma pura con un solo ejemplo. Lo más común es usar **mini-lotes**, conjuntos pequeños de ejemplos seleccionados aleatoriamente (muy habitualmente, 32, 64 o 256 ejemplos). Esto representa un compromiso entre la eficiencia computacional del SGD puro y la estabilidad del gradiente completo. Los mini-lotes además permiten aprovechar el paralelismo de las GPUs modernas, que están optimizadas para operaciones matriciales.
+
+![El mismo número de pasos sobre la pérdida de una regresión lineal $y ≈ wx + b$ con $60$ datos: el gradiente se calcula con todos los datos (por lotes), con $10$ (mini-lotes) o con $1$ (estocástico). Cada paso del estocástico es $60$ veces más barato, pero mucho más ruidoso.](img/gd_lote_minilote_sgd.gif)
+
+La tasa de aprendizaje en SGD (es decir, cuánto avanzamos en la dirección que indique este gradiente) merece una atención especial. A diferencia del descenso por gradiente por lotes, donde podemos usar tasas relativamente grandes y constantes, en SGD necesitamos habitualmente tasas más pequeñas o decrecientes. Esto se debe al ruido inherente: si la tasa es muy grande, el algoritmo nunca convergerá y seguirá rebotando alrededor del óptimo. Una estrategia común es usar una función que haga decrecer la tasa de aprendizaje gradualmente, quizás de forma inversamente proporcional al número de iteración, o reducirla en escalones cuando el entrenamiento se estanca (muy similar a la temperatura en el Templado Simulado).
+
+El análisis teórico de convergencia de SGD es más sutil que el del descenso por gradiente clásico. Bajo ciertas condiciones sobre la función objetivo y sobre cómo decae la tasa de aprendizaje, podemos probar que SGD converge a un punto crítico. Para funciones fuertemente convexas, la convergencia a un óptimo global está garantizada, aunque su tasa de convergencia es más lenta que la del método por lotes mirando el número de épocas, donde una época significa haber visto todos los datos una vez. Sin embargo, en términos de tiempo computacional real, SGD suele ser dramáticamente más rápido, especialmente para problemas a gran escala.
+
+Vale la pena mencionar que SGD ha inspirado toda una familia de optimizadores modernos como *SGD con momentum*, *Adam*, *RMSprop* y otros, que intentan combinar la eficiencia del muestreo estocástico con técnicas para acelerar la convergencia y hacer el proceso más estable. Pero todos comparten esa idea fundamental: usar información ruidosa pero barata sobre el gradiente para asegurar un progreso rápido hacia un buen conjunto de parámetros.
+
+!!!code:# Julia
+   <details>
+   El entrenamiento por descenso de gradiente estocástico con mini-lotes se implementa mediante la función `fit!`. Cada pasada completa por los datos de entrenamiento se denomina **época**. En cada época se barajan los ejemplos, se recorren en lotes de `batch_size` ejemplos y, para cada lote, se calcula la salida de la red (`forward!`), los gradientes (`backward!`, que veremos en la siguiente sección) y se actualizan los parámetros (`step!`). La función también controla la función de coste y el acierto (*accuracy*, la proporción de ejemplos que se clasifican correctamente) en cada época, tanto en los datos de entrenamiento como en una parte opcional de ellos reservada para validación (`validation_split`), y las devuelve en un historial (es una versión simplificada: la de la librería admite además las opciones `lambda` y `paciencia` y activa y desactiva las capas `Dropout`, que veremos en la sección de Regularización):
+
+   ```julia
+   function fit!(net::Network, X, Y; epochs::Int = 100, batch_size::Int = 32,
+                 optimizer::Optimizer = SGD(0.01), validation_split::Real = 0.0,
+                 verbose::Bool = true, cada::Int = 1)
+       Xc, Yc = a_columnas(X), a_columnas(Y)      # dentro: un ejemplo por columna
+       n = n_ejemplos(Xc)
+       historial = Dict("loss" => F[], "acc" => F[], "val_loss" => F[], "val_acc" => F[])
+
+       # Separar validación (si se pide)
+       Xtr, Ytr, Xval, Yval = Xc, Yc, nothing, nothing
+       if validation_split > 0
+           perm = randperm(n)
+           n_tr = floor(Int, n * (1 - validation_split))
+           Xtr, Ytr = columnas(Xc, perm[1:n_tr]), Yc[:, perm[1:n_tr]]
+           Xval, Yval = columnas(Xc, perm[n_tr+1:end]), Yc[:, perm[n_tr+1:end]]
+       end
+
+       for epoca in 1:epochs
+           # 1. Barajar y recorrer los mini-lotes
+           perm = randperm(n_ejemplos(Xtr))
+           for k in 1:batch_size:length(perm)
+               idx = perm[k:min(k + batch_size - 1, length(perm))]
+               Xb, Yb = columnas(Xtr, idx), Ytr[:, idx]
+               forward!(net, Xb)          # propagación hacia delante
+               backward!(net, Yb)         # retropropagación: gradientes
+               step!(optimizer, net)      # actualización de los parámetros
+           end
+
+           # 2. Métricas de la época
+           A = forward_por_lotes(net, Xtr)   # = forward!, de 500 en 500 ejemplos
+           push!(historial["loss"], net.cost.f(A, Ytr))
+           push!(historial["acc"], acierto_interno(A, Ytr))
+           texto = @sprintf("Época %d/%d - pérdida: %.4f - acierto: %.2f%%",
+                            epoca, epochs, historial["loss"][end], 100 * historial["acc"][end])
+           if Xval !== nothing
+               Av = forward_por_lotes(net, Xval)
+               push!(historial["val_loss"], net.cost.f(Av, Yval))
+               push!(historial["val_acc"], acierto_interno(Av, Yval))
+               texto *= @sprintf(" - val_pérdida: %.4f - val_acierto: %.2f%%",
+                                 historial["val_loss"][end], 100 * historial["val_acc"][end])
+           end
+           (verbose && (epoca % cada == 0 || epoca == epochs)) && println(texto)
+       end
+       return historial
+   end
+   ```
+   </details>
+
+!!!note:Algunos detalles adicionales
+   Aunque no es estrictamente necesario, resulta interesante tener algún sistema de control que permita monitorizar el proceso de aproximación. Por eso `fit!` registra en su historial el coste y el acierto de la red en cada época, y también los calcula sobre los datos de validación, que la red no usa para ajustar sus parámetros. Si se dibujan (por ejemplo, con `dibujar_curvas(["entrenamiento" => h["loss"], "validación" => h["val_loss"]])`), se ve cómo se comporta la red neuronal respecto a los diversos conjuntos de datos: si el coste de validación sube mientras el de entrenamiento baja, la red está sobreajustando.
+
+!!!code: Pruébalo: una red aprende XOR
+   Una "nube" XOR: $300$ puntos al azar en $[-1, 1]^2$, de clase $1$ si $x_1$ y $x_2$ tienen signos distintos. No es linealmente separable, así que una sola neurona no puede resolverlo, pero una red $2 \to 8 \to 1$ sí ^[Es la historia de las redes neuronales en miniatura. {@mcculloch1943} propusieron la neurona artificial como una unidad lógica; {@rosenblatt1958} le dio un algoritmo para aprender sus pesos, el perceptrón; y {@minsky1969} demostraron que un perceptrón solo separa clases linealmente separables, así que no puede aprender XOR. Se sabía que una red con capas ocultas no tenía ese límite, pero no cómo entrenarla, y su crítica contribuyó al primer invierno de la IA. La salida llegó con la retropropagación, que popularizaron {@rumelhart1986}: es lo que hace `fit!` en este bloque. Lo cuenta con más detalle el capítulo de [Historia de la IA](../Historia_de_la_IA/index.html).]. `fit!` la entrena por mini-lotes (con un $20\,\%$ de los puntos apartado para validación) y muestra el coste cada $100$ épocas; a la izquierda, el coste de cada época; a la derecha, la frontera de decisión que ha aprendido. Experimenta con la tasa de aprendizaje (`SGD(0.01)`, `SGD(5.0)`), el tamaño de lote (`batch_size = 1` o `240`), el número de neuronas ocultas (¿basta con $2$?) o una red sin capa oculta: `Network([Dense(2, 1, sigmoid)]; cost = cross_entropy)`.
+   ~~~~ Julia live
+   Random.seed!(2)
+   X_xor = 2 .* rand(300, 2) .- 1                                   # 300 puntos en [-1, 1]²
+   y_xor = [X_xor[i, 1] * X_xor[i, 2] < 0 ? 1 : 0 for i in 1:300]   # 1 si los signos difieren
+
+   Random.seed!(3)
+   red_xor = Network([Dense(2, 8, tanh_act), Dense(8, 1, sigmoid)]; cost = cross_entropy)
+   historial = fit!(red_xor, X_xor, y_xor; epochs = 300, batch_size = 16, optimizer = SGD(0.5),
+                    validation_split = 0.2, cada = 100)
+
+   juntar(dibujar_curvas(["entrenamiento" => historial["loss"], "validación" => historial["val_loss"]];
+                         xlabel = "Época", ylabel = "Entropía cruzada", titulo = "Coste en cada época"),
+          dibujar_frontera(Xm -> clasificar(red_xor, Xm), X_xor, y_xor;
+                           titulo = "Frontera aprendida (2 → 8 → 1)"))
+   ~~~~
+
+!!!code:# Julia
+   <details>
+   El optimizador `SGD` guarda la tasa de aprendizaje $\eta$, y su función `step!` resta a cada parámetro de la red (pesos y sesgos de todas las capas, que devuelve `parametros(net)` junto con sus gradientes) su gradiente multiplicado por $\eta$, es decir, da el paso $Δ𝐩 = -η∇C(𝐩)$ para el lote actual. Los gradientes (ya promediados sobre los ejemplos del lote) los ha calculado antes la función `backward!`, que se discutirá en la siguiente sección.
+
+   ```julia
+   struct SGD <: Optimizer
+       eta::F
+   end
+
+   function step!(opt::SGD, net::Network)
+       for (θ, g) in parametros(net)
+           θ .-= opt.eta .* g
+       end
+   end
+   ```
+
+   La librería incluye también los optimizadores `Momentum(eta = 0.01, beta = 0.9)` y `Adam(eta = 0.001)`, que usan los mismos gradientes pero los aprovechan de otra forma; basta con pasarlos a `fit!` mediante `optimizer = ...` (en [`Ejemplos_NN.jl`](../../Julia/Practicas/Redes_Feed_Forward/Ejemplos_NN.jl) se comparan los tres sobre MNIST).
+   </details>
+
+## Retropropagación
+
+En esta sección vamos a calcular el gradiente del coste de una red respecto de todos sus pesos y sesgos. Es lo que hace la función `backward!`, la última pieza que nos falta para poder entrenar la red.
+
+En el capítulo de [Diferenciación Automática](../Diferenciacion_Automatica/index.html) vimos cómo se calcula el gradiente de una función que tiene **una sola salida y muchas entradas**: con el **modo inverso**, una pasada hacia adelante que guarda el grafo de computación y otra hacia atrás que aplica la regla de la cadena desde la salida. El coste de una red es exactamente eso: un número que depende de miles o millones de parámetros. Podríamos calcular su gradiente con la cinta de aquel capítulo, número a número (lo haremos al final de esta sección, para comprobar que sale lo mismo), pero sería muy lento: cada producto de un peso por una activación sería un nodo de la cinta. La **retropropagación** (*backpropagation*) [@rumelhart1986] es el modo inverso **organizado por capas**: los nodos del grafo son capas enteras, que trabajan con vectores y matrices, y cada una sabe hacer su paso hacia atrás con unos pocos productos de matrices.
+
+Puedes ver una explicación interactiva muy interesante en: [https://xnought.github.io/backprop-explainer/](https://xnought.github.io/backprop-explainer/).
+
+**La red como grafo de computación.** Fijemos la notación. La capa $l$ calcula su **entrada ponderada** (o preactivación) y su **activación**,
+$$\mathbf{z}^{(l)} = W^{(l)}\mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}, \qquad \mathbf{a}^{(l)} = σ(\mathbf{z}^{(l)}),$$
+donde $σ$ se aplica elemento a elemento, $\mathbf{a}^{(0)} = \mathbf{x}$ es la entrada y $\mathbf{a}^{(L)}$ es la salida de la red. Al final está el coste $C$, que compara $\mathbf{a}^{(L)}$ con la salida deseada $\mathbf{y}$. El grafo de computación de la red es una cadena:
+$$\mathbf{x} = \mathbf{a}^{(0)} \;\xrightarrow{\;W^{(1)}, \mathbf{b}^{(1)}\;}\; \mathbf{z}^{(1)} \;\xrightarrow{\;σ\;}\; \mathbf{a}^{(1)} \;\xrightarrow{\;W^{(2)}, \mathbf{b}^{(2)}\;}\; \mathbf{z}^{(2)} \;\xrightarrow{\;σ\;}\; \cdots \;\xrightarrow{\;σ\;}\; \mathbf{a}^{(L)} \;\longrightarrow\; C$$
+El paso hacia adelante (`forward!`) la recorre de izquierda a derecha y **guarda** en cada capa lo que necesitará al volver: su entrada $\mathbf{a}^{(l-1)}$, su $\mathbf{z}^{(l)}$ y su $\mathbf{a}^{(l)}$. En el paso hacia atrás, cada nodo recibe la derivada del coste respecto de **su salida** y tiene que devolver la derivada del coste respecto de **su entrada** (y, si tiene parámetros, las derivadas respecto de ellos). Como en la cinta, basta con conocer la regla local de cada tipo de nodo, y en una red solo hay tres.
+
+Para simplificar, $C$ es el coste de **un** ejemplo: como el coste de un lote es la media de los costes de sus ejemplos, su gradiente es la media de los gradientes, y eso es lo que hace `backward!` con cada lote. Escribiremos $\frac{\partial C}{\partial \mathbf{v}}$ para el vector de las derivadas de $C$ respecto de las componentes de un vector $\mathbf{v}$.
+
+!!!def:# Las reglas locales de la retropropagación
+   1. **El coste.** El paso hacia atrás empieza con $\frac{\partial C}{\partial \mathbf{a}^{(L)}}$. Para el coste cuadrático, $C = \frac{1}{2}\lVert \mathbf{a}^{(L)} - \mathbf{y} \rVert^2$, es $\mathbf{a}^{(L)} - \mathbf{y}$.
+   2. **Una activación**, $\mathbf{a} = σ(\mathbf{z})$. Cada $a_i$ depende solo de su $z_i$, con derivada $σ'(z_i)$, así que
+   $$\frac{\partial C}{\partial \mathbf{z}} = \frac{\partial C}{\partial \mathbf{a}} ⊙ σ'(\mathbf{z}),$$
+   donde $⊙$ es el producto elemento a elemento.
+   3. **Una capa lineal**, $\mathbf{z} = W\mathbf{a}' + \mathbf{b}$ (con $\mathbf{a}'$ la activación de la capa anterior). Como $z_k = \sum_j w_{kj}\,a'_j + b_k$:
+      * cada $a'_j$ llega a la salida por **todos** los $z_k$ (un camino por neurona de la capa), con derivada local $w_{kj}$, y los caminos se suman: $$\frac{\partial C}{\partial \mathbf{a}'} = W^⊤ \frac{\partial C}{\partial \mathbf{z}};$$
+      * el peso $w_{ij}$ solo interviene en $z_i$, multiplicado por $a'_j$, y el sesgo $b_i$ solo en $z_i$, con derivada $1$: $$\frac{\partial C}{\partial w_{ij}} = \frac{\partial C}{\partial z_i}\, a'_j, \qquad \frac{\partial C}{\partial b_i} = \frac{\partial C}{\partial z_i}.$$
+
+La segunda regla no necesita ninguna matriz, porque la derivada de una activación elemento a elemento solo relaciona cada $z_i$ con su $a_i$. La tercera es la que contiene la «suma sobre los caminos» de la regla de la cadena, escrita como un producto por la matriz traspuesta de los pesos: la derivada **viaja hacia atrás por las mismas conexiones** por las que la señal viajó hacia adelante, en sentido contrario.
+
+Encadenando las reglas desde la salida se obtiene todo el gradiente. La cantidad que pasa de una capa a otra recibe un nombre propio: el **error** de la neurona $i$ de la capa $l$,
+$$\delta^{(l)}_i = \frac{\partial C}{\partial z^{(l)}_i},$$
+cuánto cambiaría el coste si cambiara un poco la entrada ponderada de esa neurona. Aplicando la regla 2 a la última capa, la 3 (primera parte) y la 2 para pasar de una capa a la anterior, y la 3 (segunda parte) para los parámetros, llegamos a las ecuaciones de la retropropagación:
+
+!!!teorema:# Ecuaciones fundamentales de la retropropagación
+   \begin{equation}
+   \label{retro1}
+   \delta^{(L)} = \frac{\partial C}{\partial \mathbf{a}^{(L)}} ⊙ σ'(\mathbf{z}^{(L)})
+   \end{equation}
+
+   \begin{equation}
+   \label{retro2}
+   \delta^{(l)} = \big((W^{(l+1)})^⊤ \delta^{(l+1)}\big) ⊙ σ'(\mathbf{z}^{(l)})
+   \end{equation}
+
+   \begin{equation}
+   \label{retro3}
+   \frac{\partial C}{\partial w^{(l)}_{ij}}= \delta_i^{(l)} a_j^{(l-1)} \quad,\quad \frac{\partial C}{\partial b^{(l)}_{i}}= \delta_i^{(l)}
+   \end{equation}
+
+Escritas con matrices, las de eqn. [retro3] dicen que $\frac{\partial C}{\partial W^{(l)}} = \delta^{(l)}\,(\mathbf{a}^{(l-1)})^⊤$ (un producto de un vector columna por uno fila) y $\frac{\partial C}{\partial \mathbf{b}^{(l)}} = \delta^{(l)}$. Son las derivadas del coste de **un** ejemplo. Para el coste total se promedian sobre los ejemplos, $\frac{\partial C}{\partial w_{ij}^{(l)}} = \frac{1}{|T|}\sum_{𝐱 ∈ T} \delta_i^{(l)}(𝐱)\, a_j^{(l-1)}(𝐱)$ (y lo mismo con los sesgos), que es lo que hace `backward!` con cada lote: con un ejemplo por columna, el producto $\delta^{(l)}\,(A^{(l-1)})^⊤$ hace a la vez la suma sobre los ejemplos.
+
+El algoritmo queda así: el paso hacia adelante calcula y guarda las entradas ponderadas $\mathbf{z}^{(l)}$ y las activaciones $\mathbf{a}^{(l)}$; el paso hacia atrás calcula el error $\delta^{(L)}$ de la última capa con eqn. [retro1], va obteniendo recursivamente $\delta^{(l)}$ a partir de $\delta^{(l+1)}$ con eqn. [retro2], y en cada capa usa eqn. [retro3] para las derivadas respecto de sus pesos y sesgos. Las ecuaciones también explican un problema que ya conocemos: si una neurona está **saturada** ($σ'(z) \approx 0$), su error $\delta$ es casi nulo, y casi no llega nada a las capas anteriores.
+
+Como en todo modo inverso, el paso hacia atrás cuesta lo mismo, en orden de magnitud, que el paso hacia adelante (en los dos, el trabajo principal son los productos por las matrices de pesos), sea cual sea el número de parámetros: dos pasadas por las capas dan **todas** las derivadas.
+
+!!!code:# Julia
+   <details>
+   En nuestra librería, la retropropagación se implementa en Julia mediante la función `backward!`, que se llama justo después de `forward!`: el paso hacia delante ya ha dejado guardadas en cada capa su entrada $𝐚^{(𝑙-1)}$ (`entrada`), su entrada ponderada $𝐳^{(𝑙)}$ (`Z`) y su activación $𝐚^{(𝑙)}$ (`A`). Como se trabaja con un lote de $m$ ejemplos a la vez (uno por columna), `dZ` es la matriz cuyas columnas son los errores $\delta^{(𝑙)}$ de cada ejemplo, y los gradientes se promedian sobre el lote.
+
+   Cada capa densa sabe hacer un paso hacia atrás. `backward_dZ!` recibe $\delta^{(𝑙)}$ (`dZ`), calcula los gradientes de sus pesos y sesgos mediante eqn. [retro3] y devuelve $(𝑊^{(𝑙)})^⊤ \delta^{(𝑙)}$, la primera parte de eqn. [retro2] para la capa anterior. `backward!` de la capa anterior completa eqn. [retro2] multiplicando elemento a elemento por su $σ'(𝐳^{(𝑙-1)})$:
+
+   ```julia
+   function backward_dZ!(c::Dense, dZ::AbstractMatrix)
+       m = size(dZ, 2)
+       c.dW = dZ * c.entrada' ./ m              # ∂C/∂W = δ⁽ˡ⁾ (a⁽ˡ⁻¹⁾)ᵀ  (media del lote)
+       c.db = vec(sum(dZ, dims = 2)) ./ m       # ∂C/∂b = δ⁽ˡ⁾            (media del lote)
+       return c.W' * dZ                         # (W⁽ˡ⁾)ᵀ δ⁽ˡ⁾
+   end
+
+   # Capa intermedia: dZ = dA ⊙ σ'(Z)  (la δ⁽ˡ⁾ de la teoría)
+   backward!(c::Dense, dA::AbstractMatrix) = backward_dZ!(c, dA .* c.activation.d(c.Z))
+   ```
+
+   La red empieza por la última capa: $\delta^{(𝐿)}$ (eqn. [retro1]) depende de la función de coste, así que se calcula mediante la función almacenada en el campo `delta` del coste de la red (con softmax, que no actúa elemento a elemento, eqn. [retro1] no vale: `softmax_cross_entropy.delta` da directamente $𝐚^{(L)} - 𝐲$, como vimos al presentar la pareja softmax y entropía cruzada). Después recorre las capas hacia atrás, y cada una recibe el resultado de la siguiente:
+
+   ```julia
+   function backward!(net::Network, Y::AbstractMatrix)
+       ultima = net.capas[end]
+       dZ = net.cost.delta(ultima.Z, ultima.A, Y, ultima.activation)   # δ⁽ᴸ⁾
+       dA = backward_dZ!(ultima, dZ)
+       for l in length(net.capas)-1:-1:1
+           dA = backward!(net.capas[l], dA)
+       end
+       return dA
+   end
+   ```
+
+   En este punto, el código del módulo que implementa nuestra red neuronal está completo. Para comprobar que la retropropagación está bien programada, `gradient_check(red, X, Y)` compara los gradientes que calcula `backward!` con una aproximación numérica, $\frac{\partial C}{\partial θ} ≈ \frac{C(θ + ε) - C(θ - ε)}{2ε}$, en parámetros elegidos al azar (en [`Ejemplos_NN.jl`](../../Julia/Practicas/Redes_Feed_Forward/Ejemplos_NN.jl) se calculan además las ecuaciones a mano para una red pequeña y se comparan con `backward!`).
+   </details>
+
+!!!code: Pruébalo: ¿está bien programada la retropropagación?
+   `gradient_check` compara, en hasta $20$ parámetros elegidos al azar (con repetición) de cada matriz de pesos y cada vector de sesgos, el gradiente que calcula `backward!` con la aproximación por diferencias finitas, y devuelve `true` si el mayor error relativo es menor que $0{,}01$. Primero con una red correcta (tres capas densas y salida softmax) y después con una activación cuya derivada está **mal** programada ($σ'(z) = 1$): la red seguiría "entrenando" sin dar ningún error, pero con gradientes falsos, y la comprobación lo descubre. Prueba a cambiar las activaciones (con `relu`, lee antes el comentario sobre los "picos" en la ayuda de `gradient_check`) o el coste (por ejemplo, una salida `sigmoid` con `cost = quadratic_cost`; con `softmax_act` solo sirve `softmax_cross_entropy`, porque softmax no tiene una derivada elemento a elemento).
+   ~~~~ Julia live
+   Random.seed!(8)
+   X_gc = randn(10, 4)                         # 10 ejemplos, 4 características
+   Y_gc = onehot(rand(1:3, 10), 1:3)           # 3 clases, en one-hot
+   red_gc = Network([4, 6, 5, 3], [tanh_act, sigmoid, softmax_act])
+   println("¿Retropropagación correcta? ", gradient_check(red_gc, X_gc, Y_gc))
+
+   # Una sigmoide con la derivada equivocada: σ'(z) = 1
+   sigmoide_mal = Activation("σ (derivada errónea)", sigmoid.f, Z -> one.(Z))
+   red_mal = Network([4, 6, 3], [sigmoide_mal, softmax_act])
+   println("¿Retropropagación correcta? ", gradient_check(red_mal, X_gc, Y_gc))
+   ~~~~
+
+!!!code: Pruébalo: la retropropagación es el modo inverso
+   Calculamos el gradiente del coste respecto de los pesos de la primera capa de una red pequeña ($3$ entradas, $4$ neuronas ocultas y $2$ de salida, con sigmoides y coste cuadrático) de dos formas: con `backward!`, capa a capa y con matrices, y con la cinta de [`Diferenciacion.jl`](../../Julia/IALib/Diferenciacion.jl), escribiendo la red número a número, como una función de sus $12$ pesos.
+
+   ~~~~ Julia live
+   include("Diferenciacion.jl")              # la cinta del capítulo de Diferenciación Automática
+   Random.seed!(3)
+   red_ad = Network([3, 4, 2], [sigmoid, sigmoid])          # coste cuadrático
+   x_ad = randn(Float32, 3, 1)                             # un ejemplo (una columna)
+   y_ad = reshape(Float32[1, 0], 2, 1)
+   forward!(red_ad, x_ad)
+   backward!(red_ad, y_ad)                                 # deja ∂C/∂W⁽¹⁾ en red_ad.capas[1].dW
+
+   # La misma red, número a número, como función de los pesos de la primera capa
+   W2, b1, b2 = Float64.(red_ad.capas[2].W), Float64.(red_ad.capas[1].b), Float64.(red_ad.capas[2].b)
+   xv, yv = Float64.(vec(x_ad)), Float64.(vec(y_ad))
+   function coste_primera_capa(w)
+       W1 = reshape(w, 4, 3)
+       a1 = [sigmoide(sum(W1[i, j] * xv[j] for j in 1:3) + b1[i]) for i in 1:4]
+       a2 = [sigmoide(sum(W2[k, i] * a1[i] for i in 1:4) + b2[k]) for k in 1:2]
+       return 0.5 * sum((a2[k] - yv[k])^2 for k in 1:2)
+   end
+   pesos = vec(Float64.(red_ad.capas[1].W))
+   _, g_cinta = gradiente(coste_primera_capa, pesos)
+
+   println("∂C/∂W⁽¹⁾ con backward!:")
+   display(round.(red_ad.capas[1].dW; digits = 6))
+   println("∂C/∂W⁽¹⁾ con la cinta:")
+   display(round.(reshape(g_cinta, 4, 3); digits = 6))
+   println("Mayor diferencia: ", maximum(abs.(reshape(g_cinta, 4, 3) .- red_ad.capas[1].dW)))
+   println("Nodos de la cinta: ", numero_nodos(coste_primera_capa([entrada(p) for p in pesos])))
+   ~~~~
+
+   Los dos gradientes coinciden (las pequeñas diferencias se deben a que la librería de redes trabaja con `Float32`). La cinta necesita más de un centenar de nodos para una red diminuta, y el número crece con el producto de los tamaños de las capas; `backward!` hace el mismo cálculo, para todos los parámetros y todos los ejemplos del lote, con unos pocos productos de matrices.
+
+## Regularización
+
+Una red neuronal con muchos parámetros puede **sobreajustar**: aprender de memoria los ejemplos de entrenamiento, incluido su ruido, en lugar de las regularidades que permiten generalizar a datos nuevos. El síntoma típico es que, a lo largo del entrenamiento, el coste de entrenamiento sigue bajando mientras que el de **validación** (calculado con ejemplos que la red no usa para ajustar sus parámetros) se estanca y empieza a **subir**. Se llaman técnicas de **regularización** a las que intentan evitarlo. Las tres más habituales son:
+
+!!!def:# Regularización L2 (*weight decay*)
+   Se añade al coste un término que penaliza los pesos grandes:
+   $$C_\lambda = C + \frac{\lambda}{2} \sum_{l} \sum_{j,k} \left(w_{jk}^{(l)}\right)^2$$
+   donde $\lambda > 0$ controla la fuerza de la penalización (los sesgos no se penalizan). Su efecto en el descenso del gradiente es sumar $\lambda\, w$ al gradiente de cada peso, $\frac{\partial C_\lambda}{\partial w} = \frac{\partial C}{\partial w} + \lambda w$, de modo que en cada paso cada peso se "encoge" un poco hacia $0$. Las redes con pesos pequeños calculan funciones más suaves, que no pueden ajustarse a cada detalle de los datos. Es la misma idea que la regresión Ridge del capítulo de Modelos Básicos.
+
+!!!def:# Dropout
+   Durante el entrenamiento, en cada paso (cada mini-lote) se **apaga** al azar cada neurona de una capa con probabilidad $p$ (por ejemplo, $p = 0{,}5$) [@srivastava2014]: su activación se pone a $0$, y las demás se multiplican por $1/(1-p)$ para que el valor medio de la capa no cambie. Al predecir, no se apaga ninguna.
+
+   Como en cada paso se entrena una red "distinta" (una subred elegida al azar), ninguna neurona puede confiar en que otra concreta esté presente, y la red se ve obligada a aprender representaciones redundantes y más robustas. Se puede ver como entrenar a la vez un enorme conjunto de redes que comparten sus pesos, cuyas predicciones se promedian (la misma idea de los **ensembles** que vimos con los bosques aleatorios).
+
+!!!def:# Parada temprana (*early stopping*)
+   Se aparta un conjunto de **validación** [@prechelt1998] y, al final de cada época, se calcula su coste. Si no mejora durante un cierto número de épocas seguidas (la **paciencia**), se detiene el entrenamiento y se recuperan los parámetros de la época en la que el coste de validación fue mínimo.
+
+   Es la técnica más sencilla y casi siempre útil: no modifica la red ni el coste, solo decide cuándo parar, y ahorra tiempo de entrenamiento.
+
+Otras formas de regularizar son conseguir **más datos** (la más eficaz, cuando es posible), generar datos nuevos modificando los que tenemos (**aumento de datos**: girar, desplazar o recortar ligeramente las imágenes, por ejemplo), o usar una red más pequeña.
+
+!!!code:# Julia
+   <details>
+   En la librería [`NN.jl`](../../Julia/IALib/NN.jl), las tres técnicas son opciones de `fit!` o capas de la red:
+
+   * `fit!(red, X, Y; lambda = 0.01)`: regularización L2. Tras la retropropagación de cada lote se suma $\lambda W$ al gradiente de los pesos de las capas densas.
+   * `Dropout(p)` es una capa más, que se coloca entre dos capas densas: `Network([Dense(784, 256, relu), Dropout(0.5), Dense(256, 10, softmax_act)])`. `fit!` la activa durante el entrenamiento y la desactiva al calcular las métricas y al predecir.
+   * `fit!(red, X, Y; validation_split = 0.2, paciencia = 5)`: parada temprana.
+
+   ```julia
+   mutable struct Dropout <: Capa
+       p::F                   # probabilidad de apagar cada activación
+       entrenando::Bool       # true solo dentro de fit!
+       mascara::Array{F}      # 0 (apagada) o 1/(1-p) (activa), del último forward!
+   end
+   Dropout(p::Real) = Dropout(F(p), false, zeros(F, 0))
+
+   function forward!(c::Dropout, A_prev::AbstractArray)
+       if !c.entrenando
+           return A_prev
+       end
+       c.mascara = (rand(F, size(A_prev)) .>= c.p) ./ (1 - c.p)
+       return A_prev .* c.mascara
+   end
+
+   # Solo pasa el gradiente por las activaciones que no se apagaron
+   backward!(c::Dropout, dA::AbstractArray) = c.entrenando ? dA .* c.mascara : dA
+   ```
+
+   El mismo experimento de la sección 7 de [`Ejemplos_NN.jl`](../../Julia/Practicas/Redes_Feed_Forward/Ejemplos_NN.jl) está en el Pruébalo siguiente.
+   </details>
+
+!!!code: Pruébalo: sobreajuste y regularización con MNIST
+   Una red $784 \to 256 \to 10$ (ReLU y softmax) con solo $500$ imágenes de dígitos de entrenamiento (de las que `fit!` aparta un $20\,\%$ para validación), durante $60$ épocas: tiene unos $200\,000$ parámetros para $400$ ejemplos, así que puede memorizarlos. En el primer bloque, sin regularizar: el acierto de entrenamiento llega al $100\,\%$ y su coste baja casi hasta $0$, mientras que el de validación se **estanca** muy por encima (mínimo $\approx 0{,}36$ hacia la época $23$) e incluso sube un poco al final ($\approx 0{,}39$ en la época $60$): la red memoriza el entrenamiento en lugar de aprender lo que generaliza. En el segundo se repite con cada técnica y se evalúa con $2000$ imágenes que la red no ha visto (las imágenes se cargan con `cargar_mnist`, que explicamos en la sección siguiente). Con tan pocos datos ninguna técnica hace milagros: la mejor regularización sigue siendo tener más datos (con $8000$ imágenes, la red de la sección siguiente acierta más del $93\,\%$).
+
+   ~~~~ Julia live
+   include("NN.jl")
+   using .NN
+   include("ML_Utils.jl")     # cargar_mnist, onehot, accuracy...
+   include("Vis.jl")
+   using Random
+
+   X_m, y_m = cargar_mnist()                                   # 10000 imágenes, una por fila
+   X_tr, y_tr, X_te, y_te = train_test_split(X_m, y_m, 0.8; semilla = 42)
+   X_poco, Y_poco = X_tr[1:500, :], onehot(y_tr[1:500], 0:9)  # solo 500 para entrenar
+
+   Random.seed!(7)
+   red_base = Network([Dense(784, 256, relu; init = "he"), Dense(256, 10, softmax_act)])
+   h_base = fit!(red_base, X_poco, Y_poco; epochs = 60, batch_size = 32, optimizer = SGD(0.1),
+                 validation_split = 0.2, verbose = false)
+   println("Acierto: entrenamiento ", round(h_base["acc"][end], digits = 3),
+           "   validación ", round(h_base["val_acc"][end], digits = 3))
+   dibujar_curvas(["entrenamiento" => h_base["loss"], "validación" => h_base["val_loss"]];
+                  xlabel = "Época", ylabel = "Entropía cruzada", titulo = "Sin regularizar")
+   ~~~~
+
+   ~~~~ Julia live
+   Y_te = onehot(y_te, 0:9)
+   println(rpad("", 26), rpad("épocas", 8), rpad("coste test", 12), "acierto test")
+   # Cada entrada guarda una FUNCIÓN que crea la red: así se crea tras la semilla
+   # y las cuatro parten de los mismos pesos iniciales
+   for (nombre, crear, opciones) in [
+           ("Sin regularizar",     () -> Network([Dense(784, 256, relu; init = "he"), Dense(256, 10, softmax_act)]), (;)),
+           ("L2 (λ = 0.01)",       () -> Network([Dense(784, 256, relu; init = "he"), Dense(256, 10, softmax_act)]), (; lambda = 0.01)),
+           ("Dropout (p = 0.5)",   () -> Network([Dense(784, 256, relu; init = "he"), Dropout(0.5), Dense(256, 10, softmax_act)]), (;)),
+           ("Parada temprana (5)", () -> Network([Dense(784, 256, relu; init = "he"), Dense(256, 10, softmax_act)]), (; paciencia = 5))]
+       Random.seed!(7)
+       red = crear()
+       Random.seed!(7)                       # la misma partición de validación y los mismos lotes
+       h_r = fit!(red, X_poco, Y_poco; epochs = 60, batch_size = 32, optimizer = SGD(0.1),
+                  validation_split = 0.2, verbose = false, opciones...)
+       println(rpad(nombre, 26), rpad(length(h_r["loss"]), 8), rpad(round(perdida(red, X_te, Y_te), digits = 3), 12),
+               round(accuracy(y_te, clasificar(red, X_te; clases = 0:9)), digits = 3))
+   end
+   ~~~~
+
+
+## Reconocimiento de dígitos: MNIST
+
+!!!side:#
+    Como los detectores de formas, funciones de densidad, detecciones de bordes, etc.
+Para ilustrar cómo aprenden las redes neuronales vamos a trabajar sobre un ejemplo del mundo real: cómo reconocer dígitos escritos a mano. El reconocimiento de la escritura a mano es una tarea clásica y no trivial de la Inteligencia Artificial y el Aprendizaje Automático, que se ha demostrado muy adecuada para las redes neuronales, pero que durante mucho tiempo fue abordada por mecanismos clásicos de Visión por Computador $^#$.
+
+Afortunadamente, existen bases de datos de dígitos escritos a mano, como la base de datos **MNIST** (*Modified National Institute of Standards and Technology*) [@lecun1998], que contiene $60\,000$ imágenes de entrenamiento y $10\,000$ imágenes de prueba. Las imágenes de los dígitos vienen en escala de grises y con un tamaño de $28 × 28$ píxeles, y fueron digitalizadas a partir de dígitos escritos por empleados de la Oficina del Censo de Estados Unidos y estudiantes de secundaria estadounidenses. La siguiente figura muestra algunas imágenes de esta base de datos:
+
+![](img/mnist_digitos.png width=50%)
+
+!!!side:#
+    Un paquete que proporciona un acceso común a muchos conjuntos de datos de distintos ámbitos con el fin de ser usados como sistemas de comparación de algoritmos.
+En las prácticas del libro, MNIST ya está en la carpeta de datos (`Julia/Practicas/datasets/mnist_test.csv` y `mnist_train.csv`) y se carga con `cargar_mnist` de `ML_Utils.jl`, como veremos más abajo. Fuera del libro, en Julia también puede descargarse, por ejemplo, con el paquete [`MLDatasets`](https://juliaml.github.io/MLDatasets.jl)$^#$ (`MLDatasets.MNIST`), y hay muchas otras fuentes (por ejemplo, [OpenML](https://api.openml.org/d/554)).
+
+Para la manipulación efectiva de las imágenes de este problema, denotamos los elementos de los datos de entrenamiento como vectores $𝐱 ∈ ℝ^{784}$ (un vector de tamaño $28 ⋅ 28 = 784$ representa una imagen), que servirán de entrada a la red neuronal. Las etiquetas correspondientes en los datos de entrenamiento se denotan por $𝑦(𝐱) ∈ ℝ^{10}$, donde cada uno de sus diez elementos, o neuronas, corresponde a un dígito posible de respuesta. En otras palabras, la función $𝐲 ∶ 𝑇 ⊂ ℝ^{784} → ℝ^{10}$ representa la relación funcional entre entradas y salidas de los datos de entrenamiento dados. Además, en el proceso de cálculo con la red neuronal, denotamos por $𝐚 ∶ ℝ^{784} → ℝ^{10}$, la función cuyo valor es la activación de la capa de salida (que esperamos que se parezca lo máximo posible a la salida real).
+
+![Una red $784 \to 16 \to 16 \to 10$ entrenada con $8\,000$ imágenes de MNIST: cada nodo se colorea según su activación (más oscuro, más activo; de la entrada solo se dibujan $16$ de los $784$ píxeles), y el nodo de salida más activo es la respuesta de la red.](img/red_mnist.gif width=80%)
+
+### Preparación de los Datos en Julia
+
+Vamos a trabajar con el dataset MNIST que viene en el paquete de prácticas del libro. Ten en cuenta que el dataset se distribuye ya dividido en dos conjuntos, uno de entrenamiento (con $60K$ ejemplos) y otro de test (con $10K$ ejemplos). Para que los bloques tarden segundos, aquí trabajamos solo con el de test ($10\,000$ imágenes) y lo volvemos a dividir. Con el de entrenamiento (`cargar_mnist(conjunto = :train)`) se obtienen mejores resultados, pero el entrenamiento tarda bastante más.
+
+MNIST es un dataset que tiene como objetivo reconocer dígitos escritos a mano. Cada ejemplo del dataset es un vector de 785 componentes, donde:
+* la primera componente indica el dígito que representa (entre $0$ y $9$, así que hay $10$ clases).
+* Las $784$ restantes dan una representación lineal de la imagen del dígito de tamaño $28×28$, donde cada pixel toma una valor entre $0$ y $255$.
+
+En esta primera aproximación tenemos como objetivo principal aprender a clasificar (predecir) la clase del dígito a partir de la imagen.
+
+!!!note
+   Salvo las funciones de carga, construimos todas las funciones de manipulación de datos y entrenamiento de la red neuronal desde cero, sin usar librerías de ML. El objetivo es entender bien cómo funcionan las redes neuronales y el aprendizaje automático.
+
+El primer paso es cargar los datos. La librería común de las prácticas de ML, [`ML_Utils.jl`](../../Julia/IALib/ML_Utils.jl), incluye la función `cargar_mnist`, que lee con los paquetes `CSV.jl` y `DataFrames.jl` el fichero CSV de la carpeta `Julia/Practicas/datasets` y lo separa en una matriz `X` con **una imagen por fila** ($784$ columnas, los píxeles ya divididos por $255$ para que estén en $[0, 1]$) y un vector `y` con el dígito de cada imagen. Por defecto lee el fichero de test (`cargar_mnist(n)` lee solo las `n` primeras imágenes, y `conjunto = :train` el de entrenamiento). Las tres librerías están en la carpeta de las librerías del libro, `Julia/IALib`:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   include("NN.jl")                  # la red neuronal (módulo NN)
+   using .NN
+   include("ML_Utils.jl")      # datos y métricas
+   include("Vis.jl")          # dibujos
+   using Random
+
+   X, y = cargar_mnist()             # fichero de test: 10000 imágenes
+   size(X)
+   ~~~~
+
+Si quieres, puedes visualizar algunas de las imágenes del dataset para comprobar que se han cargado correctamente. La función `dibujar_imagenes` de la librería de visualización convierte cada fila de $784$ píxeles en una matriz de $28×28$ y la dibuja en escala de grises (en MNIST el valor $0$ es el fondo y los valores altos son el trazo):
+
+!!!code:# Julia
+   ~~~~ Julia live
+   # Las 24 primeras imágenes, con su dígito como título
+   dibujar_imagenes(X[1:24, :]; columnas = 12, titulos = string.(y[1:24]))
+   ~~~~
+
+Recordemos que una red neuronal devuelve vectores de números reales (`Float32` en nuestro caso), por lo que hay que hacer algún ajuste para poder usarlos como clasificadores. El truco más habitual, y que ya hemos comentado, es el de situar en la capa de salida tantas neuronas como clases posibles tiene el problema, asociar cada neurona con cada una de las clases, y a continuación se entrena la red para que maximice la salida de la neurona de la clase correcta.
+
+En este caso, la salida ideal de esta red debería ser un vector con un $1$ en la neurona asociada al dígito que representan la imagen de entrada, y un $0$ en el resto de neuronas de salida.
+
+Para realizar esta tarea, la función `onehot` de `ML_Utils.jl` recibe el vector de etiquetas `y` y la lista de `clases` posibles (en MNIST, `0:9`), y produce una matriz con una fila por ejemplo y una columna por clase, nula salvo en la columna de la clase del ejemplo, que vale $1$ (por ejemplo, `onehot([2], 0:3)` produce `[0 0 1 0]`, ya que la primera columna corresponde a la clase $0$). La razón de ampliar la etiqueta en un vector ya se ha comentado: si el número de clases es grande, las redes neuronales aprenden mucho mejor cuando cada clase corresponde a una neurona designada en la capa de salida. La clase final asignada a una entrada será la correspondiente a la neurona de salida que tenga el mayor valor de activación:
+
+!!!code:# Julia
+   ```julia
+   function onehot(y::AbstractVector, clases = sort(unique(y)))
+       columna = Dict(c => j for (j, c) in enumerate(clases))
+       Y = zeros(Int, length(y), length(clases))
+       for (i, v) in enumerate(y)
+           Y[i, columna[v]] = 1
+       end
+       return Y
+   end
+   ```
+
+A continuación, preparamos los datos para el entrenamiento y la validación de la red neuronal:
+1. Las características (los píxeles de la imagen, ya normalizados en el rango $[0, 1]$) y el objetivo (la clase del dígito) ya vienen separados en `X` e `y`.
+2. Dividimos el conjunto de datos en un conjunto de entrenamiento (80%) y otro de prueba (20%).
+3. Codificamos las etiquetas del objetivo utilizando codificación one-hot.
+
+!!!code:# Julia
+   ~~~~ Julia live
+   # División en 80% train, 20% test (la semilla hace reproducible el reparto)
+   Xtrain, ytrain, Xtest, ytest = train_test_split(X, y, 0.8; semilla = 42)
+
+   # Codificación onehot del objetivo (una fila por ejemplo, una columna por dígito)
+   Ytrain = onehot(ytrain, 0:9)
+   println("Los 3 primeros dígitos de entrenamiento: ", ytrain[1:3])
+   Ytrain[1:3, :]
+   ~~~~
+
+### Entrenamiento y validación en Julia
+
+A continuación, ejecutamos un ejemplo completo de creación y entrenamiento de una red neuronal que se ajustará a los datos de MNIST.
+
+Siempre que un programa utilice números aleatorios, puede ser útil durante el desarrollo y la depuración establecer la semilla del generador de números aleatorios utilizando `Random.seed!`. Esto asegura que se genere siempre la misma secuencia de números aleatorios.
+
+!!!code:# Julia
+   ~~~~ Julia live
+   Random.seed!(123)
+
+   # Crea una red 784 x 30 x 10 (sigmoide y coste cuadrático)
+   NN_mnist = Network([28 * 28, 30, 10], [sigmoid, sigmoid])
+
+   # Entrena la red: 30 épocas, mini-lotes de 10 ejemplos, η = 0.4 (escribe el coste cada 5 épocas)
+   historial = fit!(NN_mnist, Xtrain, Ytrain; epochs = 30, batch_size = 10, optimizer = SGD(0.4), cada = 5)
+
+   # Evolución del coste en cada época
+   dibujar_curvas(["coste" => historial["loss"]]; xlabel = "Época")
+   ~~~~
+
+Podemos comprobar el comportamiento de la red entrenada con una imagen concreta: tomamos la imagen `i` de los datos de test, la pasamos por la red (`predecir` devuelve la activación de las $10$ neuronas de salida y `clasificar` el dígito de la neurona con mayor activación), y mostramos la etiqueta real y la predicción junto con la imagen (cambia `i` para ver otras):
+
+!!!code:# Julia
+   ~~~~ Julia live
+   i = 25                                             # la imagen de test que miramos
+   x_i = Xtest[i:i, :]                                # i:i → matriz de 1 fila
+   o_red = predecir(NN_mnist, x_i)                    # activaciones de las 10 neuronas de salida
+   y_red = clasificar(NN_mnist, x_i; clases = 0:9)[1]
+   println("Real: ", ytest[i], "   red: ", y_red)
+   println("Activaciones (dígitos 0 a 9): ", round.(o_red, digits = 2))
+   dibujar_imagenes(x_i; titulos = ["real $(ytest[i]) → red $y_red"])
+   ~~~~
+
+Después de entrenar la red, podemos evaluar su rendimiento en ambos conjuntos (el de entrenamiento y prueba) calculando la proporción de aciertos de forma muy sencilla, comparando las clases reales con las que predice la red:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   pred_train = clasificar(NN_mnist, Xtrain; clases = 0:9)
+   pred_test  = clasificar(NN_mnist, Xtest;  clases = 0:9)
+
+   # Proporción de aciertos en los datos de entrenamiento y test
+   println("Acierto en entrenamiento: ", accuracy(ytrain, pred_train))
+   println("Acierto en test:          ", accuracy(ytest, pred_test))
+   ~~~~
+
+Y podemos calcular la matriz de confusión para reconocer en qué dígitos se equivoca más la red (filas: dígito real; columnas: dígito predicho), y dibujarla:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   # Calcula la matriz de confusión de los datos de test y la dibuja
+   cm = matriz_confusion(ytest, pred_test; clases = 0:9)
+   dibujar_matriz_confusion(cm)
+   ~~~~
+
+Mirar los errores ayuda a entender el modelo: algunos de los dígitos que la red clasifica mal son ambiguos incluso para una persona, pero muchos otros son claros, errores que una persona no cometería.
+
+!!!code:# Julia
+   ~~~~ Julia live
+   errores = findall(pred_test .!= ytest)             # posiciones de las imágenes mal clasificadas
+   println("Errores en test: ", length(errores), " de ", length(ytest))
+   muestra = errores[1:24]
+   dibujar_imagenes(Xtest[muestra, :]; columnas = 12,
+                    titulos = ["$(ytest[k]) → $(pred_test[k])" for k in muestra])   # real → red
+   ~~~~
+
+Por último, ¿qué ha aprendido la capa oculta? Cada una de sus $30$ neuronas tiene $784$ pesos, uno por píxel, que se pueden dibujar como una imagen de $28 \times 28$: en azul, los píxeles que, encendidos, **excitan** a la neurona (pesos positivos); en rojo, los que la **inhiben** (pesos negativos); en blanco, los que apenas cuentan (pesos cercanos a $0$). Para que el color diga el signo, todas las imágenes usan la misma escala, centrada en $0$ (`clims`). Son "detectores" de trazos en ciertas zonas de la imagen, que la capa de salida combina para decidir el dígito:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   W_oculta = NN_mnist.capas[1].W                     # 30 × 784: una fila por neurona oculta
+   escala = maximum(abs, W_oculta[1:16, :])           # escala común, centrada en 0
+   figura = dibujar_imagenes(W_oculta[1:16, :]; columnas = 8, color = :RdBu,
+                             titulos = ["neurona $k" for k in 1:16])
+   plot!(figura; clims = (-escala, escala))           # blanco = peso 0, azul > 0, rojo < 0
+   ~~~~
+
+!!!note: ⏮ Ahora puedes volver a...
+   ... la sección [Q-learning con una red neuronal](../Procesos_Decision_Markov/index.html#aprendizaje_por_refuerzo/qlearning_con_una_red_neuronal) del capítulo de Procesos de Decisión de Markov, que usa una red como las de este capítulo para que un agente aprenda a actuar.
+
+El fichero [`Ejemplos_NN.jl`](../../Julia/Practicas/Redes_Feed_Forward/Ejemplos_NN.jl) contiene este ejemplo ampliado (con ReLU y softmax en la red y curvas de validación), junto con otros problemas más sencillos (puertas lógicas, XOR, aproximación de funciones e iris).
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#rn_feed_forward).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="nielsen2015,goodfellow2016,bishop2006"></div>

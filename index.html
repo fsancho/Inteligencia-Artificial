@@ -1,0 +1,98 @@
+<meta charset="utf-8" lang="es"><script>(window.markdeepOptions ||=[]).push({main_nav: {align: 'none'}});</script><script src="md/tema.js" markdeep="2"></script><plaintext>
+<link rel="stylesheet" href="md/index.css">
+
+# Inteligencia Artificial en Julia
+
+<div class="portada-sub">Un libro abierto de Inteligencia Artificial que  recorre desde los Fundamentos <br> hasta Agentes Inteligentes, y con implementaciones independientes en Julia.</div>
+
+<div class="portada-autor"><a href="https://www.cs.us.es/~fsancho">Fernando Sancho Caparrini</a></div>   
+<div class="portada-sub">Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla</div>
+
+<div class="cursos-enlaces"></div>
+
+## Contenido
+
+<!-- indice:inicio -->
+<div class="intro-banda">
+<div class="bloque-tit">Introducción</div>
+<div class="intro-tarjetas">
+<a class="tarjeta" href="./Temas/Presentacion/"><span class="num"></span><span class="tit">Presentación</span><span class="desc">Qué es la IA y cómo se organiza el libro</span></a>
+<a class="tarjeta" href="./Temas/Historia_de_la_IA/"><span class="num">1</span><span class="tit">Historia de la IA</span><span class="desc">De los orígenes de la disciplina a la actualidad</span></a>
+</div>
+</div>
+<div class="temario">
+<div class="bloque"><div class="bloque-tit">Parte I · Representación, Búsqueda y Optimización</div>
+<a class="tarjeta" href="./Temas/Logica_Proposicional/"><span class="num">2</span><span class="tit">Lógica Proposicional</span><span class="desc">Representar conocimiento y razonar: DPLL y resolución</span></a>
+<a class="tarjeta" href="./Temas/Logica_Primer_Orden/"><span class="num">3</span><span class="tit">Lógica de Primer Orden</span><span class="desc">Unificación, un mini-Prolog y resolución</span></a>
+<a class="tarjeta" href="./Temas/Representacion_Conocimiento/"><span class="num">4</span><span class="tit">Representación del Conocimiento</span><span class="desc">Redes semánticas, lógicas descriptivas y grafos de conocimiento</span></a>
+<a class="tarjeta" href="./Temas/Satisfaccion_de_Restricciones/"><span class="num">5</span><span class="tit">Satisfacción de Restricciones</span><span class="desc">Variables, dominios y restricciones: backtracking, AC-3, MAC</span></a>
+<a class="tarjeta" href="./Temas/Espacios_de_Estados/"><span class="num">6</span><span class="tit">Espacios de Estados</span><span class="desc">Búsqueda ciega e informada (BFS, DFS, A*), IDA*, bases de patrones y búsqueda AND-OR</span></a>
+<a class="tarjeta" href="./Temas/Planificacion/"><span class="num">7</span><span class="tit">Planificación</span><span class="desc">STRIPS y PDDL: planificar es buscar, con heurísticas relajadas</span></a>
+<a class="tarjeta" href="./Temas/Incertidumbre/"><span class="num">8</span><span class="tit">Adversarios e Incertidumbre</span><span class="desc">Juegos con adversario: minimax, poda alfa-beta y MCTS</span></a>
+<a class="tarjeta" href="./Temas/Razonamiento_Probabilistico/"><span class="num">9</span><span class="tit">Razonamiento Probabilístico</span><span class="desc">Bayes, redes bayesianas, inferencia exacta y por muestreo, causalidad, Naive Bayes y modelos ocultos de Markov</span></a>
+<a class="tarjeta" href="./Temas/Procesos_Decision_Markov/"><span class="num">10</span><span class="tit">Procesos de Decisión de Markov</span><span class="desc">Decisiones secuenciales con azar: iteración del valor, POMDP y aprendizaje por refuerzo</span></a>
+<a class="tarjeta" href="./Temas/Optimizacion/"><span class="num">11</span><span class="tit">Búsqueda por Optimización</span><span class="desc">Ascenso de colinas, templado simulado, algoritmos genéticos y gradiente</span></a>
+</div>
+<div class="bloque"><div class="bloque-tit">Parte II · Machine Learning</div>
+<a class="tarjeta" href="./Temas/Fundamentos_de_ML/"><span class="num">12</span><span class="tit">Fundamentos Teóricos</span><span class="desc">Datos, modelos, pérdidas, evaluación y sobreajuste</span></a>
+<a class="tarjeta" href="./Temas/Metodologia_Experimental/"><span class="num">13</span><span class="tit">Metodología Experimental</span><span class="desc">Repetir, describir, estimar y comparar con rigor</span></a>
+<a class="tarjeta" href="./Temas/Modelos_Basicos/"><span class="num">14</span><span class="tit">Modelos Básicos</span><span class="desc">Regresión lineal y logística, kNN, máquinas de vectores soporte y K-medias</span></a>
+<a class="tarjeta" href="./Temas/Clustering/"><span class="num">15</span><span class="tit">Clusterización</span><span class="desc">Agrupar sin etiquetas: K-medias, DBSCAN, AGNES y mezclas gaussianas</span></a>
+<a class="tarjeta" href="./Temas/Reduccion_Dimensionalidad/"><span class="num">16</span><span class="tit">Reducción de Dimensionalidad</span><span class="desc">Menos características: PCA, LDA, MDS y t-SNE</span></a>
+<a class="tarjeta" href="./Temas/Arboles_de_Decision/"><span class="num">17</span><span class="tit">Árboles de Decisión</span><span class="desc">ID3, ganancia de información, poda, bosques y boosting</span></a>
+<a class="tarjeta" href="./Temas/Recomendacion_Anomalias/"><span class="num">18</span><span class="tit">Recomendación y Detección de Anomalías</span><span class="desc">Factorización de matrices, vecinos y bosques de aislamiento</span></a>
+<a class="tarjeta" href="./Temas/Diferenciacion_Automatica/"><span class="num">19</span><span class="tit">Diferenciación Automática</span><span class="desc">Derivar programas: modo directo, modo inverso y retropropagación</span></a>
+<a class="tarjeta" href="./Temas/Redes_Feed_Forward/"><span class="num">20</span><span class="tit">RN Feed-Forward</span><span class="desc">Neuronas, capas y retropropagación</span></a>
+<a class="tarjeta" href="./Temas/Redes_Convolucionales/"><span class="num">21</span><span class="tit">RN Convolucionales</span><span class="desc">Convolución, pooling y visión por computador</span></a>
+<a class="tarjeta" href="./Temas/Redes_Generativas/"><span class="num">22</span><span class="tit">RN Generativas</span><span class="desc">Autoencoders, Word2Vec, VAE, GAN y una mirada a la difusión</span></a>
+<a class="tarjeta" href="./Temas/Transformers/"><span class="num">23</span><span class="tit">Transformers</span><span class="desc">La atención por dentro y un modelo de lenguaje que aprende a escribir</span></a>
+<a class="tarjeta" href="./Temas/Explicabilidad_Equidad/"><span class="num">24</span><span class="tit">Explicabilidad y Equidad</span><span class="desc">Explicar las predicciones de cualquier modelo y medir si trata igual a todos los grupos</span></a>
+</div>
+<div class="bloque"><div class="bloque-tit">Parte III · Agentes Inteligentes</div>
+<a class="tarjeta" href="./Temas/Arquitecturas_de_Agentes/"><span class="num">25</span><span class="tit">Arquitecturas de Agentes</span><span class="desc">Del bucle percibir-decidir-actuar a los agentes reactivos, deliberativos y BDI</span></a>
+<a class="tarjeta" href="./Temas/Comunicacion_entre_Agentes/"><span class="num">26</span><span class="tit">Comunicación entre Agentes</span><span class="desc">Actos de habla, protocolos, Contract Net y subastas</span></a>
+<a class="tarjeta" href="./Temas/Sistemas_Multiagente/"><span class="num">27</span><span class="tit">Sistemas Multiagente</span><span class="desc">Teoría de juegos, dilema del prisionero iterado, coaliciones y organizaciones</span></a>
+<a class="tarjeta" href="./Temas/Sistemas_Complejos/"><span class="num">28</span><span class="tit">Sistemas Complejos y Emergencia</span><span class="desc">Autómatas celulares, bandadas, hormigas, redes y autómatas celulares neuronales</span></a>
+<a class="tarjeta" href="./Temas/Agentes_basados_en_LLM/"><span class="num">29</span><span class="tit">Agentes basados en LLM</span><span class="desc">Del BDI al LLM: herramientas, ReAct, memoria, RAG y verificación con IA clásica</span></a>
+<a class="tarjeta" href="./Temas/Sistemas_de_Agentes_LLM/"><span class="num">30</span><span class="tit">Sistemas de Agentes LLM</span><span class="desc">Orquestación, CodeAct, seguridad y evaluación de sistemas con varios agentes LLM</span></a>
+</div>
+</div>
+<div class="intro-banda final-banda">
+<div class="bloque-tit">Epílogo y apéndices</div>
+<div class="intro-tarjetas">
+<a class="tarjeta" href="./Temas/Epilogo/"><span class="num"></span><span class="tit">Epílogo</span><span class="desc">De vuelta al agente: aprender y razonar a la vez, y lo que queda abierto</span></a>
+<a class="tarjeta" href="./Temas/Fundamentos_Matematicos/"><span class="num">A</span><span class="tit">Fundamentos Matemáticos</span><span class="desc">Álgebra lineal, cálculo y probabilidad: lo que usa el libro</span></a>
+<a class="tarjeta" href="./Temas/Programar_en_Julia/"><span class="num">B</span><span class="tit">Programar en Julia</span><span class="desc">Manual rápido del lenguaje, con bloques que se ejecutan como en la consola</span></a>
+<a class="tarjeta" href="./Temas/Graficos_con_Plots/"><span class="num">C</span><span class="tit">Gráficos con Plots</span><span class="desc">Dibujar con Plots.jl y con la librería Vis.jl del libro</span></a>
+<a class="tarjeta" href="./Temas/Instalar_Julia/"><span class="num">D</span><span class="tit">Instalar Julia, paquetes y entornos</span><span class="desc">Julia, VS Code y el entorno de las prácticas</span></a>
+</div>
+</div>
+<!-- indice:fin -->
+
+## Recursos
+
+<div class="recursos">
+<a class="tarjeta" href="Julia/empieza.html"><span class="num">▶</span><span class="tit">Empieza aquí</span><span class="desc">Instala Julia y el paquete de prácticas</span></a>
+<a class="tarjeta" href="Mapa/index.html"><span class="num">⌘</span><span class="tit">Mapa de Conceptos</span><span class="desc">Los conceptos del libro, dónde se explican y de qué dependen</span></a>
+<a class="tarjeta" href="./Compl/Ejercicios/"><span class="num">✎</span><span class="tit">Ejercicios Propuestos</span><span class="desc">Ejercicios de cada capítulo, para practicar</span></a>
+<a class="tarjeta" href="./Compl/Infografias/"><span class="num">▦</span><span class="tit">Infografías de Repaso</span><span class="desc">Algunos capítulos, resumidos en una página</span></a>
+<a class="tarjeta" href="Julia/Proyectos/index.html"><span class="num">⚙</span><span class="tit">Proyectos Transversales</span><span class="desc">Mini-proyectos que combinan varias técnicas</span></a>
+<a class="tarjeta" href="Julia/"><span class="num">⌨</span><span class="tit">Julia: librerías y prácticas</span><span class="desc">Librerías del libro, prácticas de cada capítulo y guías de Julia</span></a>
+</div>
+
+<div class="apendices-tit">Lecturas complementarias <span>para ampliar, en el orden del libro</span></div>
+<div class="apendices">
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/IA_una_ciencia_empirica.md.html"><span class="ico">📖</span><span class="tit">IA: Una Ciencia Empírica</span><span class="desc">Por qué la IA avanza experimentando</span><span class="rel">Presentación</span></a>
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/Introduccion_logica_Difusa.md.html"><span class="ico">📖</span><span class="tit">Introducción a la Lógica Difusa</span><span class="desc">Grados de verdad entre verdadero y falso</span><span class="rel">Lógica Proposicional</span></a>
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/Algoritmos_Geneticos.md.html"><span class="ico">📖</span><span class="tit">Algoritmos Genéticos</span><span class="desc">Optimizar imitando la evolución natural</span><span class="rel">Búsqueda por Optimización</span></a>
+<a class="apendice" href="./Compl/Flujo_ML/"><span class="ico">📖</span><span class="tit">Flujo de Trabajo en ML</span><span class="desc">De los datos en bruto al modelo evaluado</span><span class="rel">Fundamentos Teóricos</span></a>
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/SOM.md.html"><span class="ico">📖</span><span class="tit">Mapas Auto-organizados</span><span class="desc">Redes que ordenan los datos sobre un mapa</span><span class="rel">Clusterización</span></a>
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/Diferenciacion_Automatica/"><span class="ico">📖</span><span class="tit">Diferenciación Automática</span><span class="desc">Cómo se calculan los gradientes de una red</span><span class="rel">Diferenciación Automática</span></a>
+<a class="apendice" href="https://www.youtube.com/playlist?list=PLIb_io8a5NB0CP5ktJE9qaLd6GOfh1Z9m"><span class="ico">▶</span><span class="tit">Vídeos de Redes Neuronales</span><span class="desc">Lista de vídeos para repasar las redes</span><span class="rel">Redes Neuronales</span></a>
+<a class="apendice" href="https://www.cs.us.es/~fsancho/Blog/posts/Modelos_Fundacionales/"><span class="ico">📖</span><span class="tit">Modelos Fundacionales</span><span class="desc">Los grandes modelos de la IA actual</span><span class="rel">RN Generativas · Agentes basados en LLM</span></a>
+<a class="apendice" href="./Compl/Pueden_Razonar_Planificar_LLM/"><span class="ico">📖</span><span class="tit">¿Pueden Razonar y Planificar los LLM?</span><span class="desc">Kambhampati: recuperar no es razonar (traducción)</span><span class="rel">Agentes basados en LLM</span></a>
+</div>
+
+## Cursos que usan este libro
+
+<div class="cursos-registro"></div>

@@ -1,0 +1,33 @@
+# Normativa de la Biblioteca de la Escuela de Ingeniería de Villafría
+# (documento FICTICIO, escrito para el tema de Agentes basados en LLM: ningún modelo
+#  de lenguaje lo ha podido ver al entrenarse). Cada sección empieza con "## ".
+
+## Horario
+La biblioteca abre de lunes a viernes de 8:30 a 21:00 y los sábados de 9:00 a 14:00. Los domingos y festivos permanece cerrada. Durante los periodos de exámenes de enero y de junio, la sala de lectura de la planta baja amplía su horario y abre todos los días, incluidos los fines de semana, de 8:00 a 2:00 de la madrugada. En agosto la biblioteca cierra por completo y no se puede devolver ningún libro: los préstamos que venzan en agosto se amplían automáticamente hasta el primer día hábil de septiembre.
+
+## Préstamo de libros
+Para llevarse un libro hay que presentar el carné universitario en el mostrador o usar las máquinas de autopréstamo de la entrada. Los estudiantes de grado pueden tener a la vez un máximo de 6 libros en préstamo, durante 15 días naturales. Los estudiantes de máster y doctorado pueden tener 10 libros durante 30 días, y el personal docente, 20 libros durante 60 días. Los manuales marcados con un punto rojo en el lomo son de consulta en sala y no se prestan. Las revistas tampoco se prestan.
+
+## Renovaciones y reservas
+Un préstamo se puede renovar hasta 3 veces, siempre que nadie haya reservado el libro, desde la web de la biblioteca o en el mostrador, y solo antes de que venza. Cada renovación amplía el plazo con otro periodo completo. Si un libro está prestado, se puede reservar: cuando se devuelva, se avisará por correo electrónico, y habrá 3 días hábiles para recogerlo en el mostrador. Un mismo usuario puede tener como máximo 4 reservas activas.
+
+## Sanciones por retraso
+Devolver un libro con retraso no tiene multa económica, pero sí una suspensión: por cada día de retraso y por cada libro, el usuario no podrá sacar libros durante 2 días. La suspensión máxima es de 90 días. Si un libro se pierde o se estropea, hay que reponerlo con un ejemplar nuevo de la misma edición o, si ya no se vende, con otro que indique la dirección de la biblioteca. Mientras tanto, el carné queda bloqueado.
+
+## Salas de trabajo en grupo
+La biblioteca tiene 8 salas de trabajo en grupo, en la primera planta, con pizarra y una pantalla para conectar un portátil. Se reservan desde la web con un máximo de 7 días de antelación, para grupos de 3 a 8 personas y para un máximo de 3 horas al día por grupo. Si nadie ocupa la sala en los primeros 15 minutos, la reserva se anula y la sala queda libre. En las salas de grupo se puede hablar en voz baja; en el resto de la biblioteca hay que guardar silencio.
+
+## Ordenadores e impresión
+En la segunda planta hay 40 ordenadores de uso libre, con el mismo software que los laboratorios de la Escuela, a los que se accede con el usuario y la contraseña de la universidad. La impresión y las fotocopias se pagan con la tarjeta monedero del carné: 5 céntimos la página en blanco y negro y 20 céntimos en color. El escáner es gratuito y envía los documentos al correo electrónico.
+
+## Préstamo de portátiles
+Los estudiantes pueden pedir prestado un portátil en el mostrador para usarlo dentro del edificio de la biblioteca, durante un máximo de 4 horas, y no se puede sacar a la calle. Hay 25 portátiles, que no se pueden reservar: se prestan por orden de llegada. Devolver un portátil con retraso supone una suspensión de 7 días del préstamo de portátiles por cada hora de retraso.
+
+## Libros electrónicos y bases de datos
+La biblioteca da acceso a más de 12.000 libros electrónicos y a las principales bases de datos de ingeniería. Desde fuera del campus se accede con la red privada virtual (VPN) de la universidad o identificándose en el catálogo con el usuario de la universidad. Los libros electrónicos no cuentan para el límite de libros en préstamo. Algunas editoriales solo permiten un lector simultáneo por libro.
+
+## Préstamo interbibliotecario
+Si un libro no está en ninguna biblioteca de la universidad, se puede pedir a otra universidad mediante el préstamo interbibliotecario, con un formulario de la web. Para estudiantes de grado y de máster cuesta 3 euros por libro; para doctorandos y personal docente es gratuito. Suele tardar entre una y dos semanas, y el plazo de préstamo lo fija la biblioteca que lo envía.
+
+## Normas de convivencia
+En la biblioteca se puede beber agua en botella cerrada, pero no se puede comer, salvo en la zona de descanso de la planta baja, que tiene máquinas de café. Los teléfonos móviles deben estar en silencio y las llamadas se hacen fuera de las salas. No se pueden reservar puestos de lectura dejando objetos: el personal retirará las pertenencias de un puesto que lleve más de 45 minutos vacío. Las mascotas no pueden entrar, salvo los perros de asistencia.

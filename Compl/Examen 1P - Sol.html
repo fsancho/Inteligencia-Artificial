@@ -1,0 +1,140 @@
+<meta charset="utf-8" lang="es"><script>(window.markdeepOptions ||=[]).push({main_nav: {align: 'none'}});</script><script src="../md/tema.js" markdeep="2"></script><plaintext>
+# Solución al Primer Examen Parcial - (6 de noviembre de 2025)
+
+
+## Cuestiones
+
+**${\bf Q_1}$ ($1$ pto)**. Explica brevemente en qué consiste cada una de las fases del algoritmo **MCTS**.
+
+!!!alg:Solución
+   Ver el tema correspondiente.
+
+**${\bf Q_2}$ ($1$ pto)**. Explica brevemente cómo podemos aplicar **Templado Simulado** para resolver **CSP**. ¿Qué modificarías si se añade una restricción no booleana sino que es una función objetivo que hay que minimizar?
+
+!!!alg:Solución
+   Si tenemos un CSP, $(X,D,C)$, podemos definir un problema de búsqueda adecuado para aplicar Templado Simulado haciendo que el Espacio de Estados venga dado por las asignaciones totales (por ejemplo) de las variables de $X$, la función $vecino(s)$ modifique al azar una de las variables en la asignación $s$, y la energía $E(s)$ mida el número de restricciones violadas por $s$. Si, además, añadimos una restricción no booleana que hay que minimizar, puede añadirse a la función $E$ (probablemente, multiplicada por un factor para que pondere el peso que le asignamos a los distintos tipos de restricciones) el valor de esa restricción: $$E(s) = \#\{\text{restricciones violadas por } s\} + \lambda \cdot f(s)$$ donde $f(s)$ es la función objetivo a minimizar y $\lambda$ es un factor de ponderación. 
+
+   No es buena idea incluir las restricciones como medio para limitar la generación de vecinos, ya que esto puede hacer que el espacio de estados sea muy pequeño y se pierda la capacidad de exploración del algoritmo.
+
+**${\bf Q_3}$ ($1$ pto)**. Razona si es correcta o no la siguiente afirmación: *Si en **DPLL** alguna rama sale cerrada, entonces la fórmula no es una tautología.*
+
+!!!alg:Solución
+   La afirmación es correcta. En DPLL, una rama cerrada indica que se ha llegado a una contradicción bajo cierta asignación de algunas de las variables. Si alguna rama está cerrada, significa que existe al menos una asignación de variables que hace que la fórmula sea falsa, lo que implica que la fórmula no puede ser una tautología (ya que una tautología es verdadera bajo todas las asignaciones posibles).
+
+## Ejercicios
+
+**${\bf E_1}$ ($1$ pto)**. Tres políticos, Santiago, Alberto y Pedro, son investigados por un filtrado de información a la prensa. Ante el juez responden lo siguiente:
+   * Santiago: *Alberto lo hizo, Pedro no.*
+   * Alberto: *Si Santiago lo hizo, entonces Pedro no.*
+   * Pedro: *Yo no fui, pero uno de los otros dos sí.*     
+Haciendo uso de **Lógica Proposicional**, responde: ¿Son consistentes las 3 declaraciones? Si ninguno de ellos filtró la información, ¿quiénes han mentido?
+
+!!!alg:Solución
+   Sean $S$, $A$ y $P$ las variables proposicionales que significan *Santiago filtró*, *Alberto filtró* y *Pedro filtró*, respectivamente. Entonces las declaraciones se pueden traducir a las siguientes fórmulas:
+   - Santiago: $A \land \neg P$
+   - Alberto: $S \rightarrow \neg P$
+   - Pedro: $\neg P \land (S \lor A)$
+   Para comprobar si las declaraciones son consistentes, debemos verificar si existe una asignación de verdad para $S$, $A$ y $P$ que haga que todas las declaraciones sean verdaderas simultáneamente. La forma más correcta de hacerlo es aplicando el algoritmo DPLL al conjunto formado por las cláusulas que se obtienen de la tres declaraciones. Se comprueba fácilmente hay algunas asignaciones que las hacen verdaderas: $\{A = 1, P = 0, S = 0/1\}$. Por tanto, las declaraciones son consistentes.
+
+   Si ninguno de ellos filtró la información, es decir, $S = 0$, $A = 0$ y $P = 0$, entonces:
+   - La declaración de Santiago ($A \land \neg P$) es falsa, ya que $A$ es falso.
+   - La declaración de Alberto ($S \rightarrow \neg P$) es verdadera, ya que $S$ es falso.
+   - La declaración de Pedro ($\neg P \land (S \lor A)$) es falsa, ya que $S \lor A$ es falso.
+   Por lo tanto, en este caso, Santiago y Pedro hubieran mentido.
+
+**${\bf E_2}$ ($1$ pto)**. *Un ceramista quiere vender sus piezas en una feria, y tiene que llevarlas en un contenedor de mercancías cuyo coste depende del peso cargado. Cada pieza tiene un peso y se vende por un precio prefijado*. Modela el problema como un **CSP** para obtener una selección de piezas que le permita superar una ganancia mínima, $G_{min}$.
+
+!!!alg:Solución
+   Sea $\{p_1, p_2, \ldots, p_n\}$ el conjunto de piezas disponibles, donde cada pieza $p_i$ tiene un peso $w_i$ y un precio $v_i$. Definimos el problema como un CSP $(X, D, C)$ de la siguiente manera:
+   - Variables ($X$): Definimos una variable binaria $x_i$ para cada pieza $p_i$, donde $x_i = 1$ si la pieza $p_i$ es seleccionada para la feria, y $x_i = 0$ si no.
+   - Dominio ($D$): El dominio de cada variable $x_i$ es $\{0, 1\}$.
+   - Restricciones ($C$): La restricción principal es que la ganancia total obtenida por las piezas seleccionadas debe ser al menos $G_{min}$. Se debe tener en cuenta que el contenedor tiene un un precio que depende del peso total de las piezas seleccionadas (y que disminuye las ganancias de la venta). Esto se puede expresar como la restricción: $$\sum_{i=1}^{n} v_i \cdot x_i - Coste(\sum_{i=1}^{n} w_i \cdot x_i) \geq G_{min}$$  donde $Coste(\cdot)$ es la función que calcula el coste del contenedor en función del peso introducido.
+
+**${\bf E_3}$ ($2$ ptos)**. *Un cartero tiene que repartir el correo por su zona asignada (un grafo $G=(V,E)$) en el menor tiempo posible, para ello quiere calcular el recorrido más corto que pase por todas las calles de $G$ al menos una vez*. Modela el problema para ser resuelto con ${\bf A^*}$.
+
+!!!alg:Solución
+   Para modelar el problema del cartero que debe repartir el correo en el menor tiempo posible utilizando el algoritmo ${\bf A^*}$, podemos definir los elementos que necesita el algoritmo de la siguiente forma:
+   - **Estado**: Un estado es una tupla $(v, E')$, donde $v$ es el vértice actual en el que se encuentra el cartero y $E'$ es el conjunto de aristas que aún no han sido recorridas.
+   - **Transiciones**: Las transiciones disponibles desde un estado $(v, E')$ son moverse a un vértice adyacente $u$ a través de una arista $(v, u) \in E$. Al realizar esta acción, el nuevo estado será $(u, E' \setminus \{(v, u)\})$.
+   - **Coste**: El coste de cada acción es el tiempo que tarda en recorrer la arista correspondiente. Podemos suponer que cada arista $e \in E$ tiene un peso asociado, $w(e)$, que indica cuánto tardaría el cartero en recorrerla.
+   - **Función heurística**: Una posible heurística para este problema es estimar el coste mínimo restante para recorrer todas las aristas no visitadas. Una opción es utilizar la suma de las aristas de $E'$: $$h((v,E')) = \sum_{e \in {E'}} w(e)$$ que es optimista ya que, para ser solución, el cartero debe recorrer, al menos, todas las aristas restantes una vez (es posible que algunas aristas deban recorrerse más de una vez para poder recorrer todas ellas).
+
+## Julia
+
+**${\bf J_1}$ ($3$ ptos)**. Haciendo uso de la librería de **Templado Simulado**, implementa una solución al siguiente problema (en el fichero de descarga se muestra un ejemplo del formato de datos que sirven de entrada): 
+
+*En una empresa de transporte se recibe cada mañana una lista con los paquetes que deben enviarse (cada paquete tiene un peso y un destino), y la lista de vehículos disponibles (cada uno con una capacidad máxima de carga, coste de uso, y destinos accesibles). El objetivo es distribuir los paquetes en los vehículos de forma que se minimice el coste necesario (no tienen porqué usarse todos los vehículos)*.
+
+!!!alg:Solución
+   ```Julia linenumbers
+   include("SA.jl")
+
+   # Paquetes: (peso, destino)
+   paquetes_ejemplo = [(10, 1), (20, 2), (15, 3), (25, 1), (30, 2), (5, 3)]
+
+   # Vehículos: (capacidad, coste, destinos accesibles)
+   vehiculos_ejemplo = [(50, 50, [1, 2]), (40, 60, [2, 3]), (60, 120, [1, 2, 3])]
+
+   # Estado: Vector con estado[i] = índice del vehículo asignado al paquete i.
+
+   # Función de energía: coste total + penalizaciones por restricciones violadas.
+   # Depende de los datos de entrada
+   function energia(estado, paquetes, vehiculos)
+      # Conjunto de vehículos usados (evita duplicar vehículos)
+      vehiculos_usados = Set{Int}()
+      # Capacidad usada por cada vehículo
+      cap_usada = zeros(length(vehiculos))
+      # Penalización por restricciones violadas
+      penalizacion = 0.0
+      
+      # (i,v) = (índice del paquete, vehículo asignado)
+      for (i, v) in enumerate(estado)
+         # Obtener datos del paquete y vehículo
+         peso, dest = paquetes[i]
+         cap, _, dests = vehiculos[v]
+
+         # Penalización por destino no accesible
+         if dest ∉ dests 
+               penalizacion += 1000
+         end
+
+         # Penalización por capacidad excedida 
+         # (se puede afinar haciendo que dependa del exceso)
+         cap_usada[v] += peso
+         if cap_usada[v] > cap
+               penalizacion += 500
+         end
+         # Marcar vehículo como usado
+         push!(vehiculos_usados, v)
+      end
+
+      # Calcular coste total: Coste vehículos usados + penalizaciones
+      return sum(vehiculos[v][2] for v in vehiculos_usados) + penalizacion
+   end
+
+   # Estado inicial: asignación aleatoria
+   estado_inicial(paquetes, vehiculos) = rand(1:length(vehiculos), length(paquetes))
+
+   # Vecino: reasignar un paquete aleatorio a un vehículo aleatorio
+   # Depende de los datos de entrada
+   function vecino(estado, paquetes, vehiculos)
+      nuevo = copy(estado)
+      nuevo[rand(1:length(estado))] = rand(1:length(vehiculos))
+      return nuevo
+   end
+
+   function solucion(paquetes, vehiculos)
+      # Creamos un estado inicial (depende de los datos de entrada)
+      s0 = estado_inicial(paquetes, vehiculos)
+
+      # Fijamos los datos de entrada para la funciones de energía y 
+      # vecino que necesita SA (que deben depender solo del estado)
+      E(s) = energia(s, paquetes, vehiculos)
+      V(s) = vecino(s, paquetes, vehiculos)
+
+      # Ejecutamos el Templado Simulado
+      return SA(E, s0, 100, V, 0.001, 1.0, true)
+   end
+
+   solucion(paquetes_ejemplo, vehiculos_ejemplo)
+   ```

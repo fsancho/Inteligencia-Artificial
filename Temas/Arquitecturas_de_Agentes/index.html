@@ -1,0 +1,638 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Arquitecturas de Agentes
+
+Piensa en cómo conduces un coche. Si el de delante frena de golpe, frenas tú también, casi sin pensarlo: es un reflejo. Si tienes que llegar a un sitio nuevo, en cambio, piensas la ruta antes de salir, y la vas corrigiendo si encuentras una calle cortada. ¿Usas el mismo mecanismo mental para las dos cosas, o son procesos distintos que conviven en ti al mismo tiempo? Llevada a los agentes artificiales, esa pregunta es la que intenta responder cada una de las arquitecturas que veremos en este capítulo.
+
+En la [Presentación](../Presentacion/index.html) definimos un **agente** como un sistema que percibe su entorno y actúa sobre él, y lo clasificamos según la información que usa para decidir: reactivo, basado en modelos, en objetivos, en utilidad, o que aprende. Desde entonces hemos construido, capítulo a capítulo, las piezas con las que se decide: la [búsqueda](../Espacios_de_Estados/index.html) y la [planificación](../Planificacion/index.html) para alcanzar objetivos, la [lógica](../Logica_Primer_Orden/index.html) para razonar con conocimiento, la [probabilidad](../Razonamiento_Probabilistico/index.html) para creer con incertidumbre, la [utilidad esperada](../Procesos_Decision_Markov/index.html) para elegir entre opciones arriesgadas, y el aprendizaje para mejorar con la experiencia. Pero casi siempre hemos usado esas piezas por separado y "fuera del tiempo": el planificador recibe un problema, calcula un plan y termina.
+
+Un agente de verdad no termina. Vive en un entorno que **cambia mientras piensa**, ve solo una parte de él, tiene recursos limitados (tiempo, batería) y debe actuar **continuamente**. En este capítulo, el primero de la parte de **Agentes Inteligentes**, pasamos de la clasificación a la construcción: ¿cómo se organizan por dentro las piezas que ya conocemos para formar un agente que funcione en un entorno así? Veremos las tres grandes familias de **arquitecturas** (reactivas, deliberativas e híbridas) y la más influyente de las deliberativas, la arquitectura **BDI**, y las compararemos de forma experimental en un mismo entorno. Todo el código del capítulo está en la librería [`Agentes.jl`](../../Julia/IALib/Agentes.jl).
+
+## El agente y su entorno
+
+### Del tipo de agente a la arquitectura
+
+Recordemos que el comportamiento de un agente queda descrito por su **función de agente**, que asigna una acción a cada historia de percepciones, y que el **programa de agente** es su implementación. El **tipo** de agente dice qué información usa esa función (solo la percepción actual, un modelo del mundo, unos objetivos, una utilidad). Pero dos agentes del mismo tipo pueden estar construidos de formas muy distintas.
+
+!!!def:#arquitectura Arquitectura de agente
+   La **arquitectura** de un agente es su organización interna: los **módulos** en que se divide (percepción, memoria, planificación, ejecución...), la información que guarda cada uno, cómo se comunican entre sí y cómo **compiten o cooperan** para decidir la acción siguiente.
+
+La arquitectura es una decisión de **ingeniería**, no solo de teoría ^[Algunos autores ({@russell2020}, por ejemplo) llaman *arquitectura* al dispositivo físico en el que se ejecuta el programa de agente (el robot, el ordenador). Aquí usamos el sentido habitual en el campo de los sistemas multiagente ({@wooldridge2009}): la organización del programa.]: el mismo agente basado en objetivos se puede construir con un planificador que calcula el plan completo antes de moverse, o con un conjunto de reglas que se activan según lo que ve; con una memoria del mundo, o sin ella. Y cada decisión tiene consecuencias en lo rápido que reacciona el agente, en lo bien que persigue sus metas y en lo fácil que es entenderlo y corregirlo.
+
+### Lo que se espera de un agente
+
+Wooldridge y Jennings ^[{@wooldridge1995}. Es el artículo que fijó el vocabulario del campo.] resumieron en cuatro propiedades lo que se espera de un agente inteligente:
+
+!!!def:#propiedades Propiedades de un agente inteligente
+   * **Autonomía**: actúa sin intervención humana directa y controla sus propias acciones y su estado interno. Dados unos objetivos generales, decide *cómo* alcanzarlos.
+   * **Reactividad**: percibe su entorno y responde **a tiempo** a los cambios que se producen en él.
+   * **Proactividad** (iniciativa): no se limita a reaccionar a estímulos, sino que **persigue objetivos**, tomando la iniciativa para alcanzarlos.
+   * **Habilidad social**: interactúa con otros agentes (artificiales o humanos) para alcanzar sus objetivos.
+
+Las dos centrales tiran en direcciones opuestas. Un agente muy reactivo responde rápido, pero sin visión a largo plazo; uno muy proactivo planifica bien, pero puede ser demasiado lento para un mundo que cambia, o seguir con un plan que ya no tiene sentido. **Equilibrar la reactividad y la proactividad** es el problema central del diseño de arquitecturas, y el hilo conductor de este capítulo. La habilidad social la dejamos para los capítulos siguientes de esta parte.
+
+### El bucle percibir-decidir-actuar
+
+Todo agente, sea cual sea su arquitectura, funciona dentro del mismo bucle: el entorno le da una percepción, el agente decide una acción y el entorno la aplica. Para un entorno **dinámico** hay que añadir un cuarto paso: el mundo **cambia por sí solo**, haga lo que haga el agente.
+
+!!!alg:#bucle Bucle del agente
+   Repetir en cada instante, hasta un límite o hasta que el agente no pueda seguir:
+   1. **Percibir**: el entorno da al agente su percepción (que puede ser parcial).
+   2. **Decidir**: el agente elige una acción a partir de la percepción y de su estado interno, que puede actualizar.
+   3. **Actuar**: el entorno aplica la acción.
+   4. **Evolucionar**: el entorno cambia por su cuenta (aparecen o desaparecen cosas, actúan otros agentes...).
+
+La librería separa así las responsabilidades: el **entorno** define qué se percibe (`percibir`), qué ocurre al actuar (`actuar!`), cómo cambia por sí solo (`avanzar!`), cuándo termina (`terminado`) y cómo se mide el rendimiento (`resultado`), y, para guardar la ejecución con `registrar = true`, una "foto" de cada instante (`instantanea`); el **agente** solo tiene que definir `decidir!`. Una arquitectura es, en el código, un subtipo de `Agente` con su propio método `decidir!`, y todas se ejecutan con el mismo bucle:
+
+!!!code:# El bucle del agente (Agentes.jl)
+   ~~~~ Julia linenumbers
+   function ejecutar_agente(entorno, agente::Agente; pasos::Int = 300, registrar::Bool = false)
+       historia = registrar ? [instantanea(entorno)] : nothing
+       for _ in 1:pasos
+           terminado(entorno) && break
+           percepcion = percibir(entorno)           # 1. percibir
+           accion = decidir!(agente, percepcion)    # 2. decidir
+           actuar!(entorno, accion)                 # 3. actuar
+           avanzar!(entorno)                        # 4. el mundo sigue su curso
+           registrar && push!(historia, instantanea(entorno))
+       end
+       return merge(resultado(entorno), (historia = historia,))
+   end
+   ~~~~
+
+El bucle es **síncrono**: el mundo espera a que el agente decida. En un entorno real no es así, y un agente que tarda mucho en decidir actúa sobre un mundo que ya no es el que percibió. En nuestra simulación ese efecto aparece de otra forma: lo que el agente decide en un instante puede no tener sentido unos instantes después.
+
+### El mundo recolector
+
+Para comparar arquitecturas necesitamos un entorno común, sencillo de entender pero con las dificultades típicas de un mundo real ^[Está inspirado en el **Tileworld** de {@pollack1990}, un entorno de rejilla con agujeros que aparecen y desaparecen, diseñado precisamente para estudiar cómo deben equilibrar los agentes la deliberación y la reacción. Lo usaron {@kinny1991} en sus experimentos sobre el compromiso, que veremos en la sección de BDI.]. Un robot recorre una planta con muros y zonas de fuego. En la planta aparecen **recursos** al azar, de valor $3$, $10$ o $30$, que **desaparecen** si nadie los recoge a tiempo. Moverse gasta batería, el fuego se puede atravesar pero cuesta mucha más, y en el cargador la batería se recupera por completo. Si la batería se agota, el robot se detiene para siempre. El robot conoce el plano, pero **solo ve los recursos cercanos** (los del cuadrado de $7 \times 7$ casillas centrado en él, sombreado en las figuras: a $3$ casillas o menos en fila y en columna).
+
+Con la descripción **REAS** de la [Presentación](../Presentacion/index.html):
+
+* **Rendimiento**: los puntos (la suma de los valores de los recursos recogidos) en $300$ instantes.
+* **Entorno**: la planta, con muros, fuego, el cargador y los recursos.
+* **Actuadores**: moverse una casilla arriba, abajo, a la izquierda o a la derecha (o quedarse quieto).
+* **Sensores**: la posición, la batería, el instante, los recursos a la vista y el plano.
+
+Y según las propiedades de los entornos, es **parcialmente observable** (no ve los recursos lejanos), **estocástico** (los recursos aparecen al azar), **secuencial** (lo que hace ahora condiciona lo que podrá hacer: ir lejos gasta la batería), **dinámico** (los recursos aparecen y caducan por su cuenta, haga lo que haga el agente), **discreto** y de **un agente**. Es decir, tiene casi todas las dificultades a la vez, aunque en pequeño.
+
+!!!code: Pruébalo: el mundo recolector
+   `mundo_recolector` crea el mundo con el robot en el cargador y cinco recursos. Con la misma `semilla`, el sorteo de los recursos es el mismo (dónde y cuándo puede aparecer cada uno; uno sorteado solo deja de aparecer si su casilla está ocupada o si ya hay $10$), así que podremos poner a varios agentes en las **mismas** condiciones. `percibir` devuelve lo que ve el robot, y `dibujar_mundo` lo dibuja: muros en gris, fuego en naranja, los recursos con su valor y, sombreada en azul, la zona que ve el robot. Fíjate en que hay recursos que el robot no ve (el $30$ y el $10$ de arriba).
+
+   ~~~~ Julia live
+   include("Agentes.jl")         # arquitecturas de agentes (carga también Search.jl y Vis.jl)
+
+   mundo = mundo_recolector(semilla = 7)
+   per = percibir(mundo)
+   println("Posición: ", per.pos, "   batería: ", per.bateria, "   cargador: ", per.cargador)
+   println("Recursos que hay:  ", Dict(p => v for (p, (v, _)) in mundo.recursos))
+   println("Recursos que ve:   ", per.recursos)
+   dibujar_mundo(mundo)
+   ~~~~
+
+El agente más sencillo posible elige su acción al azar. No sirve para nada, pero da una **referencia**: cualquier arquitectura que merezca la pena debe superarlo con mucho.
+
+!!!code: Pruébalo: el bucle con un agente aleatorio
+   `ejecutar_agente` ejecuta el bucle del [[#bucle]] y devuelve el resultado: los puntos, los recursos recogidos, la batería final, si se agotó y cuántos instantes duró. El agente aleatorio vaga por la planta, recoge algún recurso por casualidad y se queda sin batería mucho antes de los $300$ instantes, porque nunca vuelve al cargador. Prueba otras semillas.
+
+   ~~~~ Julia live
+   r = ejecutar_agente(mundo_recolector(semilla = 7), AgenteAleatorio(); pasos = 300)
+   println(r)
+   ~~~~
+
+## Arquitecturas reactivas
+
+Las arquitecturas **reactivas** deciden solo con la percepción **actual**: sin modelo del mundo, sin memoria del pasado y sin mirar hacia el futuro. Son una correspondencia directa entre situaciones y acciones.
+
+### Reglas condición-acción
+
+!!!def:#reactivo Agente reactivo simple
+   Un **agente reactivo simple** decide con una lista ordenada de **reglas condición-acción**, $\text{si } condición(p) \text{ entonces } acción(p)$, donde $p$ es la percepción actual. En cada instante se aplica la **primera** regla cuya condición se cumple.
+
+Un termostato es el ejemplo clásico. Para el recolector, dos reglas bastan para tener un comportamiento razonable:
+
+1. Si la batería es baja (menos de $30$), ir hacia el cargador.
+2. Si se ve algún recurso, ir hacia el más cercano.
+3. (Si no se cumple ninguna, moverse al azar.)
+
+"Ir hacia" un sitio, para un agente reactivo, significa dar el paso que **más le acerca** en línea recta (en distancia de Manhattan) sin chocar con un muro, sin planificar el camino completo. En la librería es la función `hacia`, y las reglas son pares `condición => acción`:
+
+!!!code:# Las reglas del recolector reactivo (Agentes.jl)
+   ~~~~ Julia linenumbers
+   reglas_recolector(; umbral = 30) = [
+       (per -> per.bateria < umbral) => (per -> hacia(per, per.cargador)),
+       (per -> !isempty(per.recursos)) => (per -> hacia(per, recurso_cercano(per)))]
+   ~~~~
+
+`hacia` es una **búsqueda local voraz**: de entre los vecinos, elige el más cercano al objetivo, aunque esté más lejos que la casilla actual. Se parece al [ascenso de colinas](../Optimizacion/index.html) del capítulo de Optimización y tiene su mismo defecto, los **óptimos locales**, pero no se detiene en ellos: da el paso menos malo y, ante un muro, va y viene. Aquí, un óptimo local es un muro entre el robot y su objetivo.
+
+!!!code: Pruébalo: un agente reactivo... y dónde se atasca
+   Primero, el agente reactivo en el mundo de antes: recoge bastante más que el aleatorio. Después lo ponemos en una situación preparada: el robot a la derecha de un muro y un recurso de $30$ al otro lado, a tres casillas, sin nada más en el mundo (`p_nuevo = 0`). El reactivo va y viene junto al muro sin llegar nunca; un agente que **planifica** su camino (el de la sección siguiente) lo rodea. Mira las posiciones por las que pasa cada uno.
+
+   ~~~~ Julia live
+   r = ejecutar_agente(mundo_recolector(semilla = 7), AgenteReactivo(reglas_recolector()); pasos = 300)
+   println("Mundo 7: ", r.puntos, " puntos, ", r.recogidos, " recogidos, ¿sin batería? ", r.agotado)
+
+   # Una situación preparada: un recurso de 30 detrás de un muro
+   function situacion_muro()
+       m = mundo_recolector(semilla = 1, p_nuevo = 0.0)
+       m.recursos = Dict((6, 11) => (30, 1000))
+       m.robot = (6, 14)
+       return m
+   end
+   reactivo = ejecutar_agente(situacion_muro(), AgenteReactivo(reglas_recolector()); pasos = 20, registrar = true)
+   planifica = ejecutar_agente(situacion_muro(), AgenteObjetivos(); pasos = 20, registrar = true)
+   println("Reactivo:  ", [h.robot for h in reactivo.historia[1:10]], "...")
+   println("Planifica: ", [h.robot for h in planifica.historia[1:10]], "...")
+   juntar(dibujar_mundo(reactivo.historia[end]; titulo = "Reactivo: $(reactivo.puntos) puntos"),
+          dibujar_mundo(planifica.historia[end]; titulo = "Planifica: $(planifica.puntos) puntos"))
+   ~~~~
+
+### La arquitectura de subsunción
+
+A mediados de los años ochenta, [Rodney Brooks](https://es.wikipedia.org/wiki/Rodney_Brooks) propuso una idea provocadora ^[{@brooks1986} y {@brooks1991}. Su programa de investigación acabó dando lugar, entre otras cosas, al robot aspirador Roomba, de la empresa que cofundó.]: buena parte de la IA clásica insistía en construir un modelo simbólico completo del mundo antes de actuar, y eso era innecesario, lento y frágil para tareas como caminar o esquivar obstáculos. Su lema era que **el mundo es su propio mejor modelo**: en lugar de representarlo, basta con mirarlo continuamente. Los robots deliberativos anteriores, como Shakey (1966-1972; planificaba con STRIPS, el origen de la [Planificación](../Planificacion/index.html)), tardaban minutos en decidir cada movimiento; los de Brooks reaccionaban al instante.
+
+!!!def:#subsuncion Arquitectura de subsunción
+   La [**arquitectura de subsunción**](https://es.wikipedia.org/wiki/Arquitectura_de_subsunci%C3%B3n) organiza el agente en **capas de comportamiento**. Cada capa es un comportamiento completo y sencillo, de la percepción a la acción (no un módulo que solo percibe o solo planifica), y propone una acción, o ninguna si en la situación actual no tiene nada que decir. Las capas se ordenan por **prioridad**: si una capa propone una acción, **inhibe** (subsume) a las de menor prioridad, que siguen funcionando por su cuenta cuando nadie las inhibe.
+
+No hay un módulo central de control: cada capa percibe y actúa por su cuenta, y el comportamiento global **emerge** de la interacción entre capas simples. Por eso a estas arquitecturas también se las llama **basadas en comportamientos**. Para el recolector, tres capas, de más a menos prioridad:
+
+1. **Sobrevivir**: si la batería baja de $30$, ir hacia el cargador.
+2. **Recoger**: si se ve un recurso, ir hacia el más cercano.
+3. **Explorar**: moverse al azar, pero sin deshacer su último movimiento (lo único que recuerda; así recorre más terreno que el agente aleatorio).
+
+Comparado con las reglas condición-acción, la diferencia parece pequeña (cada capa es una regla), pero la forma de pensar es distinta: se construye el agente **de abajo arriba**, añadiendo capas sobre un sistema que ya funciona (primero un robot que explora sin chocar, después uno que además recoge, después uno que además sobrevive), y cada capa nueva se prueba sobre las anteriores sin tocarlas.
+
+!!!code: Pruébalo: subsunción
+   `AgenteSubsuncion` recibe la lista de capas (`nombre => comportamiento`) y apunta en el campo `activas` qué capa decidió en cada instante. Contamos cuántas veces decidió cada una y dibujamos, debajo de la batería, la capa activa en cada instante. Observa cómo "sobrevivir" toma el control cuando la batería baja de $30$, y cómo, aun así, a veces llega al cargador casi sin batería: el umbral es fijo, esté cerca o lejos el cargador. En este mundo se salva, pero en otros se queda por el camino.
+
+   ~~~~ Julia live
+   brooks = AgenteSubsuncion(capas_recolector())
+   r = ejecutar_agente(mundo_recolector(semilla = 7), brooks; pasos = 300, registrar = true)
+   println(r.puntos, " puntos; ¿sin batería? ", r.agotado)
+   capas = ["explorar", "recoger", "sobrevivir"]
+   println(Dict(c => count(==(c), brooks.activas) for c in capas))
+
+   nivel = [findfirst(==(c), capas) for c in brooks.activas]
+   arriba = dibujar_curvas(["batería" => [h.bateria for h in r.historia]]; xlabel = "", ylabel = "batería",
+                           titulo = "Batería y capa que decide")
+   abajo = scatter(1:length(nivel), nivel; yticks = (1:3, capas), ylims = (0.5, 3.5), markersize = 2,
+                   legend = false, xlabel = "instante")
+   plot(arriba, abajo; layout = (2, 1), size = (650, 480), left_margin = 8Plots.mm)
+   ~~~~
+
+### Ventajas y límites
+
+Las arquitecturas reactivas tienen virtudes muy claras:
+
+* **Rapidez**: decidir es evaluar unas pocas condiciones; no hay búsqueda ni razonamiento.
+* **Robustez**: no dependen de un modelo del mundo que pueda estar equivocado o desactualizado, y si una capa falla, las demás siguen funcionando.
+* **Sencillez**: cada componente es fácil de escribir y de probar.
+
+Pero también límites serios, que el experimento anterior ya deja ver:
+
+* **No miran hacia delante**: sin planificar, se atascan contra los muros (óptimos locales) y no anticipan: la regla de la batería se activa con un umbral fijo, aunque el cargador esté lejos o haya fuego en medio.
+* **No tienen memoria** del mundo: un recurso que deja de verse deja de existir para el agente, y no recuerda por dónde ha pasado (como mucho, su último paso).
+* **No tienen objetivos explícitos**: el comportamiento global emerge, y por eso mismo es difícil de **predecir** y de **depurar**. ¿Qué capa hay que cambiar para que el robot recoja más? No es evidente.
+
+Un agente puramente reactivo es la elección correcta cuando el entorno lo permite (totalmente observable, sin trampas en las que una decisión local lleve a un mal sitio). Para entornos como el nuestro hace falta algo más.
+
+## Arquitecturas deliberativas
+
+Las arquitecturas **deliberativas** tienen un **modelo simbólico** del mundo y lo usan para **razonar antes de actuar**: miran hacia delante, comparan alternativas y construyen planes. Es el agente de la IA clásica, en el que encajan casi todos los capítulos de la primera parte del libro.
+
+### Agentes basados en objetivos
+
+!!!def:#objetivos Agente basado en objetivos
+   Un **agente basado en objetivos** tiene, además de un modelo del mundo, una descripción de las situaciones que quiere alcanzar (sus **objetivos**). En cada momento elige un objetivo, **busca** una secuencia de acciones que lo alcance según su modelo (un **plan**) y la ejecuta.
+
+En el recolector, el modelo es el plano, y buscar el camino a un sitio es exactamente el problema de [Espacios de Estados](../Espacios_de_Estados/index.html): los estados son las casillas, las acciones los movimientos, el coste de cada paso es $1$ (más el extra del fuego) y la heurística, la distancia de Manhattan, que es **consistente** (al pasar a una casilla vecina cambia como mucho en $1$, y cada paso cuesta al menos $1$) y, por tanto, admisible. La función `ruta` llama a `astar` de `Search.jl`, la librería de aquel capítulo, que con una heurística consistente encuentra el camino **más barato**, que rodea los muros y evita el fuego si compensa.
+
+El agente basado en objetivos de la librería, `AgenteObjetivos`, funciona así:
+
+* Si la batería no le llega para volver al cargador (con un margen de reserva), su objetivo es recargar.
+* Si no, su objetivo es el recurso visible **más barato de alcanzar**, si después le llega la batería para volver. Si no (no ve ninguno o no le llega), va a recargar si le queda menos de la mitad de la batería y, si no, a una casilla al azar (explorar).
+* Calcula la ruta con A* y la **sigue** mientras sea válida. Si su meta desaparece (el recurso caduca), o si aparece un recurso mientras explora, **replanifica**.
+
+!!!code: Pruébalo: planificar con A*
+   La ruta que calcula A* desde el cargador hasta el recurso de $30$ del mundo 7, que está al otro lado de un muro: el camino sale por el hueco de la fila $5$. Después, el agente basado en objetivos en ese mundo, y cuántos planes ha calculado en los $300$ instantes. Compara sus puntos con los del reactivo.
+
+   ~~~~ Julia live
+   per = percibir(mundo_recolector(semilla = 7))
+   camino, coste = ruta(per, per.pos, (2, 11))
+   println("Ruta al recurso de 30: ", length(camino) - 1, " pasos, coste ", coste)
+   println(camino)
+
+   objetivos = AgenteObjetivos()
+   r = ejecutar_agente(mundo_recolector(semilla = 7), objetivos; pasos = 300)
+   println("\nAgente basado en objetivos: ", r.puntos, " puntos, ", r.recogidos, " recogidos, ",
+           objetivos.planes, " planes calculados")
+   ~~~~
+
+### Planificar y actuar
+
+El agente basado en objetivos no se limita a calcular un plan y ejecutarlo: antes de cada paso **comprueba** que el plan sigue teniendo sentido, y si no, calcula otro. Esto es una idea general, que va más allá del recolector. Los planificadores del capítulo de [Planificación](../Planificacion/index.html) suponen un mundo **estático** y **determinista**: el plan es correcto si el mundo se comporta exactamente como dice el modelo. Un agente que ejecuta un plan "a ciegas" fracasa en cuanto el mundo cambia por otra causa mientras actúa.
+
+!!!def:#monitorizacion Monitorización de la ejecución
+   Un agente que **monitoriza la ejecución** de su plan comprueba, antes de cada acción, que el plan sigue siendo válido en el estado **real** del mundo (el que percibe, no el que esperaba), y si no lo es, **replanifica** desde ese estado ^[La clasificación está en {@russell2020, cap. 11}, en la planificación en línea. Con un mundo **no determinista** se puede ir más lejos y construir planes **condicionales**, con ramas para cada resultado posible, o tratar el problema como un [Proceso de Decisión de Markov](../Procesos_Decision_Markov/index.html) y calcular una política, que dice qué hacer en *cualquier* estado.]. Hay tres niveles de vigilancia:
+   * **De la acción**: antes de cada acción, comprobar que sus precondiciones se cumplen.
+   * **Del plan**: comprobar que el **resto del plan** sigue llevando al objetivo desde el estado actual.
+   * **Del objetivo**: comprobar si hay un objetivo mejor que perseguir.
+
+La función `ejecutar_con_replanificacion` de la librería implementa la vigilancia del plan con **cualquier** planificador, porque todo se le pasa como funciones: cómo planificar desde un estado, cómo aplicar una acción, cuándo se ha alcanzado el objetivo y cómo cambia el mundo por su cuenta (`eventos`). Antes de cada acción **simula** el resto del plan desde el estado real, y si ya no lleva al objetivo, replanifica.
+
+Usémosla con el **mundo de bloques** y el planificador de `Planificacion.jl`. El problema es el de `bloques-6.pddl`: seis bloques en tres pilas ($a$-$b$-$c$, $d$-$e$ y $f$) y el objetivo de formar una única torre, con $f$ arriba y $a$ abajo. Mientras el brazo trabaja, un gato salta a la mesa y tira al suelo el bloque de arriba de la torre más alta. Es un **evento externo**: ninguna acción del agente lo produce, y su modelo (el dominio PDDL) no lo contempla.
+
+!!!code: Pruébalo: ejecutar un plan a ciegas
+   Calculamos el plan con A* y la heurística $h_{add}$, como en el capítulo de Planificación, y lo ejecutamos sin mirar, con el gato actuando tras la cuarta acción, justo cuando el brazo acaba de poner $d$ sobre $c$. Sorprendentemente, **todas** las acciones siguientes son aplicables, así que ni siquiera vigilar las precondiciones de cada acción detectaría el problema; pero al final no hay una torre, sino dos.
+
+   ~~~~ Julia live
+   include("Planificacion.jl")
+   carpeta_pddl = joinpath(@__DIR__, "..", "Practicas", "Planificacion", "pddl")
+   bloques = leer_dominio(joinpath(carpeta_pddl, "blocksworld.pddl"))
+   torre = leer_problema(joinpath(carpeta_pddl, "bloques-6.pddl"), bloques)
+   plan = planificar(torre, astar; heuristic = h_add).plan
+   println("Plan de ", length(plan), " acciones: ", join(plan, ", "))
+
+   # El gato: el bloque de arriba de la torre más alta cae a la mesa
+   function gato(s)
+       pilas = pilas_bloques(s).pilas
+       alta = argmax(length, pilas)
+       length(alta) < 2 && return s
+       x, y = alta[end], alta[end-1]               # x está sobre y
+       return union(setdiff(s, Set([Atomo(:on, (x, y))])), Set([Atomo(:ontable, (x,)), Atomo(:clear, (y,))]))
+   end
+
+   s = torre.inicial
+   for (t, a) in enumerate(plan)
+       aplicable(a, s) || (println("La acción ", a, " no es aplicable"); break)
+       s = aplicar(a, s)
+       t == 4 && (s = gato(s))
+   end
+   println("¿Objetivo cumplido? ", cumple_objetivo(torre, s))
+   dibujar_bloques(pilas_bloques(s); titulo = "A ciegas: todas las acciones eran aplicables")
+   ~~~~
+
+Ahora con monitorización. El planificador que necesita `ejecutar_con_replanificacion` es una función que, dado un estado, devuelve un plan para alcanzar el objetivo desde él: basta con crear el mismo problema con otro estado inicial y llamar a `planificar`.
+
+!!!code: Pruébalo: monitorizar y replanificar
+   El mismo plan y el mismo gato, pero ahora el agente vigila. Tras la caída de $d$, el resto del plan ya no lleva a la torre: el agente lo detecta antes de la acción siguiente (marcada con ↻) y replanifica desde el estado real. Necesita $10$ acciones en total en lugar de $8$, y dos planes. Prueba a cambiar `cuando_gato` para que actúe en otro instante o varias veces (por ejemplo, `cuando_gato = (2, 5)`).
+
+   ~~~~ Julia live
+   cuando_gato = (4,)                    # tras qué acciones actúa el gato
+   # El mismo problema, pero empezando en el estado s
+   desde(prob, s) = Problema(prob.nombre, prob.dominio, prob.objetos, prob.tipo, s,
+                             prob.objetivo, prob.objetivo_neg, prob.acciones)
+
+   res = ejecutar_con_replanificacion(torre.inicial;
+             planificar = s -> planificar(desde(torre, s), astar; heuristic = h_add).plan,
+             aplicar = (s, a) -> aplicable(a, s) ? aplicar(a, s) : nothing,
+             objetivo = s -> cumple_objetivo(torre, s),
+             eventos = (s, t) -> t in cuando_gato ? gato(s) : s)
+   for (t, (s, a, replanifica)) in enumerate(res.traza)
+       println(rpad(t, 3), replanifica ? "↻ " : "  ", a, t in cuando_gato ? "      ← ¡el gato tira un bloque!" : "")
+   end
+   println(res.planes, " planes; ¿objetivo cumplido? ", res.logrado)
+
+   fotos = [(torre.inicial, "Inicio")]
+   for (t, (s, a, replanifica)) in enumerate(res.traza)
+       push!(fotos, (s, string(t, ". ", a, replanifica ? "  (replanifica)" : "")))
+       t in cuando_gato && push!(fotos, (gato(s), "¡El gato tira un bloque!"))
+   end
+   animar(fotos, f -> dibujar_bloques(pilas_bloques(f[1]); titulo = f[2]); fps = 1, pasos = false,
+          archivo = "replanificar.gif")
+   ~~~~
+
+Cuando algo sale mal hay dos opciones: **replanificar desde cero**, como aquí, o **reparar el plan**: buscar solo cómo volver a algún estado del plan original y continuar desde allí. Reparar suele ser más rápido y produce planes más parecidos al original (lo que importa si otros agentes cuentan con él), pero el plan reparado puede ser mucho peor que uno nuevo. Con un planificador rápido y un problema pequeño, replanificar es lo más sencillo.
+
+El recolector basado en objetivos hace lo mismo a pequeña escala: su plan es una ruta, y antes de cada paso comprueba que sigue siendo válida (`plan_valido`), es decir, que su meta no ha caducado y que, si explora, no ha aparecido un recurso a la vista. En el mundo 7 calcula $50$ planes en $300$ instantes: $34$ al alcanzar su meta, $15$ porque ve un recurso mientras explora (el precio de un mundo dinámico y parcialmente observable) y ninguno porque caduque su meta.
+
+### Agentes basados en conocimiento
+
+Una forma especialmente transparente de deliberar es **razonar con lógica**. En un **agente basado en conocimiento** (o agente lógico), las creencias son una base de conocimiento de fórmulas, y decidir es **demostrar**: el agente busca una acción $a$ tal que se pueda deducir $hacer(a)$ de su base de conocimiento ^[Es la arquitectura de los **agentes de razonamiento deductivo** [@genesereth1987; @wooldridge2009, cap. 3]. Su punto débil es lo que Wooldridge llama **racionalidad calculada**: la decisión es óptima *para el mundo que había cuando empezó a razonar*, y si razonar lleva tiempo, el mundo ya ha cambiado.]. Con el mini-Prolog de [Lógica de Primer Orden](../Logica_Primer_Orden/index.html), la política del agente se escribe como un programa lógico, y las percepciones de cada instante se añaden como hechos.
+
+!!!code: Pruébalo: un agente lógico con Prolog
+   Un tipo de agente nuevo, definido aquí mismo: basta con un subtipo de `Agente` y su método `decidir!`. En cada instante traduce la percepción a hechos (`bateria(baja)`, `ve(p_3_6, bajo)`...), se los añade a sus reglas y pregunta `hacer(A)`. La acción que deduce (cargar, ir a un recurso o explorar) la ejecuta con una ruta de A*. Mira la base de conocimiento de un instante y el rendimiento en $20$ mundos comparado con el agente basado en objetivos. Cambia las reglas: ¿qué pasa si va a por cualquier recurso, sin preferir los de valor alto?
+
+   ~~~~ Julia live
+   include("LPO.jl")             # el mini-Prolog
+   reglas = """
+       hacer(cargar)   :- bateria(baja).
+       hacer(ir(R))    :- not(bateria(baja)), ve(R, alto).
+       hacer(ir(R))    :- not(bateria(baja)), ve(R, bajo), not(hay_alto).
+       hacer(explorar) :- not(bateria(baja)), not(hay_recurso).
+       hay_alto    :- ve(_, alto).
+       hay_recurso :- ve(_, _).
+       """
+
+   mutable struct AgenteLogico <: Agente
+       reglas::String
+       destino::Union{Pos, Nothing}           # a dónde va cuando explora
+       rng::MersenneTwister
+   end
+   AgenteLogico(reglas; semilla = 1) = AgenteLogico(reglas, nothing, MersenneTwister(semilla))
+   nombre_casilla(p) = "p_$(p[1])_$(p[2])"
+
+   "Las percepciones, como hechos de Prolog."
+   function hechos(per)
+       h = [le_llega(per, per.pos, 0, 10) ? "bateria(bien)." : "bateria(baja)."]
+       for (p, v) in per.recursos
+           push!(h, "ve($(nombre_casilla(p)), $(v >= 10 ? "alto" : "bajo")).")
+       end
+       return join(h, " ")
+   end
+
+   function decidir!(a::AgenteLogico, per)
+       base = programa(a.reglas * hechos(per))
+       respuesta = consultar(base, "hacer(A)"; max_respuestas = 1)
+       isempty(respuesta) && return :quieto
+       accion = respuesta[1][:A]
+       if accion == Comp(:cargar)
+           meta = per.cargador
+       elseif accion == Comp(:explorar)
+           (a.destino === nothing || a.destino == per.pos) && (a.destino = casilla_al_azar(per, a.rng))
+           meta = a.destino
+       else                                   # ir(p_fila_columna)
+           meta = only(p for p in keys(per.recursos) if nombre_casilla(p) == string(accion.args[1]))
+       end
+       camino, _ = ruta(per, per.pos, meta)
+       return length(camino) < 2 ? :quieto : direccion(per.pos, camino[2])
+   end
+
+   per = percibir(mundo_recolector(semilla = 7))
+   println("Hechos: ", hechos(per))
+   println("Deduce: ", consultar(programa(reglas * hechos(per)), "hacer(A)"))
+   torneo_agentes(["lógico" => () -> AgenteLogico(reglas), "objetivos" => () -> AgenteObjetivos()]);
+   ~~~~
+
+Las reglas se leen y se cambian con facilidad, y el agente puede **explicar** cada decisión (la demostración de $hacer(a)$ es la explicación). Pero la lógica aquí solo elige la meta; para moverse sigue haciendo falta la búsqueda, y la regla "un recurso alto antes que uno bajo" es tosca: no tiene en cuenta lo lejos que está cada uno. Para comparar opciones por lo que **valen** y lo que **cuestan** hace falta una utilidad.
+
+### Agentes basados en utilidad
+
+!!!def:#utilidad Agente basado en utilidad
+   Un **agente basado en utilidad** asigna a cada opción (a cada estado o a cada meta alcanzable) una **utilidad**, un número que mide lo deseable que es, y elige en cada momento la opción de **mayor utilidad**. Si los resultados son inciertos, la de mayor **utilidad esperada**.
+
+Es la idea de la [acción óptima](../Procesos_Decision_Markov/index.html) de los Procesos de Decisión de Markov, y la de la teoría de la decisión que se apoya en el [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html). Nuestro agente es mucho más modesto: no calcula una política para todo el mundo, sino que, en cada instante, valora sus opciones **inmediatas**:
+
+* recoger un recurso visible vale $u = valor - \lambda \cdot coste$, donde $coste$ es la batería que cuesta llegar (calculada con A*) y $\lambda$ el precio, en puntos, de cada unidad de batería (por defecto $\lambda = 0{,}4$); solo se considera si después le llega la batería para volver;
+* recargar vale más cuanto menos batería queda, $20\,(1 - b/b_{max})^3$, y muchísimo ($1000$) si ya no hay margen para más;
+* explorar (ir a una casilla al azar) tiene una utilidad pequeña fija, $0{,}5$.
+
+Es la forma de comparar que le faltaba al agente lógico: un $30$ a $25$ pasos ($30 - 0{,}4 \cdot 25 = 20$) vale más que un $10$ a $5$ pasos ($8$), pero un $10$ a $5$ pasos vale más que un $30$ a $60$.
+
+!!!code: Pruébalo: las opciones de un agente basado en utilidad
+   Las opciones del agente en un instante de una ejecución (el $50$ del mundo 7), con su utilidad, su meta y la longitud de su camino. El $30$ gana claramente. Después, el rendimiento medio en $20$ mundos, y cuántas veces **cambia de meta** en $300$ instantes. Sorprende: rinde mucho menos que el agente basado en objetivos, a pesar de valorar mejor las opciones.
+
+   ~~~~ Julia live
+   m = mundo_recolector(semilla = 7)
+   util = AgenteUtilidad()
+   for t in 1:50                                   # avanzamos 50 instantes
+       actuar!(m, decidir!(util, percibir(m))); avanzar!(m)
+   end
+   per = percibir(m)
+   println("Instante ", per.t, ", posición ", per.pos, ", batería ", per.bateria, ", ve: ", per.recursos)
+   opciones = opciones_recolector(per, per.recursos, MersenneTwister(1); λ = 0.4, u_explorar = 0.5, margen = 5)
+   for (u, meta, tipo, camino) in sort(opciones; rev = true)
+       println("  ", rpad(tipo, 9), rpad(meta, 10), "utilidad ", rpad(round(u, digits = 2), 6), "  (", length(camino) - 1, " pasos)")
+   end
+
+   puntos, cambios = Float64[], Float64[]
+   for s in 1:20
+       a = AgenteUtilidad()
+       push!(puntos, ejecutar_agente(mundo_recolector(semilla = s), a; pasos = 300).puntos)
+       push!(cambios, a.cambios)
+   end
+   println("\nEn 20 mundos: ", sum(puntos) / 20, " puntos y ", sum(cambios) / 20, " cambios de meta de media")
+   ~~~~
+
+### El problema del compromiso
+
+¿Por qué rinde tan poco el agente basado en utilidad? Porque **no se compromete con nada**: en cada instante vuelve a valorar todas las opciones y elige la mejor, aunque eso contradiga lo que eligió en el instante anterior. Le pasa sobre todo cuando no ve nada: la opción "explorar" lleva a una casilla al azar distinta en cada instante, así que su exploración es un paseo aleatorio, que da un paso hacia un sitio y el siguiente hacia otro. Entre dos recursos que ya ve, en cambio, no duda: al acercarse a uno, su utilidad sube al menos tanto como la de cualquier otro. Si cambia de recurso es porque cambia lo que ve: el que perseguía sale de su vista (al rodear un muro) o aparece otro.
+
+Una medida sencilla de esta indecisión es contar las **idas y vueltas**: los instantes en que el robot vuelve a la casilla en la que estaba dos instantes antes. En $20$ mundos, el agente basado en utilidad da unas $61$ idas y vueltas por ejecución, frente a unas $13$ del basado en objetivos (que sigue su ruta hasta llegar o hasta que deja de ser válida).
+
+Es una lección importante, y no solo para los robots: **reconsiderar continuamente las decisiones tiene un coste**. Un agente que se compromete demasiado sigue con planes que ya no tienen sentido; uno que no se compromete nada no termina ninguno. El modelo BDI es, sobre todo, una teoría de cómo equilibrar las dos cosas.
+
+## La arquitectura BDI
+
+### Creencias, deseos e intenciones
+
+El modelo **BDI** (*Belief-Desire-Intention*) nace de la filosofía. Michael Bratman ^[{@bratman1987}. Bratman, Israel y Pollack lo convirtieron en una arquitectura de agente en 1988 (IRMA) [@bratman1988], y A. Rao y M. Georgeff la formalizaron con una lógica modal y la llevaron a la práctica (PRS, dMARS) en sistemas reales, como el control del tráfico aéreo del aeropuerto de Sídney [@rao1995].] estudió el **razonamiento práctico** humano, el que lleva a actuar (no a saber), y lo dividió en dos actividades: la **deliberación**, que decide *qué* queremos conseguir, y el **razonamiento medios-fines**, que decide *cómo* conseguirlo (es decir, planifica). Su aportación central fue el papel de las **intenciones**.
+
+!!!def:#bdi Agente BDI
+   Un **agente BDI** organiza su estado interno en tres componentes:
+   * **Creencias** (*beliefs*): lo que el agente cree que es cierto sobre el mundo. Es su modelo del mundo, que puede estar incompleto o equivocado, y que se actualiza con las percepciones.
+   * **Deseos** (*desires*): las situaciones que el agente querría alcanzar, sus **opciones**. Puede haber muchas, incluso incompatibles entre sí.
+   * **Intenciones** (*intentions*): los deseos con los que el agente se ha **comprometido**, junto con los planes para alcanzarlos.
+
+La diferencia entre **deseo** e **intención** es el núcleo del modelo y merece detenerse en ella. Puedes *desear* muchas cosas a la vez (aprobar el curso, hacer deporte, viajar este verano) sin que eso te lleve a actuar. Cuando **te comprometes** con una de ellas y con un plan para conseguirla, se convierte en una intención, y las intenciones tienen propiedades especiales:
+
+* **Guían el razonamiento medios-fines**: una vez que tengo la intención de viajar, busco cómo hacerlo.
+* **Restringen la deliberación futura**: si tengo la intención de viajar en julio, no considero opciones incompatibles con ella, como un curso intensivo en julio. Así el agente no tiene que reconsiderarlo todo en cada momento.
+* **Persisten**: no las abandono a la primera dificultad, sino solo si hay una razón de peso: porque las he conseguido, porque creo que ya no se pueden conseguir o porque las circunstancias han cambiado de forma relevante.
+
+Es precisamente la **persistencia** lo que le faltaba al agente basado en utilidad: le da **estabilidad** al comportamiento.
+
+### El ciclo BDI
+
+!!!alg:#ciclo-bdi Ciclo de un agente BDI
+   En cada instante, a partir de la percepción $p$:
+   1. **Revisar las creencias** con la percepción: $B \leftarrow \text{revisar}(B, p)$.
+   2. **Generar los deseos** (las opciones) a partir de las creencias: $D \leftarrow \text{opciones}(B)$.
+   3. **¿Reconsiderar?** Decidir si hay que volver a deliberar: si la intención se ha cumplido, si es imposible o si hay una opción claramente mejor.
+   4. **Deliberar** (solo si hay que reconsiderar): elegir una intención $I$ entre los deseos y calcular un plan $\pi$ para ella (razonamiento medios-fines).
+   5. **Ejecutar** el siguiente paso del plan $\pi$.
+
+En el recolector, las **creencias** son los recursos que el agente ha visto, con el instante en que los vio: a diferencia de los agentes anteriores, **recuerda** los recursos que dejan de estar a la vista (durante `memoria` instantes, $100$ por defecto), y los olvida en cuanto vuelve a tener su casilla a la vista y ya no están. Los **deseos** son las mismas opciones del agente basado en utilidad, con la misma utilidad, pero calculadas sobre las creencias y no solo sobre lo que ve. La **intención** es la opción elegida, con su ruta. La diferencia con el agente basado en utilidad está en el paso 3:
+
+!!!code:# Reconsiderar la intención (Agentes.jl)
+   ~~~~ Julia linenumbers
+   function reconsiderar(a::AgenteBDI, per, deseos)
+       a.intencion === nothing && return true
+       meta, tipo, u = a.intencion
+       per.pos == meta && return true                                          # cumplida
+       tipo == :recurso && !haskey(a.creencias, meta) && return true           # imposible: el recurso ya no está
+       tipo != :cargar && !le_llega(per, per.pos, 0, a.margen) && return true  # la batería no da
+       isempty(a.plan) && return true
+       manhattan(per.pos, first(a.plan)) != 1 && return true                 # algo lo ha desviado del plan
+       return maximum(first, deseos) > u + a.histeresis                        # algo claramente mejor (histéresis)
+   end
+
+   function decidir!(a::AgenteBDI, per)
+       revisar_creencias!(a, per)
+       deseos = generar_deseos(a, per)
+       if reconsiderar(a, per, deseos)                       # 4. deliberar: elegir la intención
+           u, meta, tipo, camino = maximum(deseos)
+           a.intencion = (meta, tipo, u)
+           a.plan = length(camino) < 2 ? Pos[] : camino[2:end]
+           a.deliberaciones += 1
+       end
+       isempty(a.plan) && return :quieto                     # 5. ejecutar un paso del plan
+       return direccion(per.pos, popfirst!(a.plan))
+   end
+   ~~~~
+
+La última línea de `reconsiderar` es la clave: el agente solo abandona su intención por otra opción si esta es **mejor por un margen**, la **histéresis** ($3$ puntos por defecto), que la utilidad que tenía su intención cuando la eligió (como la utilidad de un recurso crece a medida que el agente se acerca, ese margen se va gastando por el camino). Es el mismo mecanismo que evita que un termostato encienda y apague la calefacción sin parar cuando la temperatura ronda el umbral.
+
+!!!code: Pruébalo: un agente BDI
+   El agente BDI en el mundo 7, con una animación de sus primeros $60$ instantes. Fíjate en el número de **deliberaciones** (las veces que reconsidera y vuelve a elegir intención, aunque a veces repita la misma), muy inferior al de cambios de meta del agente basado en utilidad, y en sus **creencias** al final: además de los dos recursos que ve en el último instante (visto en $299$), recuerda uno que vio en el instante $244$ y que ya no tiene a la vista.
+
+   ~~~~ Julia live
+   bdi = AgenteBDI()
+   r = ejecutar_agente(mundo_recolector(semilla = 7), bdi; pasos = 300)
+   println("BDI: ", r.puntos, " puntos, ", r.recogidos, " recogidos, ", bdi.deliberaciones, " deliberaciones")
+   println("Intención final: ", bdi.intencion)
+   println("Creencias finales (posición => (valor, visto en)): ", bdi.creencias)
+
+   r = ejecutar_agente(mundo_recolector(semilla = 7), AgenteBDI(); pasos = 60, registrar = true)
+   animar_agente(r; cada = 4, fps = 3, archivo = "bdi.gif")
+   ~~~~
+
+### Compromiso y reconsideración
+
+¿Cuándo debe un agente reconsiderar sus intenciones? Rao y Georgeff [@rao1991] distinguieron varias **estrategias de compromiso**:
+
+!!!def:#compromiso Estrategias de compromiso
+   * **Compromiso ciego** (o fanático): el agente mantiene su intención hasta que **cree que la ha conseguido**.
+   * **Compromiso decidido** (*single-minded*): la mantiene hasta que cree que la ha conseguido **o que ya es imposible** conseguirla.
+   * **Compromiso abierto** (*open-minded*): la mantiene **mientras siga siendo** uno de sus deseos (mientras siga mereciendo la pena).
+
+El agente ciego es el que ejecuta su plan a ciegas: puede perseguir para siempre un recurso que ya ha caducado. Nuestro agente BDI tiene un compromiso abierto **regulado por la histéresis**: con histéresis infinita sería un agente decidido (solo cambia de intención si la cumple o se vuelve imposible), y con histéresis $0$ se parece al agente basado en utilidad, aunque no del todo: ante un **empate** (por ejemplo, entre dos destinos de exploración, que valen lo mismo) mantiene su intención.
+
+Kinny y Georgeff [@kinny1991] ^[Lo estudiaron en el Tileworld, variando la velocidad a la que cambia el mundo.] estudiaron experimentalmente esta cuestión y llegaron a una conclusión que se ha confirmado muchas veces: los agentes **audaces** (que casi nunca reconsideran) funcionan mejor en mundos que cambian **despacio**, y los **prudentes** (que reconsideran a menudo) en mundos que cambian **deprisa**. No hay una estrategia mejor en todos los entornos, y reconsiderar tiene un coste: en un agente real, el tiempo que se pasa deliberando es tiempo en que no se actúa.
+
+!!!code: Pruébalo: el efecto de la histéresis y de la memoria
+   El agente BDI con distintos valores de la histéresis, en $20$ mundos: los puntos medios y las deliberaciones medias. Con histéresis $0$ delibera más de $200$ veces, aunque en unas tres de cada cuatro vuelve a elegir la misma intención (la utilidad de un recurso crece a medida que se acerca a él, y `reconsiderar` la compara con la que tenía al elegirlo), y rinde poco; con un valor intermedio ($3$) se obtiene el máximo; si es muy grande, el agente se vuelve terco y pierde oportunidades. Después, el efecto de la memoria: sin memoria ($0$), el agente olvida en cuanto deja de ver un recurso. Por último, un BDI sin histéresis ni memoria: aun así supera con mucho al agente basado en utilidad ($141{,}8$ puntos), solo por no cambiar de intención ante un empate.
+
+   ~~~~ Julia live
+   media(xs) = sum(xs) / length(xs)
+   function probar_bdi(; semillas = 1:20, opciones...)
+       puntos, deliberaciones = Float64[], Float64[]
+       for s in semillas
+           a = AgenteBDI(; opciones...)
+           push!(puntos, ejecutar_agente(mundo_recolector(semilla = s), a; pasos = 300).puntos)
+           push!(deliberaciones, a.deliberaciones)
+       end
+       return media(puntos), media(deliberaciones)
+   end
+
+   hs = [0, 0.5, 1, 2, 3, 5, 8, 12, 20, 40]
+   resultados = [probar_bdi(histeresis = h) for h in hs]
+   for (h, (p, d)) in zip(hs, resultados)
+       println("histéresis ", rpad(h, 5), rpad(round(p, digits = 1), 7), " puntos, ", round(d, digits = 1), " deliberaciones")
+   end
+   for m in [0, 25, 100, 200]
+       println("memoria ", rpad(m, 5), round(probar_bdi(memoria = m)[1], digits = 1), " puntos")
+   end
+   println("Sin histéresis ni memoria: ", round(probar_bdi(histeresis = 0, memoria = 0)[1], digits = 1), " puntos")
+   juntar(dibujar_curvas(first.(resultados); x = hs, xlabel = "histéresis", ylabel = "puntos (media)",
+                         titulo = "Rendimiento", marcadores = true),
+          dibujar_curvas(last.(resultados); x = hs, xlabel = "histéresis", ylabel = "deliberaciones (media)",
+                         titulo = "Deliberaciones", marcadores = true))
+   ~~~~
+
+## Comparación experimental
+
+Ya podemos poner a competir a todas las arquitecturas en las **mismas** condiciones. `torneo_agentes` ejecuta cada agente en los mismos mundos (uno por semilla), cada vez con un agente nuevo, sin recuerdos, y muestra la media de puntos y de recursos recogidos y en cuántos mundos se quedó sin batería.
+
+!!!code: Pruébalo: el torneo
+   Los seis agentes en $20$ mundos de $300$ instantes. El BDI ($274{,}3$ puntos) y el basado en objetivos ($266{,}2$) quedan muy por delante; el basado en utilidad, a pesar de valorar mejor las opciones, se queda en la mitad ($141{,}8$) por su indecisión; los reactivos se atascan y se quedan sin batería en muchos mundos, y el aleatorio, en todos. Curiosamente, el agente de objetivos recoge **más** recursos que el BDI, pero de menos valor: el BDI va a por los de $30$ aunque estén más lejos.
+
+   ~~~~ Julia live
+   todos = ["aleatorio"  => () -> AgenteAleatorio(),
+            "reactivo"   => () -> AgenteReactivo(reglas_recolector()),
+            "subsunción" => () -> AgenteSubsuncion(capas_recolector()),
+            "objetivos"  => () -> AgenteObjetivos(),
+            "utilidad"   => () -> AgenteUtilidad(),
+            "BDI"        => () -> AgenteBDI()]
+   torneo_agentes(todos; semillas = 1:20, pasos = 300);
+   ~~~~
+
+¿Es el BDI la mejor arquitectura? En **este** entorno y con **estos** parámetros, sí. Pero si cambia el entorno, puede cambiar la clasificación. El parámetro más interesante es el **coste del fuego**: cuanto más caro es atravesarlo, más importa calcular bien la batería.
+
+!!!code: Pruébalo: cuando cambia el entorno
+   Los puntos medios de cuatro agentes en $20$ mundos, para varios valores del coste de pisar una casilla de fuego (el $8$ es el valor por defecto). Sin fuego, el agente basado en objetivos es el mejor ($289{,}2$ frente a $243{,}0$ del BDI); a partir de un coste de $4$, el BDI le supera, y cuando el fuego es muy caro el de objetivos se hunde: su margen de reserva de $5$ unidades de batería no basta si un solo paso cuesta $31$, y se queda sin batería en varios mundos. El reactivo, que no tiene en cuenta el fuego, se hunde todavía más.
+
+   ~~~~ Julia live
+   costes = [0, 4, 8, 16, 30]
+   cuatro = todos[[2, 4, 5, 6]]                    # reactivo, objetivos, utilidad, BDI
+   curvas = [nombre => [media([ejecutar_agente(mundo_recolector(semilla = s, coste_fuego = c), crear(); pasos = 300).puntos
+                              for s in 1:20]) for c in costes]
+             for (nombre, crear) in cuatro]
+   for (nombre, puntos) in curvas
+       println(rpad(nombre, 11), round.(puntos, digits = 1))
+   end
+   dibujar_curvas(curvas; x = costes, xlabel = "coste extra de pisar fuego", ylabel = "puntos (media)",
+                  titulo = "El mejor agente depende del entorno", marcadores = true)
+   ~~~~
+
+En el fichero de prácticas se estudia el otro parámetro importante, la **vida** de los recursos: cuando caducan muy deprisa, el mundo cambia rápido y el agente basado en objetivos, que va siempre al más cercano, vuelve a superar al BDI. No es exactamente la conclusión de Kinny y Georgeff (el agente de objetivos no gana por reconsiderar más, sino por ir siempre al recurso más barato), pero sí su moraleja: **la arquitectura adecuada depende del entorno**.
+
+## Arquitecturas híbridas
+
+Los entornos reales casi nunca son tan sencillos como para que baste reaccionar, ni tan estables como para que baste deliberar: exigen **las dos cosas a la vez**, reaccionar de inmediato ante lo inesperado y perseguir objetivos que requieren planificar. Las **arquitecturas híbridas** combinan componentes reactivos y deliberativos organizados en **capas**.
+
+!!!def:#hibrida Arquitectura híbrida por capas
+   Una **arquitectura híbrida** organiza el agente en **capas**, unas reactivas y otras deliberativas (y, a veces, otras sociales, para cooperar con otros agentes). Según cómo fluyen la información y el control, las capas pueden ser:
+   * **Horizontales**: todas reciben la percepción y todas proponen una acción; un **mediador** decide cuál se ejecuta.
+   * **Verticales**: la percepción entra por la capa más baja y el control sube capa a capa; cada capa resuelve lo que puede y pasa a la superior lo que no sabe resolver.
+
+```diagram
+                    Capas horizontales                            Capas verticales
+
+                                                              .----------------------.
+                                                              |        capa 3        |
+                   .-----------.                              '---+-------------+----'
+             +---->|  capa 3   |----+                             ^             |
+             |     '-----------'    |                             |             v
+             |                      |                         .---+-------------+----.
+             |     .-----------.    v                         |        capa 2        |
+percepción --+---->|  capa 2   |--> mediador --> acción       '---+-------------+----'
+             |     '-----------'    ^                             ^             |
+             |                      |                             |             v
+             |     .-----------.    |                         .---+-------------+----.
+             +---->|  capa 1   |----+                         |        capa 1        |
+                   '-----------'                              '---+-------------+----'
+                                                                  ^             |
+                                                                  |             v
+                                                              percepción      acción
+```
+
+Las horizontales son sencillas de diseñar (cada capa es un agente completo), pero el mediador tiene que tener en cuenta todas las combinaciones de propuestas, y puede convertirse en un cuello de botella. **TouringMachines** ^[{@ferguson1992}.] es el ejemplo clásico: tres capas (reactiva, de planificación y de modelado de los otros agentes) y un subsistema de control con reglas que censuran las entradas o las propuestas de las capas. Las verticales limitan las interacciones entre capas, pero cada decisión atraviesa varias capas, y un fallo en una las bloquea a todas. **InteRRaP** ^[{@muller1996}.] es el ejemplo clásico: tres capas (de comportamiento, de planificación local y de planificación cooperativa), cada una con su propia base de conocimiento.
+
+La arquitectura de subsunción ya era, en realidad, una arquitectura por capas horizontales cuyo mediador es la prioridad fija. Nada impide que una de las capas sea **deliberativa**: la capa de más prioridad se encarga de las reacciones rápidas, y la de menos, de los planes. Es lo que haremos a continuación, y lo que plantea la pregunta más interesante del diseño híbrido: si la capa reactiva desvía al agente de su plan, ¿la deliberativa debe replanificar desde cero o intentar retomar su plan? En nuestro caso, el agente BDI detecta que algo lo ha desviado (su plan ya no empieza en una casilla vecina) y vuelve a deliberar desde donde está.
+
+!!!code: Pruébalo: un agente híbrido
+   Un agente híbrido construido con `AgenteSubsuncion` y dos capas: una capa **reactiva**, "oportunista", que coge cualquier recurso que esté en una casilla vecina, y una capa **deliberativa**, que es un agente BDI completo (su comportamiento es llamar a `decidir!` del BDI). La capa reactiva tiene prioridad: si hay un recurso al lado, lo coge sin consultar al BDI, aunque su intención sea otra. Comparamos el híbrido con el BDI solo en $20$ mundos con tres costes del fuego: el híbrido gana en los tres. La capa reactiva aprovecha algunas oportunidades que el BDI deja pasar: un recurso al lado mientras va a por otro, hacia el cargador o explorando.
+
+   ~~~~ Julia live
+   "Capa reactiva: si hay un recurso en una casilla vecina, ir a por él."
+   function oportunista(per)
+       for (accion, d) in MOVIMIENTOS
+           haskey(per.recursos, mover(per.pos, d)) && return accion
+       end
+       return nothing
+   end
+
+   function crear_hibrido()
+       deliberativo = AgenteBDI()
+       return AgenteSubsuncion(["oportunista" => oportunista,
+                                "deliberar" => per -> decidir!(deliberativo, per)])
+   end
+
+   for c in [0, 8, 30]
+       println("\nCoste del fuego: ", c)
+       torneo_agentes(["híbrido" => crear_hibrido, "BDI" => () -> AgenteBDI()]; semillas = 1:20, coste_fuego = c)
+   end
+   h = crear_hibrido()
+   ejecutar_agente(mundo_recolector(semilla = 7), h; pasos = 300)
+   println("\nEn el mundo 7, la capa reactiva decide ", count(==("oportunista"), h.activas), " veces de 300")
+   ~~~~
+
+La capa reactiva decide pocas veces, y casi siempre hace lo mismo que habría hecho el BDI (en el mundo 7, en $25$ de esas $27$ veces el BDI ya iba a por ese recurso); pero las pocas veces en que no, suman. Es el reparto típico de las arquitecturas híbridas: la deliberación da **coherencia** al comportamiento a largo plazo, y la reacción, **rapidez** y capacidad de aprovechar (o de esquivar) lo inesperado.
+
+Muchos sistemas actuales siguen este esquema. Un coche autónomo tiene una capa reactiva que frena ante un obstáculo, sin consultar a nadie, y capas deliberativas que planifican la trayectoria y la ruta; un robot aspirador combina reflejos (no caer por una escalera, no chocar) con un plan de limpieza de la casa. Y los agentes basados en grandes modelos de lenguaje, que se presentan a menudo como algo completamente nuevo, reproducen el ciclo BDI: el modelo de lenguaje delibera y planifica, unas herramientas actúan sobre el mundo, y el bucle vuelve a percibir el resultado y decide si sigue con su plan o lo cambia.
+
+Hasta aquí, nuestros agentes han estado solos en el mundo. En el capítulo siguiente, [Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html), daremos el paso a la cuarta propiedad de un agente inteligente, la **habilidad social**: veremos cómo se comunican los agentes con mensajes que son **actos de habla**, cómo se organizan las conversaciones mediante **protocolos** y cómo se reparten tareas y recursos con mecanismos como la **red de contratos** y las **subastas**.
+
+## Referencias
+
+<div class="referencias" data-lecturas="wooldridge2009,russell2020,bratman1987"></div>

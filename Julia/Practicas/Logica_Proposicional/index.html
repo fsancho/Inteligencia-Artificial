@@ -1,0 +1,90 @@
+<meta charset="utf-8" lang="es"><script src="../../../md/tema.js" markdeep="2"></script><plaintext>
+# Funciones de la Librería de Lógica Proposicional
+
+
+### Tipos de Datos
+
+| Tipo | Descripción | Jerarquía | Ejemplo | VS Code |
+|------|-------------|-----------|---------|------|
+| `FormulaPL` | Tipo abstracto base | Tipo raíz |  |  |
+| $\quad$`Var_PL` | Variables proposicionales | `<: FormulaPL` | `Var_PL(:p)` |  |
+| $\quad$`Neg_PL` | Negación | `<: FormulaPL` | `Neg_PL(p)` |  |
+| $\quad$`And_PL` | Conjunción | `<: FormulaPL` | `And_PL(p, q)` |  |
+| $\quad$`Or_PL` | Disyunción | `<: FormulaPL` | `Or_PL(p, q)` |  |
+| $\quad$`Imp_PL` | Implicación | `<: FormulaPL` | `Imp_PL(p, q)` |  |
+| $\quad$`Iff_PL` | Bicondicional | `<: FormulaPL` | `Iff_PL(p, q)` |  |
+| $\quad$`Top_PL (⊤)` | Constante verdadero | `<: FormulaPL` | `Top_PL()` | `\Top` + `Tab` |
+| $\quad$`Bottom_PL (⊥)` | Constante falso | `<: FormulaPL` | `Bottom_PL()` | `\Bottom` + `Tab` |
+| `Valuation` | Valoración de variables | Alias de `Dict{Var_PL, Bool}` | `Dict(p => true, q => false)` |  |
+
+### Operadores Sobrecargados
+
+| Operador | Operación  | Ejemplo |
+|----------|----------------|-------------|
+| `!f` o `-f` | Negación (¬) |  `-p`|
+| `f1 & f2` | Conjunción (∧) |  `p & q` |
+| `f1 | f2` | Disyunción (∨) |  `p | q` |
+| `f1 > f2` | Implicación (→) |  `p > q` |
+| `f1 ~ f2` | Bicondicional (↔) |  `p ~ q` |
+
+**Ejemplo de uso**: `f = (p & q) > r` representa la fórmula $(p ∧ q) → r$
+
+### Construcción
+
+| Función | Qué hace | Signatura | Ejemplo | VS Code |
+|---------|----------|-----------|---------|-------|
+| `vars(names...)` | Crea variables proposicionales | `vars(names...) -> Vector{Var_PL}` | `p, q, r = vars(:p, :q, :r)` |  |
+| `⋀(Γ)` | Conjunción de las fórmulas de Γ | `⋀(Γ::Vector{<:FormulaPL}) -> FormulaPL` | `⋀([f1, f2, f3]) ↦ f1 ∧ f2 ∧ f3` | `\bigwedge` + `Tab` |
+| `⋁(Γ)` | Disyunción de las fórmulas de Γ | `⋁(Γ::Vector{<:FormulaPL}) -> FormulaPL` | `⋁([f1, f2, f3]) ↦ f1 ∨ f2 ∨ f3` | `\bigvee` + `Tab` |
+
+### Variables y Fórmulas Parametrizadas
+| Estructura<br> base | Ejemplo 1 | Ejemplo 2 | Acceso/<br>Muestra |
+|----------|-----------|-----------|------------|
+| Vector | `p = Vector{Var_PL}(undef, N)`<br>`for i in 1:N`<br>$\quad$`p[i] = Var_PL("p_$i")`<br>`end` | `p = [Var_PL("p_$i") for i in 1:N]` | `p[1]`/<br>`p_1` |
+| Matriz | `p = Matrix{Var_PL}(undef, N, M)`<br>`for i in 1:N, j in 1:M`<br>$\quad$ `p[i, j] = Var_PL("p($i,$j)")`<br>`end` | `p = [Var_PL("p($i,$j)") for i in 1:N, j in 1:M]` | `p[1,1]`/<br>`p(1,1)` |
+| Diccionario | `p = Dict{Tuple{A,B}, Var_PL}()`<br>`for a in A, b in B`<br>$\quad$`p[(a,b)] = Var_PL("p($a,$b)")`<br>`end` | `p = Dict((a, b) => Var_PL("p($a,$b)") for a in A, b in B)` | `p[(a1,b1)]`/<br>`p(a1,b1)` |
+
+### Análisis Estructural
+
+| Función | Qué hace | Signatura | Ejemplo |
+|---------|----------|-----------|---------|
+| `vars_of(f)` | Variables de `f` | `vars_of(f::FormulaPL) -> Set{Var_PL}` | `vars_of(p & q) ↦ {p, q}` |
+| `subformulas(f)` | Subfórmulas de `f` | `subformulas(f::FormulaPL) -> Set{FormulaPL}` | `subformulas(p & q) ↦ {p, q, p ∧ q}` |
+| `formation_tree(f)` | Árbol de formación de `f` | `formation_tree(f::FormulaPL)` | `formation_tree((p & q) | r)` |
+
+### Evaluación
+
+| Función | Qué hace | Signatura | Ejemplo |
+|---------|----------|-----------|---------|
+| `evaluate(f, val)` | Evalúa `f` en `val` | `evaluate(f::FormulaPL, val::Valuation) -> Bool` | `evaluate(p & q, Valuation(p => 1, q => 0))` |
+| `val(f)` | Evalúa `f` en `val` | `(val::Valuation)(f::FormulaPL) -> Bool` | `v = Valuation(p => 1, q => 0)`<br>`v(p & q) ↦ false` |
+| `truth_table(f)` | Tabla de verdad  | `truth_table(f::Vector{FormulaPL}) -> IO` | `truth_table([p & q, p | q])` |
+| `models(f)` | Modelos de `f` | `models(f::FormulaPL) -> Vector{Valuation}` | `models(p | q)` |
+
+### Verificación SAT
+
+| Función | Qué hace | Signatura | Ejemplo |
+|---------|----------|-----------|---------|
+| `TAUT(f)` | ¿`f` es tautología? | `TAUT(f::FormulaPL) -> Bool` | `TAUT(p | -p) ↦ true` |
+| `UNSAT(f)` | ¿`f` es contradicción? | `UNSAT(f::FormulaPL) -> Bool` | `UNSAT(p & -p) ↦ true` |
+| `SAT(f)` | ¿`f` es satisfactible? | `SAT(f::FormulaPL) -> Bool` | `SAT(p & q) ↦ true` |
+| `EQUIV(f1, f2)` | ¿`f1 ≡ f2`? | `EQUIV(f1::FormulaPL, f2::FormulaPL) -> Bool` | `EQUIV(p > q, -p | q) ↦ true` |
+| `LC(Γ, φ)` | ¿`Γ ⊨ φ`? | `LC(Γ::Vector{<:FormulaPL}, φ::FormulaPL) -> Bool` | `LC([p, p > q], q) ↦ true` |
+
+### Normalización
+
+| Función | Qué hace | Signatura | Ejemplo |
+|---------|----------|-----------|---------|
+| `to_CNF(f)` | Convierte a Forma Normal Conjuntiva | `to_CNF(f::FormulaPL) -> FormulaPL` | `to_CNF((p | q) & r)` |
+| `to_DNF(f)` | Convierte a Forma Normal Disyuntiva | `to_DNF(f::FormulaPL) -> FormulaPL` | `to_DNF(p & (q | r))` |
+| `to_CF(f)` | Convierte a Forma Clausal (conjunto de cláusulas) | `to_CF(f::FormulaPL) -> Vector{Clause}` | `to_CF(p & (q | r))` |
+
+### DPLL
+
+| Función | Qué hace | Signatura | Ejemplo |
+|---------|----------|-----------|---------|
+| `DPLL(Cs)` | Resuelve SAT usando DPLL | `DPLL(Cs::Vector{Clause}) -> (Bool, Valuation)` | `sat, model = DPLL(to_CF(...))` |
+| `DPLL(f)` | Resuelve SAT usando DPLL | `DPLL(f::FormulaPL) -> (Bool, Valuation)` | `sat, model = DPLL(f)` |
+| `DPLL(fs)` | Resuelve SAT de múltiples fórmulas | `DPLL(fs) -> (Bool, Valuation)` | `DPLL([f1, f2])` |
+| `DPLL_SAT(f)` | Verifica SAT usando DPLL | `DPLL_SAT(f::FormulaPL) -> Bool` | `DPLL_SAT(f) ↦ false` |
+| `DPLL_LC(Γ, φ)` | Verifica `Γ ⊨ φ` usando DPLL | `DPLL_LC(Γ, φ) -> Bool` | `DPLL_LC([f1, f2], f)` |

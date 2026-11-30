@@ -1,0 +1,631 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Razonamiento Probabilístico
+
+Hasta ahora, nuestros agentes conocían el mundo con certeza: en la [Lógica](../Logica_Proposicional/index.html) cada fórmula es verdadera o falsa, en los [Espacios de Estados](../Espacios_de_Estados/index.html) y en la [Planificación](../Planificacion/index.html) cada acción tiene un efecto conocido, y el estado se observa por completo. En el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html) apareció el azar de un dado o de una carta, pero con probabilidades conocidas y siempre sobre lo que va a pasar, no sobre lo que no vemos.
+
+Un agente real casi nunca está en esa situación. Un médico no ve la enfermedad, sino los síntomas; un robot no conoce su posición exacta, sino lo que miden sus sensores (que se equivocan); un filtro de correo no sabe si un mensaje es publicidad, solo ve sus palabras. El agente tiene que **razonar con información incompleta e incierta**, y la herramienta matemática para hacerlo es la **probabilidad**.
+
+¿Por qué no basta con la lógica? Intentemos escribir una regla de diagnóstico:
+$$\text{Dolor de muelas} \Rightarrow \text{Caries}$$
+Es falsa: el dolor puede deberse a una infección o a un flemón. Podemos intentar arreglarla enumerando las causas, $\text{Dolor} \Rightarrow \text{Caries} \lor \text{Infección} \lor \text{Flemón} \lor \cdots$, pero la lista no se acaba nunca. Y la regla causal, $\text{Caries} \Rightarrow \text{Dolor}$, tampoco es cierta: no todas las caries duelen. La lógica falla aquí por tres motivos:
+
+* **Pereza**: es demasiado trabajo escribir todas las excepciones y condiciones de una regla.
+* **Ignorancia teórica**: la ciencia no conoce todas las causas (en medicina, en meteorología...).
+* **Ignorancia práctica**: aunque se conocieran, no siempre podemos hacer todas las pruebas necesarias.
+
+La probabilidad no elimina esa incertidumbre, sino que la **resume** en un número: el **grado de creencia** del agente en que algo sea cierto, dada la información de la que dispone. Decir que $P(\text{Caries} \mid \text{Dolor}) = 0{,}6$ no dice que la muela esté "un $60\,\%$ cariada", sino que, de todos los pacientes con dolor que el agente no puede distinguir entre sí, un $60\,\%$ tienen caries. Cuando el agente obtiene información nueva (una radiografía), su creencia **cambia**: ese cambio es lo que estudiaremos como inferencia.
+
+En este capítulo veremos el lenguaje de la probabilidad, las **redes bayesianas** (una forma compacta de representar el conocimiento incierto), cómo **razonar** con ellas de forma exacta y aproximada, cómo **aprenderlas** a partir de datos, cómo usarlas para razonar sobre **causas** (qué pasa si intervenimos, que no es lo mismo que observar), un clasificador muy usado que se deriva de ellas (**Naive Bayes**) y, por último, cómo razonar sobre un mundo que **cambia con el tiempo** (cadenas y modelos ocultos de Markov). Todo el código del capítulo está en la librería `Prob.jl`.
+
+## El lenguaje de la probabilidad
+
+### Variables aleatorias y distribuciones
+
+!!!def:# Variable aleatoria
+   Una **variable aleatoria** representa un aspecto del mundo cuyo valor desconocemos. Tiene un **dominio**: el conjunto de valores que puede tomar. Las más sencillas son **booleanas** (dominio $\{true, false\}$, por ejemplo $Caries$), pero pueden tener cualquier dominio discreto ($Tiempo \in \{sol, nubes, lluvia\}$) o continuo (la temperatura). En este capítulo solo usaremos variables discretas.
+
+Escribiremos las variables con mayúscula y sus valores con minúscula: $Tiempo = lluvia$, o simplemente $lluvia$ cuando no haya confusión; para una variable booleana, $caries$ significa $Caries = true$ y $\lnot caries$, $Caries = false$.
+
+!!!def:# Distribución de probabilidad
+   Una **distribución de probabilidad** de una variable $X$ asigna a cada valor $x$ de su dominio un número $P(X = x)$ tal que
+   $$0 \le P(X = x) \le 1, \qquad \sum_{x} P(X = x) = 1$$
+   Escribiremos $\mathbf{P}(X)$ (en negrita) para la distribución completa, el vector de las probabilidades de todos los valores: $\mathbf{P}(Tiempo) = \langle 0{,}6;\ 0{,}3;\ 0{,}1 \rangle$.
+
+Estas dos condiciones, junto con la regla $P(a \lor b) = P(a) + P(b) - P(a \land b)$, equivalen a los **axiomas de Kolmogorov** (que, en lugar de esa regla, piden que la probabilidad de la disyunción de dos sucesos incompatibles sea la suma de las suyas) ^[{@kolmogorov1933}. Bruno de Finetti demostró en 1931 [@definetti1931] que un agente cuyas creencias no los cumplan puede ser llevado a aceptar un conjunto de apuestas con las que pierde seguro: los axiomas son la condición de unas creencias *coherentes*.], de los que se deduce todo lo demás.
+
+!!!def:# Distribución conjunta
+   La **distribución conjunta** de varias variables, $\mathbf{P}(X_1, \dots, X_n)$, asigna una probabilidad a cada combinación de valores de todas ellas. Si las variables describen por completo el mundo, cada combinación es un **mundo posible** y la distribución conjunta contiene **todo** lo que el agente cree.
+
+### Probabilidad condicionada
+
+La **probabilidad a priori** (o incondicionada) $P(a)$ es la creencia en $a$ sin ninguna otra información. Cuando el agente sabe algo más, usa la **probabilidad condicionada**:
+
+!!!def:# Probabilidad condicionada
+   La probabilidad de $a$ dado $b$ (con $P(b) > 0$) es
+   $$P(a \mid b) = \frac{P(a \land b)}{P(b)}$$
+   Es decir: de todos los mundos en los que $b$ es cierto, la proporción (de probabilidad) en la que también lo es $a$.
+
+Despejando se obtiene la **regla del producto**, $P(a \land b) = P(a \mid b)\, P(b)$, y aplicándola repetidamente, la regla que usaremos para construir las redes bayesianas:
+
+!!!teorema:#cadena Regla de la cadena
+   Para cualquier orden de las variables,
+   $$P(x_1, x_2, \dots, x_n) = P(x_1)\, P(x_2 \mid x_1)\, P(x_3 \mid x_1, x_2) \cdots P(x_n \mid x_1, \dots, x_{n-1}) = \prod_{i=1}^n P(x_i \mid x_1, \dots, x_{i-1})$$
+
+### Inferencia con la distribución conjunta
+
+Llamaremos **inferencia probabilística** a calcular la distribución de una **variable de consulta** $X$ dadas unas **observaciones** (la **evidencia** $\mathbf{e}$), es decir, $\mathbf{P}(X \mid \mathbf{e})$. Las demás variables, las **ocultas** $\mathbf{Y}$, no las conocemos ni nos interesan. Si tenemos la distribución conjunta, la inferencia es muy sencilla:
+
+* La probabilidad de cualquier hecho es la suma de las probabilidades de los mundos en los que es cierto. En particular, para quitar una variable de una distribución se suman todos sus valores: es la **marginalización**, $P(x) = \sum_y P(x, y)$.
+* La probabilidad condicionada es un cociente de dos de esas sumas, y como el denominador $P(\mathbf{e})$ es el mismo para todos los valores de $X$, basta con calcular los numeradores y **normalizar** (dividir por su suma):
+$$\mathbf{P}(X \mid \mathbf{e}) = \alpha\, \mathbf{P}(X, \mathbf{e}) = \alpha \sum_{\mathbf{y}} \mathbf{P}(X, \mathbf{e}, \mathbf{y})$$
+donde $\alpha = 1 / P(\mathbf{e})$ es la **constante de normalización**.
+
+!!!code: Pruébalo: inferencia con la distribución conjunta
+   Tres variables booleanas de un pequeño mundo médico: $Gripe$, $Fiebre$ y $Tos$, con su distribución conjunta ($2^3 = 8$ mundos posibles). `marginal` suma las filas compatibles con una evidencia y `consulta` calcula $\mathbf{P}(X \mid \mathbf{e})$ sumando y normalizando. Observa cómo cambia la creencia en la gripe al saber que hay fiebre, y después al saber además que hay tos.
+
+   ~~~~ Julia live
+   include("Prob.jl")      # razonamiento probabilístico
+   include("Vis.jl")       # dibujos (carga también Plots)
+
+   J = conjunta([:Gripe, :Fiebre, :Tos], [
+           (true,  true,  true)  => 0.040, (true,  true,  false) => 0.016,
+           (true,  false, true)  => 0.014, (true,  false, false) => 0.010,
+           (false, true,  true)  => 0.020, (false, true,  false) => 0.050,
+           (false, false, true)  => 0.150, (false, false, false) => 0.700])
+
+   println("P(gripe)               = ", marginal(J, Dict(:Gripe => true)))
+   println("P(fiebre)              = ", marginal(J, Dict(:Fiebre => true)))
+   println("\nP(Gripe | fiebre):")
+   mostrar_distribucion(consulta(J, :Gripe, Dict(:Fiebre => true)))
+   println("\nP(Gripe | fiebre, tos):")
+   mostrar_distribucion(consulta(J, :Gripe, Dict(:Fiebre => true, :Tos => true)))
+   ~~~~
+
+El problema es el **tamaño**: con $n$ variables booleanas la tabla tiene $2^n$ filas. Con $30$ variables, más de mil millones de números, que habría que conocer (¿quién los estima?) y guardar, y cada consulta recorrería la tabla entera. Para que la probabilidad sea útil hace falta una representación más compacta, y la clave para conseguirla es la **independencia**.
+
+### Independencia
+
+!!!def:# Independencia
+   Dos variables $X$ e $Y$ son **independientes** si conocer una no cambia la creencia en la otra: $\mathbf{P}(X \mid Y) = \mathbf{P}(X)$ o, equivalentemente, $\mathbf{P}(X, Y) = \mathbf{P}(X)\,\mathbf{P}(Y)$.
+
+Si el tiempo que hace es independiente de nuestra salud dental, la conjunta de $Tiempo$ (3 valores) y de $Caries$, $Dolor$ y $Sonda$ ($2^3$) no necesita $3 \cdot 8 = 24$ números: basta con las dos tablas por separado, $3 + 8$. Pero la independencia completa es rara: casi todo está relacionado con casi todo. Lo que sí es frecuente es una forma más débil:
+
+!!!def:# Independencia condicional
+   $X$ e $Y$ son **condicionalmente independientes** dado $Z$ si, una vez conocido $Z$, conocer $Y$ no aporta nada sobre $X$:
+   $$\mathbf{P}(X \mid Y, Z) = \mathbf{P}(X \mid Z) \qquad\text{o, equivalentemente,}\qquad \mathbf{P}(X, Y \mid Z) = \mathbf{P}(X \mid Z)\,\mathbf{P}(Y \mid Z)$$
+
+El dolor de muelas y que la sonda del dentista se enganche en el diente no son independientes (los dos indican caries), pero **dada la caries** sí lo son: los dos dependen de la caries, no el uno del otro. Esta clase de independencia, que aparece en cuanto hay causas y efectos, es la que aprovechan las redes bayesianas.
+
+### La regla de Bayes
+
+De la regla del producto escrita de las dos formas posibles, $P(a \land b) = P(a \mid b)\,P(b) = P(b \mid a)\,P(a)$, se obtiene la ecuación más importante de este capítulo:
+
+!!!teorema:#bayes Regla de Bayes
+   $$P(a \mid b) = \frac{P(b \mid a)\, P(a)}{P(b)} \qquad\text{y, para una variable,}\qquad \mathbf{P}(Y \mid X) = \alpha\, \mathbf{P}(X \mid Y)\, \mathbf{P}(Y)$$
+
+Su utilidad es que permite **invertir** el sentido del razonamiento. Las probabilidades que se conocen o se miden suelen ser **causales**, del tipo $P(\text{efecto} \mid \text{causa})$: cuántos enfermos de gripe tienen fiebre. Las que necesita un agente que diagnostica son **de diagnóstico**, $P(\text{causa} \mid \text{efecto})$: cuántos de los que tienen fiebre tienen gripe. La regla de Bayes ^[Thomas Bayes la enunció en un ensayo publicado en 1763, dos años después de su muerte [@bayes1763]; Laplace la redescubrió y la desarrolló en 1774.] calcula las segundas a partir de las primeras y de la probabilidad **a priori** de la causa:
+$$P(\text{causa} \mid \text{efecto}) = \frac{P(\text{efecto} \mid \text{causa})\, P(\text{causa})}{P(\text{efecto})}$$
+
+!!!ejemplo:# Una prueba médica
+   Una enfermedad afecta a $1$ de cada $1000$ personas. Una prueba la detecta en el $99\,\%$ de los enfermos (**sensibilidad**) y da negativo en el $95\,\%$ de los sanos (**especificidad**). Si la prueba da positivo, ¿cuál es la probabilidad de estar enfermo? Por la regla de Bayes:
+   $$P(enf \mid +) = \frac{P(+ \mid enf)\,P(enf)}{P(+ \mid enf)\,P(enf) + P(+ \mid \lnot enf)\,P(\lnot enf)} = \frac{0{,}99 \cdot 0{,}001}{0{,}99 \cdot 0{,}001 + 0{,}05 \cdot 0{,}999} \approx 0{,}019$$
+   ¡Menos de un $2\,\%$! Aunque la prueba es buena, la enfermedad es tan rara que casi todos los positivos son falsos positivos de los $999$ sanos de cada mil. Ignorar la probabilidad a priori es un error muy común, conocido como **falacia de la tasa base** [@kahneman1973].
+
+!!!code: Pruébalo: la regla de Bayes
+   El ejemplo de la prueba médica, con la regla de Bayes escrita tal cual: el producto de la verosimilitud por la probabilidad a priori, normalizado. Cambia la prevalencia (`priori`) o la especificidad y observa cómo cambia la probabilidad de estar enfermo tras un positivo; también puedes encadenar dos pruebas: la probabilidad a posteriori de la primera es la a priori de la segunda.
+
+   ~~~~ Julia live
+   priori = Dict(:enfermo => 0.001, :sano => 0.999)        # P(Estado)
+   P_positivo = Dict(:enfermo => 0.99, :sano => 0.05)      # P(+ | Estado)
+
+   # Regla de Bayes: P(Estado | +) = α P(+ | Estado) P(Estado)
+   posteriori = normalizada(Dict(s => P_positivo[s] * priori[s] for s in keys(priori)))
+   println("Tras un positivo:")
+   mostrar_distribucion(posteriori)
+
+   # Una segunda prueba (independiente de la primera, dado el estado)
+   posteriori2 = normalizada(Dict(s => P_positivo[s] * posteriori[s] for s in keys(priori)))
+   println("\nTras dos positivos:")
+   mostrar_distribucion(posteriori2)
+   ~~~~
+
+Combinando la regla de Bayes con la independencia condicional, si varios efectos $e_1, \dots, e_n$ son condicionalmente independientes dada su causa común, se obtiene
+$$\mathbf{P}(Causa \mid e_1, \dots, e_n) = \alpha\, \mathbf{P}(Causa) \prod_{i=1}^n \mathbf{P}(e_i \mid Causa)$$
+un modelo que crece de forma **lineal** con el número de efectos, en lugar de exponencial. Es la idea del clasificador **Naive Bayes**, que veremos más adelante, y el caso más sencillo de red bayesiana.
+
+## Redes bayesianas
+
+!!!def:#red Red bayesiana
+   Una **red bayesiana** es un grafo dirigido acíclico en el que:
+   * cada nodo es una variable aleatoria;
+   * una flecha de $X$ a $Y$ indica que $X$ es un **padre** de $Y$ (intuitivamente, que $X$ influye directamente en $Y$);
+   * cada nodo $X_i$ tiene una **tabla de probabilidad condicional** (TPC), $\mathbf{P}(X_i \mid Padres(X_i))$: la distribución de $X_i$ para cada combinación de valores de sus padres.
+
+La red representa la distribución conjunta de todas sus variables, con esta **semántica**:
+
+!!!teorema:#factorizacion Factorización de una red bayesiana
+   $$P(x_1, \dots, x_n) = \prod_{i=1}^n P(x_i \mid padres(X_i))$$
+
+Si comparamos con la regla de la cadena ([[#cadena]]) con las variables en un orden compatible con la red (cada padre antes que sus hijos), la factorización dice que $P(x_i \mid x_1, \dots, x_{i-1}) = P(x_i \mid padres(X_i))$: **cada variable es condicionalmente independiente de sus otros predecesores, dados sus padres**. Esa es la hipótesis de independencia que la red representa, y la que la hace **compacta**: si cada variable booleana tiene como mucho $k$ padres, la red necesita a lo sumo $n \cdot 2^k$ números, en lugar de los $2^n$ de la conjunta (con $n = 30$ y $k = 5$: $960$ frente a más de mil millones).
+
+!!!ejemplo:#alarma La alarma
+   Tenemos en casa una alarma antirrobo, bastante fiable, pero que a veces salta con los terremotos pequeños. Dos vecinos, Juan y María, nos llaman al trabajo si la oyen. Juan casi siempre la oye, pero a veces confunde con ella el teléfono; María escucha música alta y a veces no la oye. Las variables son $Robo$, $Terremoto$, $Alarma$, $Juan$ (Juan llama) y $Maria$ (María llama), todas booleanas. El robo y el terremoto causan la alarma, y la alarma, las llamadas ^[Es el ejemplo clásico de {@pearl1988}, el libro que dio forma a las redes bayesianas (que le valieron el premio Turing en 2011), y el que usa Russell y Norvig para presentarlas.].
+   | $R$ | $T$ | $P(alarma \mid R, T)$ |
+   |:---:|:---:|:---:|
+   | true | true | $0{,}95$ |
+   | true | false | $0{,}94$ |
+   | false | true | $0{,}29$ |
+   | false | false | $0{,}001$ |
+   Además, $P(robo) = 0{,}001$, $P(terremoto) = 0{,}002$, $P(juan \mid alarma) = 0{,}90$, $P(juan \mid \lnot alarma) = 0{,}05$, $P(maria \mid alarma) = 0{,}70$ y $P(maria \mid \lnot alarma) = 0{,}01$. La red necesita $1 + 1 + 4 + 2 + 2 = 10$ números, frente a los $2^5 - 1 = 31$ de la conjunta. Las llamadas no dependen directamente del robo: solo de si la alarma sonó.
+
+!!!code: Pruébalo: la red de la alarma
+   La red del [[#alarma]] con `Prob.jl`: cada `nodo` da su variable, sus padres y su tabla (de una variable booleana basta con dar $P(true)$ para cada combinación de los padres). `probabilidad_conjunta` aplica la factorización ([[#factorizacion]]): la probabilidad de que suene la alarma y llamen los dos sin que haya robo ni terremoto es $P(j \mid a)\,P(m \mid a)\,P(a \mid \lnot r, \lnot t)\,P(\lnot r)\,P(\lnot t)$.
+
+   ~~~~ Julia live
+   alarma = red_bayesiana(
+       nodo(:Robo,      [], 0.001),
+       nodo(:Terremoto, [], 0.002),
+       nodo(:Alarma,    [:Robo, :Terremoto], Dict((true, true)  => 0.95,  (true, false)  => 0.94,
+                                                  (false, true) => 0.29,  (false, false) => 0.001)),
+       nodo(:Juan,      [:Alarma], Dict(true => 0.90, false => 0.05)),
+       nodo(:Maria,     [:Alarma], Dict(true => 0.70, false => 0.01)))
+   println(alarma)
+   mundo = Dict(:Robo => false, :Terremoto => false, :Alarma => true, :Juan => true, :Maria => true)
+   println("P(j, m, a, ¬r, ¬t) = ", probabilidad_conjunta(alarma, mundo))
+   dibujar_red_bayesiana(alarma; titulo = "La alarma")
+   ~~~~
+
+### Independencias en una red
+
+¿Qué independencias representa exactamente una red? Todas se deducen de tres patrones de conexión entre tres variables, que conviene entender bien:
+
+* **En cadena**, $X \rightarrow Z \rightarrow Y$ (Robo → Alarma → Juan): $X$ influye en $Y$ a través de $Z$, así que son dependientes; pero **si conocemos $Z$**, $X$ ya no aporta nada sobre $Y$: la información queda **bloqueada**. Si sabemos que la alarma sonó, saber si hubo robo no cambia la probabilidad de que llame Juan.
+* **Causa común**, $X \leftarrow Z \rightarrow Y$ (Juan ← Alarma → María): $X$ e $Y$ son dependientes (que llame Juan hace más probable que sonara la alarma y, por tanto, que llame María), pero independientes **dado $Z$**.
+* **Efecto común**, $X \rightarrow Z \leftarrow Y$ (Robo → Alarma ← Terremoto): justo al revés. $X$ e $Y$ son **independientes** (un robo no hace más ni menos probable un terremoto), pero **se vuelven dependientes al conocer $Z$** (o un descendiente suyo). Si sabemos que la alarma sonó y nos dicen que ha habido un terremoto, el robo se vuelve **menos** probable: el terremoto ya **explica** la alarma. Es el fenómeno de la **explicación alternativa** (*explaining away*).
+
+!!!def:# d-separación
+   Un camino entre dos variables (sin tener en cuenta el sentido de las flechas) está **bloqueado** por un conjunto de variables observadas $\mathbf{Z}$ si contiene un nodo $W$ tal que, o bien $W$ está en una cadena o es una causa común y $W \in \mathbf{Z}$, o bien $W$ es un efecto común y ni $W$ ni ninguno de sus descendientes están en $\mathbf{Z}$. $X$ e $Y$ están **d-separadas** por $\mathbf{Z}$ si todos los caminos entre ellas están bloqueados, y entonces son condicionalmente independientes dado $\mathbf{Z}$ ^[El criterio es de Pearl (1988). `d_separadas` usa un criterio equivalente más fácil de programar: en el grafo formado solo por $X$, $Y$, las variables observadas y sus antepasados, se unen los padres de cada nodo, se borran las flechas y los nodos observados, y se mira si $X$ e $Y$ siguen conectadas.].
+
+Un caso particular muy útil es el siguiente:
+
+!!!teorema:#manto Manto de Markov
+   Cada variable es condicionalmente independiente de todas las demás dado su **manto de Markov**: sus padres, sus hijos y los otros padres de sus hijos.
+
+!!!code: Pruébalo: independencias y explicación alternativa
+   `d_separadas` comprueba las independencias que se deducen de la forma de la red, y `enumeracion` (que veremos enseguida) calcula probabilidades condicionadas exactas. Observa la explicación alternativa: saber que sonó la alarma multiplica por cientos la probabilidad del robo (de $0{,}001$ a $0{,}37$), pero saber además que hubo un terremoto la devuelve casi a su valor a priori ($0{,}003$).
+
+   ~~~~ Julia live
+   println("¿Robo ⟂ Terremoto?           ", d_separadas(alarma, :Robo, :Terremoto))
+   println("¿Robo ⟂ Terremoto | Alarma?  ", d_separadas(alarma, :Robo, :Terremoto, [:Alarma]))
+   println("¿Juan ⟂ Maria?               ", d_separadas(alarma, :Juan, :Maria))
+   println("¿Juan ⟂ Maria | Alarma?      ", d_separadas(alarma, :Juan, :Maria, [:Alarma]))
+   println("Manto de Markov de Robo: ", manto_markov(alarma, :Robo))
+
+   p1 = enumeracion(alarma, :Robo, Dict(:Alarma => true))[true]
+   p2 = enumeracion(alarma, :Robo, Dict(:Alarma => true, :Terremoto => true))[true]
+   println("\nP(robo | alarma)             = ", round(p1, digits = 4))
+   println("P(robo | alarma, terremoto)  = ", round(p2, digits = 4), "   ← el terremoto explica la alarma")
+   ~~~~
+
+### Construir una red
+
+Una red se puede construir con un procedimiento sencillo: se ordenan las variables y se añaden una a una, eligiendo como padres de cada una el **mínimo** conjunto de las anteriores del que depende directamente. Por la regla de la cadena, cualquier orden da una red correcta, pero no igual de compacta. Si se añaden primero las **causas** y después los **efectos** (el orden causal), la red queda con pocas flechas y sus tablas son fáciles de estimar, porque las probabilidades causales son las que se conocen. En el orden contrario (María, Juan, Alarma, Robo, Terremoto) hacen falta más flechas, y probabilidades tan difíciles de estimar como $P(terremoto \mid robo, alarma)$.
+
+## Inferencia exacta
+
+Con una red, la consulta $\mathbf{P}(X \mid \mathbf{e}) = \alpha \sum_{\mathbf{y}} \mathbf{P}(X, \mathbf{e}, \mathbf{y})$ se puede calcular sin construir la distribución conjunta: cada término de la suma es un producto de entradas de las tablas, por la factorización de la red.
+
+### Inferencia por enumeración
+
+Por ejemplo, la probabilidad de que haya habido un robo si llaman los dos vecinos es
+$$\mathbf{P}(Robo \mid j, m) = \alpha \sum_t \sum_a \mathbf{P}(Robo)\, P(t)\, P(a \mid Robo, t)\, P(j \mid a)\, P(m \mid a)$$
+y se puede reorganizar sacando de cada suma los factores que no dependen de su variable:
+$$\mathbf{P}(Robo \mid j, m) = \alpha\, \mathbf{P}(Robo) \sum_t P(t) \sum_a P(a \mid Robo, t)\, P(j \mid a)\, P(m \mid a)$$
+
+!!!alg:# Inferencia por enumeración
+   Para cada valor $x$ de la variable de consulta: recorrer las variables en orden topológico, y para cada una, si tiene valor (es $X$ o está en la evidencia), multiplicar su probabilidad dados sus padres; si es oculta, sumar ese producto para cada uno de sus valores (recursivamente). Al final, normalizar.
+
+Su coste es exponencial en el número de variables ($O(2^n)$ con $n$ booleanas), aunque solo use memoria lineal. Además, repite cálculos: en la fórmula anterior, $P(j \mid a)\, P(m \mid a)$ se calcula de nuevo para cada valor de $t$.
+
+!!!code: Pruébalo: inferencia por enumeración
+   La probabilidad de robo si llaman los dos vecinos. Aunque las dos llamadas son una evidencia fuerte, el robo es tan raro a priori que sigue siendo menos probable que no haberlo. Cambia la evidencia: ¿qué ocurre si solo llama Juan? ¿Y si llama Juan pero no María?
+
+   ~~~~ Julia live
+   e = Dict(:Juan => true, :Maria => true)
+   println("P(Robo | j, m):")
+   mostrar_distribucion(enumeracion(alarma, :Robo, e))
+   println("\nP(Alarma | j, m):")
+   mostrar_distribucion(enumeracion(alarma, :Alarma, e))
+   ~~~~
+
+### Eliminación de variables
+
+La **eliminación de variables** evita las repeticiones evaluando la expresión de **derecha a izquierda** y guardando los resultados intermedios. Trabaja con **factores**: tablas que dan un número para cada combinación de valores de unas variables. Al principio hay un factor por nodo, su tabla con la evidencia ya fijada: $f_J(A) = P(j \mid A)$, $f_A(A, R, T) = P(A \mid R, T)$... y se combinan con dos operaciones:
+
+* El **producto** de dos factores es un factor sobre la unión de sus variables, que vale el producto de los dos en cada combinación: $f(A, B) \times g(B, C) = h(A, B, C)$.
+* **Sumar fuera** una variable de un factor da un factor sin ella, sumando sobre sus valores: $\sum_a f(A, B) = g(B)$.
+
+!!!alg:# Eliminación de variables
+   1. Crear un factor por cada nodo, con las variables de la evidencia fijadas a su valor.
+   2. Para cada variable oculta $Y$, en algún **orden**: multiplicar todos los factores que contienen $Y$ y sumar fuera $Y$ del producto. El factor obtenido sustituye a los multiplicados.
+   3. Multiplicar los factores que quedan (todos dependen solo de $X$) y normalizar.
+
+!!!code: Pruébalo: eliminación de variables
+   La misma consulta, ahora por eliminación de variables, con `traza = true` para ver cada paso: qué factores se multiplican y qué tamaño tiene el factor que se crea. El coste del algoritmo depende del tamaño del **mayor factor**, y este depende del orden de eliminación. Aquí solo hay dos variables ocultas, y los dos órdenes posibles crean factores de $8$ filas. Si solo llama Juan (`Dict(:Juan => true)`), hay tres: con `orden = [:Alarma, :Maria, :Terremoto]` el mayor factor tiene $16$ filas, frente a $8$ con el orden por defecto. Prueba otros órdenes (el argumento `orden`) y otras consultas.
+
+   ~~~~ Julia live
+   println("Orden por defecto:")
+   d = eliminacion_variables(alarma, :Robo, e; traza = true)
+   mostrar_distribucion(d)
+   println("\nOrden: Terremoto, Alarma")
+   eliminacion_variables(alarma, :Robo, e; orden = [:Terremoto, :Alarma], traza = true)
+   println("\nUn factor (la tabla de Alarma con Robo = true):")
+   mostrar_factor(factor_de(alarma, :Alarma, Dict(:Robo => true)))
+   ~~~~
+
+!!!teorema:# Complejidad de la inferencia exacta
+   En una red **poliárbol** (sin ciclos aunque se ignore el sentido de las flechas: entre dos nodos hay como mucho un camino), la eliminación de variables tiene un coste **lineal** en el tamaño de la red. En redes generales, la inferencia exacta es **NP-difícil** (incluye como caso particular la satisfactibilidad proposicional) ^[Se puede codificar cualquier fórmula en FNC como una red cuyas variables son las de la fórmula (con probabilidad $0{,}5$), una variable por cláusula y una variable final para su conjunción: la fórmula es satisfactible si y solo si $P(final) > 0$. Es el mismo problema que el de la [Lógica Proposicional](../Logica_Proposicional/index.html).].
+
+Además, elegir el orden de eliminación óptimo también es un problema NP-difícil, aunque heurísticas sencillas (eliminar primero la variable que crea el factor más pequeño) funcionan bien en la práctica. Cuando la red es grande y muy conectada, hay que renunciar a la exactitud.
+
+## Inferencia aproximada por muestreo
+
+Los métodos de **muestreo** (o de **Monte Carlo**, como en el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html)) generan muchos mundos al azar con la red y **estiman** las probabilidades contando en cuántos se cumple lo que se pregunta. No dan la respuesta exacta, pero se acercan a ella tanto como se quiera, y sirven para redes en las que la inferencia exacta es inviable. El error de la estimación con $n$ muestras decrece como $1 / \sqrt{n}$: para tener una cifra decimal más de precisión, hacen falta cien veces más muestras.
+
+### Muestreo directo y con rechazo
+
+!!!alg:# Muestreo directo
+   Recorrer las variables en orden topológico y dar a cada una un valor al azar según su tabla, dados los valores ya elegidos de sus padres. Repetir $n$ veces y estimar $P(x)$ como la proporción de muestras en las que $X = x$.
+
+Cada muestra se genera con la probabilidad que le asigna la red, así que las proporciones convergen a las probabilidades a priori. Para estimar una probabilidad **condicionada**, la forma más directa es:
+
+!!!alg:# Muestreo con rechazo
+   Generar $n$ muestras directas, **descartar** las que no coinciden con la evidencia y estimar $\mathbf{P}(X \mid \mathbf{e})$ con las proporciones de los valores de $X$ en las que quedan.
+
+Su problema es que, si la evidencia es poco probable, casi todas las muestras se rechazan: con $P(\mathbf{e}) = 0{,}002$ (llaman Juan y María), de cada millón de muestras solo se aprovechan unas dos mil.
+
+### Ponderación de la verosimilitud
+
+!!!alg:# Ponderación de la verosimilitud
+   Generar cada muestra como en el muestreo directo, pero **sin muestrear las variables de la evidencia**: se fijan a su valor observado, y la muestra recibe un **peso** igual al producto de las probabilidades de esos valores dados sus padres, $w = \prod_{E_i \in \mathbf{E}} P(e_i \mid padres(E_i))$. Estimar $\mathbf{P}(X \mid \mathbf{e})$ con la suma de los pesos de las muestras de cada valor de $X$, normalizada.
+
+Ninguna muestra se desperdicia, aunque las que tienen un peso muy pequeño apenas cuentan. El método funciona mal si la evidencia está en las variables **finales** de la red y las causas importantes son raras: las muestras se generan sin "saber" la evidencia (en la alarma, casi ninguna muestra tiene robo, y las pocas que lo tienen son las que pesan).
+
+### Muestreo de Gibbs
+
+!!!alg:# Muestreo de Gibbs
+   Partir de una asignación cualquiera con la evidencia fijada. En cada paso, elegir una variable no observada $Z_i$ y darle un nuevo valor al azar según su distribución **dado su manto de Markov** ([[#manto]]), que es proporcional a
+   $$P(z_i \mid padres(Z_i)) \prod_{Y_j \in Hijos(Z_i)} P(y_j \mid padres(Y_j))$$
+   Tras unos pasos iniciales (el **quemado**), estimar $\mathbf{P}(X \mid \mathbf{e})$ con la proporción de los pasos en que $X$ tiene cada valor.
+
+Es un método de **Monte Carlo por cadenas de Markov** (MCMC) ^[El muestreo de Gibbs lo propusieron S. y D. Geman en 1984 [@geman1984] para restaurar imágenes. Los métodos MCMC se usan hoy en estadística bayesiana para modelos con miles de variables.]: cada estado depende solo del anterior, y la proporción de tiempo que la cadena pasa en cada estado converge a su probabilidad dada la evidencia. Las cadenas de Markov las estudiaremos al final del capítulo.
+
+!!!code: Pruébalo: los métodos de muestreo
+   Las estimaciones de $\mathbf{P}(Robo \mid j, m)$ de los tres métodos que admiten evidencia (rechazo, ponderación y Gibbs), con un número creciente de muestras, comparadas con el valor exacto ($0{,}284$). El muestreo con rechazo apenas acepta muestras con esta evidencia tan rara (por eso aquí le damos $30$ veces más), y la ponderación de la verosimilitud necesita muchas muestras porque casi ninguna tiene robo. Cambia la evidencia por una más probable (por ejemplo, solo `:Juan => true`) y compara de nuevo.
+
+   ~~~~ Julia live
+   exacta = enumeracion(alarma, :Robo, e)[true]
+   ns = [100, 1_000, 10_000, 30_000]
+   rechazo, ponderacion, gibbs_ = Float64[], Float64[], Float64[]
+   for n in ns
+       r = muestreo_rechazo(alarma, :Robo, e, 30n; semilla = 1)
+       push!(rechazo, r.distribucion[true])
+       push!(ponderacion, ponderacion_verosimilitud(alarma, :Robo, e, n; semilla = 1)[true])
+       push!(gibbs_, gibbs(alarma, :Robo, e, n; semilla = 1)[true])
+       println("n = ", rpad(n, 8), "rechazo (", rpad(30n, 9), "muestras, ", rpad(r.aceptadas, 5), "aceptadas): ",
+               rpad(round(rechazo[end], digits = 3), 7), " ponderación: ", rpad(round(ponderacion[end], digits = 3), 7),
+               " Gibbs: ", round(gibbs_[end], digits = 3))
+   end
+   dibujar_curvas(["rechazo (30n)" => rechazo, "ponderación" => ponderacion, "Gibbs" => gibbs_,
+                   "exacta" => fill(exacta, length(ns))]; x = ns, escala_log_x = true,
+                  xlabel = "n (muestras)", ylabel = "P(robo | j, m)", titulo = "Estimaciones por muestreo")
+   ~~~~
+
+## Aprender los parámetros
+
+¿De dónde salen los números de las tablas? Pueden darlos los expertos, pero lo más habitual hoy es **aprenderlos de datos**. Si la estructura de la red está fijada y tenemos un conjunto de ejemplos en los que se observan todas las variables, la estimación natural de cada entrada de una tabla es una **frecuencia**:
+$$P(x \mid padres) \approx \frac{N(x, padres)}{N(padres)}$$
+donde $N(\cdot)$ es el número de ejemplos en que se da cada combinación. Es la estimación de **máxima verosimilitud**: la que hace más probables los datos observados ^[Aprender también la **estructura** de la red (qué flechas poner) es mucho más difícil: es una búsqueda en el espacio de los grafos acíclicos, guiada por lo bien que cada red explica los datos y penalizando las redes complejas.].
+
+Tiene un problema con las combinaciones que no aparecen en los datos: su probabilidad estimada es $0$ (o no está definida, si tampoco aparece la combinación de los padres; `aprender_parametros` usa entonces la distribución uniforme), y un $0$ en una tabla hace imposible cualquier mundo que la use, por mucha evidencia que lo apoye. La solución más sencilla es el **suavizado de Laplace**: sumar $1$ (o una constante $k$) a todas las cuentas,
+$$P(x \mid padres) \approx \frac{N(x, padres) + 1}{N(padres) + |dom(X)|}$$
+como si cada valor se hubiera visto una vez más.
+
+!!!code: Pruébalo: aprender las tablas de la alarma
+   Generamos datos con la propia red de la alarma (`muestras`) y aprendemos sus tablas contando (`aprender_parametros`), con suavizado de Laplace. Con pocos datos, las probabilidades de los sucesos raros (el robo, el terremoto) quedan muy mal estimadas, porque apenas aparecen; con muchos, las tablas se acercan a las verdaderas. Fíjate en la última línea: con $100\,000$ ejemplos la consulta se aleja ($0{,}323$), aunque las tablas mejoren. Depende sobre todo de $P(robo)$, y en esos datos hay $118$ robos en vez de los $100$ esperados: con las tablas verdaderas y $P(robo) = 0{,}0012$ sale lo mismo. Con $1000$ ejemplos, el $0{,}277$ sale cerca por casualidad, porque unos errores compensan otros. Prueba sin suavizado (`laplace = 0`) con pocos datos: ¿qué ocurre con $P(alarma \mid \lnot robo, terremoto)$ (`aprendida[:Alarma].tabla[(false, true)][true]`)? ¿Y con $P(alarma \mid robo, terremoto)$, de la que no hay ni un ejemplo?
+
+   ~~~~ Julia live
+   estructura = [:Robo => [], :Terremoto => [], :Alarma => [:Robo, :Terremoto],
+                 :Juan => [:Alarma], :Maria => [:Alarma]]
+   for n in [1_000, 100_000]
+       datos = muestras(alarma, n; semilla = 7)
+       aprendida = aprender_parametros(estructura, datos; laplace = 1)
+       println("Con ", n, " ejemplos:")
+       println("  P(robo)                  = ", round(aprendida[:Robo].tabla[()][true], digits = 4), "   (real: 0.001)")
+       println("  P(alarma | robo, ¬terr.) = ", round(aprendida[:Alarma].tabla[(true, false)][true], digits = 3), "   (real: 0.94)")
+       println("  P(juan | alarma)         = ", round(aprendida[:Juan].tabla[(true,)][true], digits = 3), "   (real: 0.90)")
+       println("  P(Robo | j, m)           = ", round(enumeracion(aprendida, :Robo, e)[true], digits = 3), "   (real: 0.284)")
+   end
+   ~~~~
+
+## Razonamiento causal
+
+Hasta ahora hemos usado las redes para **observar**: si sabemos que llamó Juan, ¿qué probabilidad hay de que hubiera un robo? Pero muchas preguntas son de otro tipo: ¿qué pasará si **hacemos** algo? Si un médico **da** un tratamiento, ¿se curará el paciente? Si una empresa **sube** un precio, ¿venderá menos? Son preguntas sobre **intervenciones**, y no se responden con las probabilidades condicionadas de la red, aunque se parezcan mucho. La diferencia entre **correlación** y **causa** tiene un tratamiento matemático preciso, el de las **redes causales** de Judea Pearl [@pearl2009], que veremos en esta sección.
+
+### Observar no es intervenir
+
+!!!ejemplo:#hospital El tratamiento y la gravedad
+   En un hospital (los números son inventados), la mitad de los pacientes llegan **graves**. Los médicos dan un tratamiento sobre todo a los graves: al $80\,\%$ de los graves y al $20\,\%$ de los leves. El tratamiento ayuda: un paciente grave se cura con probabilidad $0{,}6$ si lo recibe y $0{,}4$ si no; uno leve, con $0{,}95$ y $0{,}85$. Las variables son $Grave$, $Tratado$ y $Cura$; la gravedad influye en el tratamiento y en la curación, y el tratamiento en la curación.
+
+Si **observamos** a los pacientes tratados, la mayoría son graves, así que se curan **menos** que los no tratados: $P(cura \mid tratado) = 0{,}67$ frente a $P(cura \mid \lnot tratado) = 0{,}76$. Al mirar los datos, el tratamiento parece perjudicial. Pero no lo es: es que se da a los pacientes que peor están. La gravedad es un **confusor**, una causa común del tratamiento y de la curación, que mezcla sus efectos.
+
+La pregunta del médico no es "¿se curan más los que reciben el tratamiento?", sino "¿se curará más un paciente **si le doy** el tratamiento?". Para responderla hay que suponer que las flechas de la red son **causales**: cada variable la **generan** sus padres, con el mecanismo que describe su tabla. Entonces, dar el tratamiento a todos es cambiar ese mecanismo y nada más:
+
+!!!def:#do Intervención
+   En una red causal, la **intervención** $do(X = x)$ fija el valor de $X$ desde fuera: se quitan las flechas que **llegan** a $X$ (ya no la deciden sus padres) y su tabla pasa a dar probabilidad $1$ a $x$. El resto de la red **no cambia**. La distribución que resulta es $P(\cdot \mid do(X = x))$, y en general es **distinta** de $P(\cdot \mid X = x)$: observar $X = x$ informa también sobre las causas de $X$; fijarlo, no.
+
+Es una **cirugía del grafo**: en la red del hospital, intervenir sobre el tratamiento borra la flecha $Grave \rightarrow Tratado$. La gravedad sigue igual (mitad y mitad) y sigue influyendo en la curación, pero ya no en quién recibe el tratamiento.
+
+!!!code: Pruébalo: observar e intervenir
+   `intervenir(red, Dict(:X => x))` de [`Prob.jl`](../../Julia/IALib/Prob.jl) hace la cirugía y devuelve la red intervenida, en la que se puede hacer cualquier consulta; `prob_intervencion(red, :Y, Dict(:X => x))` calcula directamente $P(Y \mid do(X = x))$:
+
+   ~~~~ Julia live
+   hospital = red_bayesiana(
+       nodo(:Grave,   [], 0.5),
+       nodo(:Tratado, [:Grave], Dict(true => 0.8, false => 0.2)),
+       nodo(:Cura,    [:Grave, :Tratado], Dict((true, true)  => 0.6,  (true, false)  => 0.4,
+                                                (false, true) => 0.95, (false, false) => 0.85)))
+   for t in (true, false)
+       observar = enumeracion(hospital, :Cura, Dict(:Tratado => t))[true]
+       intervenir_ = prob_intervencion(hospital, :Cura, Dict(:Tratado => t))[true]
+       println("P(cura | Tratado = ", rpad(t, 5), ") = ", rpad(round(observar, digits = 3), 5),
+               "     P(cura | do(Tratado = ", rpad(t, 5), ")) = ", round(intervenir_, digits = 3))
+   end
+   juntar(dibujar_red_bayesiana(hospital; titulo = "Observar"),
+          dibujar_red_bayesiana(intervenir(hospital, Dict(:Tratado => true)); titulo = "Intervenir: do(Tratado = true)"))
+   ~~~~
+
+   Observando, el tratamiento parece restar $9$ puntos de curación; interviniendo, **suma** $15$: $0{,}775$ frente a $0{,}625$.
+
+### La fórmula de ajuste
+
+En la red podemos intervenir porque conocemos todas sus tablas. Con **datos** reales no: tenemos registros de pacientes, en los que el tratamiento lo decidieron los médicos. La forma más segura de medir un efecto causal es un **ensayo aleatorizado**: repartir el tratamiento **al azar**, con lo que no depende de nada más (es una intervención). Cuando no se puede (por ética, por coste o porque los datos ya están recogidos), el efecto aún se puede calcular si se ha medido el confusor: basta comparar a tratados y no tratados **dentro de cada grupo de gravedad** y después promediar con el peso de cada grupo en la población.
+
+!!!teorema:#puerta-trasera Criterio de la puerta trasera
+   Sea $\mathbf{Z}$ un conjunto de variables de una red causal tal que (1) ninguna es descendiente de $X$ y (2) $\mathbf{Z}$ bloquea todos los caminos entre $X$ e $Y$ que entran en $X$ por una flecha (las **puertas traseras**). Entonces
+   $$P(y \mid do(x)) = \sum_{\mathbf{z}} P(y \mid x, \mathbf{z})\, P(\mathbf{z}),$$
+   la **fórmula de ajuste**, que solo usa probabilidades **observacionales** y, por tanto, se puede estimar con datos [@pearl2009].
+
+La diferencia con la probabilidad condicionada está en el peso: $P(y \mid x) = \sum_{\mathbf{z}} P(y \mid x, \mathbf{z})\, P(\mathbf{z} \mid x)$ pondera cada grupo con su peso **entre los tratados**, en los que abundan los graves; la fórmula de ajuste, con su peso en **toda** la población. En el hospital, $\mathbf{Z} = \{Grave\}$ cumple el criterio: la única puerta trasera es $Tratado \leftarrow Grave \rightarrow Cura$, y la gravedad la bloquea.
+
+!!!code: Pruébalo: la paradoja de Simpson
+   Generamos $5000$ registros con la red del hospital (`muestras`) y los analizamos como si no conociéramos la red. `frecuencia_condicionada` compara a tratados y no tratados sin más; `ajuste_puerta_trasera`, con la fórmula de ajuste. Y simulamos un ensayo aleatorizado: la misma red, pero con el tratamiento repartido a cara o cruz.
+
+   ~~~~ Julia live
+   registros = muestras(hospital, 5000; semilla = 1)
+   observado = frecuencia_condicionada(registros, :Cura, :Tratado)
+   ajustado = ajuste_puerta_trasera(registros, :Cura, :Tratado, [:Grave])
+   println("¿{Grave} cumple el criterio?  ", puerta_trasera(hospital, :Tratado, :Cura, [:Grave]))
+   println("Sin ajustar:  P(cura | tratado) = ", round(observado[true][true], digits = 3),
+           ",  P(cura | no tratado) = ", round(observado[false][true], digits = 3))
+   println("Ajustando:    P(cura | do(tratado)) = ", round(ajustado[true][true], digits = 3),
+           ",  P(cura | do(no tratado)) = ", round(ajustado[false][true], digits = 3))
+
+   # Dentro de cada grupo de gravedad, el tratamiento ayuda en los dos
+   for g in (true, false)
+       grupo = [d for d in registros if d.Grave == g]
+       f = frecuencia_condicionada(grupo, :Cura, :Tratado)
+       println("  ", g ? "graves: " : "leves:  ", "tratados ", round(f[true][true], digits = 3),
+               ", no tratados ", round(f[false][true], digits = 3), "   (", length(grupo), " pacientes)")
+   end
+
+   # El ensayo aleatorizado: el tratamiento, a cara o cruz
+   ensayo = red_bayesiana(nodo(:Grave, [], 0.5), nodo(:Tratado, [], 0.5),
+                          hospital[:Cura])
+   en_ensayo = frecuencia_condicionada(muestras(ensayo, 5000; semilla = 2), :Cura, :Tratado)
+   println("Ensayo:       P(cura | tratado) = ", round(en_ensayo[true][true], digits = 3),
+           ",  P(cura | no tratado) = ", round(en_ensayo[false][true], digits = 3))
+   ~~~~
+
+   El tratamiento ayuda a los graves y ayuda a los leves, pero en el total de los datos parece perjudicar: es la **paradoja de Simpson** [@simpson1951]. No hay contradicción, solo dos preguntas distintas; la causal la responden el ajuste y el ensayo, que coinciden (salvo el error de muestreo) con el $0{,}775$ y el $0{,}625$ de la red.
+
+### No se ajusta por todo
+
+Si ajustar por el confusor arregla la comparación, ¿por qué no ajustar por todas las variables que se tengan? Porque el criterio de la puerta trasera **excluye** dos tipos de variables, y ajustar por ellas estropea el resultado:
+
+* Un **mediador**, una variable por la que pasa el efecto ($Tratado \rightarrow Defensas \rightarrow Cura$), es descendiente de $X$. Ajustar por él compara a pacientes con las mismas defensas, y entonces el tratamiento ya no tiene por dónde actuar: se "borra" justo el efecto que queríamos medir.
+* Un **efecto común** de $X$ y de otra causa de $Y$ (un **colisionador**) bloquea el camino mientras no se observa; ajustar por él lo **abre**, y crea una dependencia que no es causal. Es la [explicación alternativa](#redes_bayesianas/independencias_en_una_red) de la alarma, ahora como trampa: si solo se estudia a los pacientes **ingresados**, y se ingresa por estar grave o por tener otra enfermedad, las dos causas parecerán relacionadas entre los ingresados aunque no lo estén en la población.
+
+!!!code: Pruébalo: ajustar por un mediador
+   El tratamiento actúa a través de las defensas, y no hay confusores. `puerta_trasera` dice que no hace falta ajustar por nada ($\mathbf{Z} = \emptyset$) y que ajustar por las defensas está mal; y los datos lo confirman:
+
+   ~~~~ Julia live
+   defensas = red_bayesiana(nodo(:Tratado, [], 0.5),
+                            nodo(:Defensas, [:Tratado], Dict(true => 0.9, false => 0.3)),
+                            nodo(:Cura, [:Defensas], Dict(true => 0.9, false => 0.4)))
+   println("¿Vale Z = {}?          ", puerta_trasera(defensas, :Tratado, :Cura, []))
+   println("¿Vale Z = {Defensas}?  ", puerta_trasera(defensas, :Tratado, :Cura, [:Defensas]))
+   datos_d = muestras(defensas, 5000; semilla = 2)
+   sin_ajuste = frecuencia_condicionada(datos_d, :Cura, :Tratado)
+   mal_ajuste = ajuste_puerta_trasera(datos_d, :Cura, :Tratado, [:Defensas])
+   println("Efecto real:               ", round(prob_intervencion(defensas, :Cura, Dict(:Tratado => true))[true] -
+                                                prob_intervencion(defensas, :Cura, Dict(:Tratado => false))[true], digits = 3))
+   println("Sin ajustar (correcto):    ", round(sin_ajuste[true][true] - sin_ajuste[false][true], digits = 3))
+   println("Ajustando por las defensas: ", round(mal_ajuste[true][true] - mal_ajuste[false][true], digits = 3))
+   ~~~~
+
+### La escalera de la causalidad
+
+Pearl ordena las preguntas en tres peldaños [@pearl2018]:
+
+1. **Asociación**, $P(y \mid x)$: ¿qué me dice observar $x$ sobre $y$? Es lo que hacen las redes bayesianas de este capítulo y, en general, el aprendizaje automático que veremos en la segunda parte del libro: encontrar regularidades en los datos.
+2. **Intervención**, $P(y \mid do(x))$: ¿qué pasará si hago $x$? Necesita un **modelo causal** (qué flechas hay), además de los datos, o un experimento.
+3. **Contrafactuales**: ¿qué habría pasado si hubiera hecho otra cosa? Este paciente se curó sin el tratamiento, ¿se habría curado con él? Necesita conocer además los mecanismos con más detalle (los **modelos causales estructurales**), porque se refiere a un caso concreto que ya ha ocurrido.
+
+Ningún análisis de datos, por grande que sea, sube de peldaño por sí solo: los datos del hospital son compatibles con un tratamiento que ayuda y con uno que perjudica, según cuál sea la red causal. Por eso el conocimiento causal (de dónde salen los datos, qué se decidió en función de qué) es tan importante como los datos mismos, y por eso los ensayos aleatorizados son la referencia en medicina. Hay métodos para **descubrir** parte de la estructura causal a partir de los datos (las independencias que se observan descartan algunos grafos), pero en general no la determinan por completo.
+
+## El clasificador Naive Bayes
+
+Un caso particular de red bayesiana, muy sencillo y sorprendentemente eficaz, sirve para **clasificar**: decidir a qué clase pertenece un objeto a partir de sus atributos.
+
+!!!def:# Naive Bayes
+   El modelo **Naive Bayes** (Bayes "ingenuo") es una red bayesiana con una variable $Clase$ que es el único padre de todos los atributos $X_1, \dots, X_n$. Supone, por tanto, que los atributos son **condicionalmente independientes dada la clase**, y entonces, por la regla de Bayes,
+   $$\mathbf{P}(Clase \mid x_1, \dots, x_n) = \alpha\, \mathbf{P}(Clase) \prod_{i=1}^n \mathbf{P}(x_i \mid Clase)$$
+   Para clasificar un objeto se elige la clase con mayor probabilidad a posteriori.
+
+La hipótesis es casi siempre falsa (en un correo, la palabra "gratis" y la palabra "oferta" no son independientes, ni siquiera sabiendo que es publicidad), pero el clasificador funciona bien en muchos problemas reales, porque para **decidir** la clase no hace falta que las probabilidades sean exactas, solo que la clase correcta quede la primera. Sus ventajas son muchas: se entrena con una sola pasada por los datos (contando, como en la sección anterior), necesita pocos ejemplos, admite cualquier número de atributos y es fácil de interpretar.
+
+Dos detalles prácticos:
+
+* El producto de muchas probabilidades pequeñas se hace $0$ en el ordenador. Por eso se trabaja con **logaritmos**: se suma $\log P(Clase) + \sum_i \log P(x_i \mid Clase)$, y la clase con mayor suma es la más probable.
+* Un valor que no aparece con una clase en los datos daría probabilidad $0$ a esa clase, sean como sean los demás atributos: hace falta el **suavizado de Laplace**.
+
+### Clasificar textos
+
+Una de sus aplicaciones más conocidas es la clasificación de **textos**, y en particular los filtros de correo basura ^[{@graham2002}, [*A Plan for Spam*](http://www.paulgraham.com/spam.html), popularizó los filtros bayesianos, que se aprenden con el correo de cada usuario y se adaptan a él.]. El texto se representa como una **bolsa de palabras**: se olvida el orden y solo importa qué palabras aparecen y cuántas veces. $P(palabra \mid clase)$ se estima como la proporción de esa palabra entre todas las de los textos de esa clase, y un texto nuevo se clasifica multiplicando las probabilidades de sus palabras.
+
+!!!code: Pruébalo: un filtro de correo basura
+   Un filtro entrenado con $16$ mensajes cortos, la mitad publicidad no deseada (*spam*) y la mitad correo normal. `naive_bayes_textos` cuenta las palabras de cada clase y `naive_bayes_probabilidades` aplica la fórmula, en logaritmos y con suavizado de Laplace. Escribe tus propios mensajes y mira cómo los clasifica; ¿qué palabras le hacen cambiar de opinión?
+
+   ~~~~ Julia live
+   mensajes = [
+       "gana dinero rápido desde casa", "oferta exclusiva solo hoy, haz clic", "has ganado un premio gratis",
+       "consigue un préstamo sin papeles ya", "descuento del 90 % en relojes de lujo", "dinero gratis para ti, reclama tu premio",
+       "última oportunidad: oferta gratis", "haz clic y gana un viaje gratis",
+       "la reunión de mañana se pasa a las diez", "te adjunto el informe del proyecto", "¿comemos juntos el jueves?",
+       "recuerda entregar la práctica antes del viernes", "el examen será en el aula dos", "gracias por el informe, mañana lo reviso",
+       "¿puedes revisar el código de la práctica?", "nos vemos en la reunión del proyecto"]
+   clases = vcat(fill("spam", 8), fill("correo", 8))
+   filtro = naive_bayes_textos(mensajes, clases)
+
+   for m in ["gana un premio gratis hoy", "mañana revisamos la práctica", "oferta de prácticas para el proyecto"]
+       p = naive_bayes_probabilidades(filtro, m)
+       println(rpad("\"" * m * "\"", 44), "→ ", naive_bayes_predecir(filtro, m),
+               "   (P(spam) = ", round(p["spam"], digits = 3), ")")
+   end
+   ~~~~
+
+!!!code: Pruébalo: Naive Bayes con atributos
+   El conjunto de datos `cars` describe $432$ coches por seis atributos discretos (precio de compra, `OpcionesCompra` en el fichero, mantenimiento, puertas, plazas, maletero y seguridad) y los clasifica según si son aceptables. Entrenamos el clasificador con $300$ coches al azar y comprobamos cuántos acierta de los otros $132$, que no ha visto ^[Separar los datos en una parte para entrenar y otra para comprobar es la base de la **evaluación** de los modelos de aprendizaje, que estudiaremos en la parte de Aprendizaje Automático.].
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")         # cargar_datos
+   using Random
+   X, y, atributos = cargar_datos("cars")
+   println("Atributos: ", join(atributos, ", "), ".  Clases: ", unique(y))
+
+   Random.seed!(1)
+   orden = randperm(length(y))
+   entrena, prueba = orden[1:300], orden[301:end]
+   modelo = naive_bayes(X[entrena, :], y[entrena])
+   predichas = naive_bayes_predecir(modelo, X[prueba, :])
+   println("Aciertos con los coches no vistos: ", count(predichas .== y[prueba]), " de ", length(prueba))
+   println("Un coche: ", X[prueba[1], :], "  → ", naive_bayes_probabilidades(modelo, X[prueba[1], :]))
+   ~~~~
+
+## Razonar en el tiempo
+
+En todo lo anterior, el mundo estaba quieto: un paciente tiene o no tiene caries mientras lo examinamos. Pero muchas veces el agente tiene que seguir un estado que **cambia**: la posición de un robot, el tiempo que hace, la palabra que se está pronunciando. El mundo se describe entonces como una sucesión de instantes $t = 0, 1, 2, \dots$, con una variable de **estado** $X_t$ en cada uno.
+
+### Cadenas de Markov
+
+!!!def:# Cadena de Markov
+   Una **cadena de Markov** es una sucesión de estados $X_0, X_1, X_2, \dots$ que cumple la **propiedad de Markov**: el estado siguiente solo depende del actual, no de cómo se llegó a él,
+   $$\mathbf{P}(X_{t+1} \mid X_0, \dots, X_t) = \mathbf{P}(X_{t+1} \mid X_t)$$
+   Si además esa probabilidad no cambia con el tiempo (la cadena es **homogénea**; también se dice que el proceso es *estacionario*, que no hay que confundir con la distribución estacionaria de más abajo), basta con una **matriz de transición** $T$, con $T_{ij} = P(X_{t+1} = j \mid X_t = i)$, y una distribución inicial $\mathbf{P}(X_0)$.
+
+Si $\mathbf{p}_t$ es el vector (fila) con la distribución del estado en el instante $t$, la del siguiente se obtiene marginalizando el estado actual: $\mathbf{p}_{t+1} = \mathbf{p}_t\, T$, y por tanto $\mathbf{p}_t = \mathbf{p}_0\, T^t$.
+
+!!!teorema:# Distribución estacionaria
+   Si desde cualquier estado se puede llegar a cualquier otro (la cadena es **irreducible**) y no hay ciclos obligados (es **aperiódica**), existe una única distribución $\boldsymbol{\pi}$ que no cambia al dar un paso, $\boldsymbol{\pi} = \boldsymbol{\pi}\, T$, y la cadena tiende a ella desde cualquier distribución inicial ^[Es la idea de **PageRank**, el algoritmo con el que nació Google (1998): la importancia de una página web es la probabilidad estacionaria de que un navegante que sigue enlaces al azar esté en ella.].
+
+!!!code: Pruébalo: una cadena de Markov del tiempo
+   El tiempo de cada día, con tres estados y una matriz de transición en la que cada estado tiende a repetirse. Desde un día de lluvia, la distribución del tiempo se va "olvidando" del punto de partida y se acerca a la estacionaria, que es la proporción de días de cada tipo a largo plazo (y la que se observa en una simulación larga).
+
+   ~~~~ Julia live
+   T = [0.7 0.2 0.1;      # desde sol:    sol, nubes, lluvia
+        0.3 0.4 0.3;      # desde nubes
+        0.2 0.4 0.4]      # desde lluvia
+   tiempo = CadenaMarkov([:sol, :nubes, :lluvia], [0.0, 0.0, 1.0], T)    # hoy llueve
+   π_ = distribucion_estacionaria(tiempo)
+   println("Distribución estacionaria: ", round.(π_, digits = 3))
+   dias = simular_cadena(tiempo, 10_000; semilla = 1)
+   println("En 10 000 días simulados:  ", [round(count(==(s), dias) / 10_000, digits = 3) for s in tiempo.estados])
+   evolucion = [distribucion_tras(tiempo, k) for k in 0:12]
+   dibujar_curvas(["sol" => getindex.(evolucion, 1), "nubes" => getindex.(evolucion, 2), "lluvia" => getindex.(evolucion, 3)];
+                  x = 0:12, xlabel = "días desde hoy", ylabel = "probabilidad", titulo = "Del día de lluvia a la estacionaria")
+   ~~~~
+
+### Modelos ocultos de Markov
+
+En muchos problemas el estado **no se ve**: solo se observa una **evidencia** $E_t$ que depende de él. Un médico no ve la infección, sino la fiebre; un sistema de reconocimiento de voz no "ve" las palabras, sino el sonido.
+
+!!!def:# Modelo oculto de Markov
+   Un **modelo oculto de Markov** (HMM, *Hidden Markov Model*) ^[Los desarrollaron Leonard Baum y sus colaboradores a finales de los años sesenta [@baum1970]. Fueron la base del reconocimiento del habla [@rabiner1989] durante décadas y se siguen usando en bioinformática, para alinear secuencias de ADN y proteínas.] es una cadena de Markov cuyo estado $X_t$ está oculto y en la que, en cada instante, se observa una evidencia $E_t$ que solo depende del estado actual (**hipótesis de los sensores**):
+   $$\mathbf{P}(E_t \mid X_{0:t}, E_{1:t-1}) = \mathbf{P}(E_t \mid X_t)$$
+   Se describe con la distribución del primer estado, $\mathbf{P}(X_1)$, la matriz de transición $T$ y la **matriz de emisión** (o de sensores) $O$, con $O_{ik} = P(E_t = k \mid X_t = i)$.
+
+Es una red bayesiana con una forma muy particular (una cadena de estados, cada uno con su observación colgando), en la que las tareas de inferencia más importantes tienen algoritmos eficientes:
+
+* **Filtrado**: la creencia sobre el estado **actual** dadas las observaciones hasta ahora, $\mathbf{P}(X_t \mid e_{1:t})$. Es lo que necesita un agente que actúa en tiempo real.
+* **Predicción**: la creencia sobre un estado **futuro**, $\mathbf{P}(X_{t+k} \mid e_{1:t})$.
+* **Suavizado**: la creencia sobre un estado **pasado** dadas todas las observaciones, $\mathbf{P}(X_k \mid e_{1:t})$ con $k < t$, que es más precisa porque usa también lo que se observó después.
+* **Explicación más probable**: la **secuencia** de estados que mejor explica las observaciones, $\arg\max_{x_{1:t}} P(x_{1:t} \mid e_{1:t})$.
+
+!!!alg:# Filtrado (algoritmo hacia delante)
+   Mantener la creencia $\mathbf{f}_t = \mathbf{P}(X_t \mid e_{1:t})$ y actualizarla con cada observación en dos pasos:
+   1. **Predicción**: propagar la creencia con el modelo de transición, $\mathbf{f}_t\, T$ (la creencia sobre $X_{t+1}$ antes de observar).
+   2. **Actualización**: multiplicar, para cada estado, por la probabilidad de la observación $e_{t+1}$ en él, y normalizar:
+   $$\mathbf{f}_{t+1} = \alpha\, \mathbf{P}(e_{t+1} \mid X_{t+1}) \odot (\mathbf{f}_t\, T)$$
+   Se empieza con $\mathbf{f}_1 = \alpha\, \mathbf{P}(e_1 \mid X_1) \odot \mathbf{P}(X_1)$ (en `Prob.jl`, `inicial` es esa $\mathbf{P}(X_1)$: no hay predicción antes de la primera observación).
+
+Cada paso cuesta lo mismo, por larga que sea la secuencia: el filtrado se puede hacer indefinidamente con memoria constante. El **suavizado** combina este mensaje hacia delante con otro **hacia atrás**, $\mathbf{b}_k = \mathbf{P}(e_{k+1:t} \mid X_k)$, que se calcula desde el final de forma análoga (algoritmo **hacia delante-hacia atrás**), y $\mathbf{P}(X_k \mid e_{1:t}) = \alpha\, \mathbf{f}_k \odot \mathbf{b}_k$.
+
+!!!ejemplo:#paraguas El paraguas
+   Un vigilante que trabaja en un sótano sin ventanas quiere saber si llueve (un ejemplo de {@russell2020}). Lo único que ve es si el director llega con paraguas. Si un día llueve, el siguiente llueve con probabilidad $0{,}7$ (y si no llueve, sigue sin llover con probabilidad $0{,}7$). El director lleva paraguas el $90\,\%$ de los días de lluvia y el $20\,\%$ de los días secos. El primer día, la lluvia es igual de probable que no ^[Es el ejemplo de Russell y Norvig, *Inteligencia Artificial: un enfoque moderno*, capítulo 14, donde se pueden comparar los resultados.].
+
+!!!code: Pruébalo: filtrado y suavizado con el paraguas
+   El modelo del [[#paraguas]] tras dos días con paraguas. El filtrado da $0{,}818$ el primer día y $0{,}883$ el segundo (el segundo paraguas refuerza la creencia); el suavizado corrige el primer día con lo que se vio el segundo, y también da $0{,}883$. Añade días sin paraguas a las observaciones y mira cómo cambian las dos.
+
+   ~~~~ Julia live
+   paraguas = HMM([:lluvia, :seco], [:paraguas, :nada],
+                  [0.5, 0.5],                   # P(X_1)
+                  [0.7 0.3; 0.3 0.7],           # transición: filas = hoy, columnas = mañana
+                  [0.9 0.1; 0.2 0.8])           # emisión: filas = estado, columnas = observación
+   obs = [:paraguas, :paraguas]
+   println("Filtrado,  P(lluvia):  ", round.(filtrar(paraguas, obs)[:, 1], digits = 3))
+   println("Suavizado, P(lluvia):  ", round.(suavizar(paraguas, obs)[:, 1], digits = 3))
+   ~~~~
+
+!!!alg:# Algoritmo de Viterbi
+   La secuencia de estados más probable se calcula por programación dinámica ^[Andrew Viterbi lo publicó en 1967 [@viterbi1967] para decodificar señales en comunicaciones digitales, donde se sigue usando (en los teléfonos móviles, por ejemplo).]. Sea $m_t(j)$ la probabilidad del **mejor camino** de estados que termina en el estado $j$ en el instante $t$ (con las observaciones hasta $t$). Entonces
+   $$m_{t+1}(j) = P(e_{t+1} \mid X_{t+1} = j)\, \max_i \big( m_t(i)\, T_{ij} \big)$$
+   y basta con recordar, para cada $(t+1, j)$, de qué estado $i$ venía el mejor camino. Al final, se parte del estado con mayor $m$ y se reconstruye el camino hacia atrás. Se calcula con logaritmos, para no perder precisión.
+
+!!!code: Pruébalo: el casino deshonesto
+   Un casino usa sobre todo un dado normal (dos de cada tres tiradas, a la larga), pero a veces lo cambia por uno trucado que saca un $6$ la mitad de las veces, y lo vuelve a cambiar al cabo de unas diez tiradas. Solo vemos las tiradas ^[Es el ejemplo de {@durbin1998}, el libro con el que los HMM se popularizaron en bioinformática.]. Simulamos $300$ tiradas con el modelo y, a partir de ellas solamente, estimamos cuándo se usaba el dado trucado: con el filtrado (en cada momento, con las tiradas hasta entonces), con el suavizado (con todas) y con Viterbi (la secuencia más probable). La zona sombreada es la verdad. El suavizado acierta más que el filtrado (lo hace casi siempre, porque usa también las tiradas posteriores). Viterbi no intenta acertar cada tirada por separado, sino encontrar la **secuencia** completa más probable: da tramos largos y coherentes, aunque su número de aciertos suele ser parecido al del filtrado. Prueba otras semillas.
+
+   ~~~~ Julia live
+   casino = HMM([:normal, :trucado], 1:6, [0.95, 0.05],
+                [0.95 0.05; 0.1 0.9],
+                [fill(1/6, 6)'; [0.1 0.1 0.1 0.1 0.1 0.5]])
+   s = simular_hmm(casino, 300; semilla = 5)
+   println("Tiradas: ", join(s.observaciones[1:60]), "...")
+   F, S = filtrar(casino, s.observaciones), suavizar(casino, s.observaciones)
+   v = viterbi(casino, s.observaciones)
+   real = s.estados .== :trucado
+   for (nombre, estima) in [("filtrado", F[:, 2] .> 0.5), ("suavizado", S[:, 2] .> 0.5), ("Viterbi", v.camino .== :trucado)]
+       println(rpad(nombre, 10), ": acierta el dado en ", count(estima .== real), " de 300 tiradas")
+   end
+   fig = dibujar_curvas(["filtrado" => F[:, 2], "suavizado" => S[:, 2], "Viterbi" => Float64.(v.camino .== :trucado)];
+                        xlabel = "tirada", ylabel = "P(trucado)", titulo = "¿Cuándo se usaba el dado trucado?")
+   bar!(fig, 1:300, Float64.(real), color = :gray70, linewidth = 0, bar_width = 1, label = "verdad", alpha = 0.35)
+   ~~~~
+
+Los HMM son el caso más sencillo de una familia más amplia, las **redes bayesianas dinámicas**, en las que el estado se describe con varias variables. Cuando el estado es continuo (la posición y la velocidad de un vehículo) y los modelos son **lineales y gaussianos**, el filtrado se convierte en el **filtro de Kalman**, con el que se guiaban las naves del programa Apolo y que hoy usa cualquier GPS.
+
+En el capítulo siguiente, [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html), el agente no se limitará a observar un mundo que cambia: **decidirá** qué hacer en cada estado, y sus acciones cambiarán las probabilidades de transición. Allí usaremos lo que hemos visto aquí (las distribuciones, las cadenas de Markov y la propiedad de Markov), junto con los valores esperados que ya aparecieron en Expectimax (en [Adversarios e Incertidumbre](../Incertidumbre/index.html)).
+
+## Referencias
+
+<div class="referencias" data-lecturas="pearl1988,koller2009,barber2012,murphy2022,rabiner1989,russell2020"></div>

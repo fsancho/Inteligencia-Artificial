@@ -1,0 +1,861 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Sistemas Complejos y Emergencia
+
+Nadie decide dónde se forma un atasco. Ningún banco de peces tiene un pez director que ordene la formación, y ninguna colonia de hormigas tiene una hormiga general que organice el hormiguero. Ninguna neurona de nuestro cerebro sabe leer. Y sin embargo, en todos estos casos aparecen patrones globales reconocibles, y a veces sorprendentemente eficaces, a partir de las acciones locales de individuos que no ven el conjunto ni lo entienden.
+
+En el capítulo anterior, [Sistemas Multiagente](../Sistemas_Multiagente/index.html), miramos los sistemas de varios agentes **de cerca**, con la **mirada estratégica**: agentes racionales que razonan sobre lo que harán los demás, buscan equilibrios, cooperan o compiten y forman coaliciones. En este capítulo cambiamos de escala y adoptamos la **mirada colectiva**: muchos agentes, o muchas células, **muy simples** (sin objetivos, sin planes, sin un modelo de los demás; a veces, sin decidir siquiera nada), cuya interacción **local** produce comportamientos **globales** complejos que nadie ha programado y que son difíciles de describir de cualquier otra forma. Es la **emergencia**, y su herramienta principal es la **simulación**.
+
+Recorreremos los modelos clásicos de este campo: los **autómatas celulares** (desde las reglas elementales de Wolfram hasta el juego de la vida), los **modelos basados en agentes** (la segregación de Schelling, la formación de opiniones), las **bandadas**, la **inteligencia de enjambre** (las hormigas y su aplicación a la optimización), los **fenómenos críticos** (la percolación y la pila de arena) y las **redes complejas**, con las epidemias que se propagan por ellas. Y terminaremos con un puente hacia atrás, hacia las [Redes Neuronales](../Redes_Feed_Forward/index.html): una red neuronal también es un sistema de muchas unidades simples que interactúan, como un autómata celular, y un autómata celular puede tener como regla una red neuronal **aprendida**.
+
+El código del capítulo está en las librerías `Complejos.jl` (todos los modelos) y `NCA.jl` (los autómatas celulares neuronales del final).
+
+## Sistemas complejos
+
+La palabra **complejo** no significa aquí "complicado". Un reloj mecánico es complicado: tiene muchas piezas, pero cada una tiene una función fija y el comportamiento del conjunto se deduce de su diseño. Un hormiguero es **complejo**: sus piezas son sencillas e intercambiables, y lo interesante del conjunto no está en ninguna de ellas, sino en cómo interactúan.
+
+!!!def:#sistema-complejo Sistema complejo
+   Un **sistema complejo** es un sistema formado por muchos componentes que interactúan entre sí, y en el que^[El estudio de los sistemas complejos como disciplina propia se suele fechar en 1984, con la fundación del [Instituto de Santa Fe](https://es.wikipedia.org/wiki/Instituto_Santa_Fe) (Nuevo México), que reunió a físicos, biólogos, economistas e informáticos alrededor de esta idea común. Una introducción muy legible es {@mitchell2009}.]:
+   * cada componente sigue reglas **locales** y solo interactúa con unos pocos (sus vecinos);
+   * **no hay un control central**: nadie dirige el sistema ni tiene una visión global;
+   * las interacciones son **no lineales** y hay **realimentación**: el efecto de un componente sobre los demás vuelve a él, amplificado o amortiguado;
+   * el comportamiento global presenta **patrones** (orden, estructuras, ritmos) que no están en las reglas individuales.
+
+Son sistemas complejos un hormiguero, un ecosistema, el tráfico de una ciudad, un mercado, Internet, el sistema inmunitario o el cerebro. La propiedad que los define a todos es la siguiente.
+
+!!!def:#emergencia Emergencia
+   Una propiedad de un sistema es **emergente** cuando aparece en el nivel colectivo sin estar programada en ninguno de sus componentes, como resultado de sus interacciones locales. No se puede deducir mirando a un componente aislado, ni sumando sus comportamientos.
+
+Ningún coche quiere provocar un atasco: el atasco emerge de reglas locales (mantener la distancia, frenar si frena el de delante) aplicadas por muchos conductores a la vez, y se desplaza **hacia atrás** aunque todos los coches vayan hacia delante. Es la misma idea que vimos en la [arquitectura de subsunción](../Arquitecturas_de_Agentes/index.html) de Brooks, en la que el comportamiento inteligente de **un** agente emerge de capas reactivas sencillas, llevada un nivel más arriba: un patrón **colectivo** surge de reglas **individuales** simples, sin que ningún individuo lo entienda ni lo controle.
+
+Los filósofos distinguen dos grados de emergencia^[La distinción, con este nombre, es de {@bedau1997} y {@chalmers2006}. La emergencia débil es la que interesa en IA y en ciencia: es la que se puede simular.]:
+
+* **Emergencia débil**: la propiedad global está completamente determinada por las reglas locales, pero la única forma práctica de conocerla es **simular** el sistema paso a paso. No hay un atajo: para saber cómo quedará la ciudad de Schelling o qué hará el juego de la vida dentro de mil pasos, hay que hacer los mil pasos. Todos los ejemplos de este capítulo son de este tipo.
+* **Emergencia fuerte**: la propiedad global no se podría deducir de las reglas locales **ni siquiera en principio**. Si existe (la conciencia es el candidato habitual) es un problema filosófico abierto, y no la trataremos.
+
+!!!def:#autoorganizacion Autoorganización
+   Un sistema se **autoorganiza** cuando aumenta su orden interno (forma estructuras, se sincroniza, se alinea) sin que ningún agente externo le imponga ese orden, solo por la dinámica de sus interacciones locales.
+
+La autoorganización es la emergencia vista en el tiempo: un sistema que empieza desordenado y, por sí mismo, se ordena. La veremos una y otra vez: la ciudad que se segrega, la bandada que se alinea, las hormigas que encuentran el camino más corto, la pila de arena que se coloca sola en un estado crítico.
+
+### Simular para entender
+
+¿Cómo se estudia un sistema así? Las dos formas clásicas de hacer ciencia son la **teoría** (escribir ecuaciones y deducir sus consecuencias) y el **experimento** (observar el sistema real). Con los sistemas complejos las dos fallan a menudo: las ecuaciones globales no se conocen o no se pueden resolver, y los experimentos son imposibles (no podemos repetir una epidemia o rediseñar una ciudad para ver qué pasa). La **simulación** es la **tercera vía**^[La expresión es de {@axelrod1997}, el mismo de los torneos del dilema del prisionero del capítulo anterior: "la simulación es una tercera forma de hacer ciencia". Como la deducción, parte de unas hipótesis explícitas; como la inducción, analiza datos, pero los datos los genera el modelo.]: se escriben las reglas de los individuos, que sí conocemos o podemos suponer, y se deja que el ordenador calcule lo que resulta.
+
+!!!def:#abm Simulación basada en agentes
+   Una **simulación basada en agentes** (ABM, *Agent-Based Modeling*) modela un sistema como una población de agentes autónomos, cada uno con su estado y sus reglas de comportamiento, que interactúan entre sí y con el entorno. Se simula paso a paso y se **miden** propiedades globales del sistema (la segregación, la densidad de tráfico, la proporción de infectados...) para ver cómo dependen de las reglas individuales.
+
+La simulación basada en agentes es la herramienta natural cuando las ecuaciones globales son desconocidas o intratables, cuando los individuos son **heterogéneos** o cuando importa **dónde** está cada uno y con quién interactúa. Se usa en epidemiología, ecología, economía, sociología y planificación urbana. Los agentes de estas simulaciones son el extremo más sencillo del espectro del capítulo de [Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html): **reactivos puros**, una regla condición-acción y nada más. Lo que hace interesante al sistema no es la inteligencia de cada agente, sino su número y sus interacciones.
+
+!!!att: Un modelo no es la realidad
+   Un modelo de emergencia muestra que unas reglas locales **bastan** para producir un patrón global, no que el patrón real se deba a esas reglas. El modelo de Schelling no demuestra que la segregación de una ciudad real se deba a preferencias moderadas; demuestra que **no hace falta** suponer preferencias extremas para explicarla. Es una prueba de **suficiencia**, no de causalidad, y eso ya es mucho.
+
+## Autómatas celulares elementales
+
+El modelo más simple de sistema complejo es el **autómata celular**: un espacio dividido en casillas (las **células**), cada una con un estado que cambia en pasos discretos según el estado de sus vecinas^[Los inventaron J. von Neumann y S. Ulam en los años cuarenta, en Los Álamos. Von Neumann buscaba una máquina capaz de **reproducirse a sí misma**, y la construyó, sobre el papel, como un autómata celular de $29$ estados por célula. Ver [Autómata celular](https://es.wikipedia.org/wiki/Aut%C3%B3mata_celular).].
+
+!!!def:#automata-celular Autómata celular
+   Un **autómata celular** está formado por:
+   * una **rejilla** de células (una fila, una cuadrícula...), que aquí cerraremos sobre sí misma (los bordes opuestos se tocan) para que todas tengan las mismas vecinas;
+   * un conjunto finito de **estados** posibles para cada célula (por ejemplo, $\{0, 1\}$);
+   * un **vecindario**: las células cuyo estado influye en cada una (ella misma y las de alrededor);
+   * una **regla local** $f$, la misma para todas las células, que da el nuevo estado de una célula a partir de los estados de su vecindario.
+   En cada paso, **todas** las células se actualizan **a la vez** con la regla $f$, a partir de los estados del paso anterior.
+
+Los más sencillos posibles son los **autómatas elementales**, que estudió sistemáticamente S. Wolfram^[{@wolfram1983} y {@wolfram1984}. Veinte años después los convirtió en el centro de un libro enorme y polémico, *A New Kind of Science* [@wolfram2002], en el que defiende que los programas simples son la clave para entender la naturaleza.]: una fila de células con dos estados, $0$ (blanca) y $1$ (negra), y un vecindario formado por la propia célula y sus dos vecinas, la izquierda y la derecha. Un vecindario tiene $2^3 = 8$ configuraciones posibles, y una regla dice qué nuevo valor corresponde a cada una, así que hay $2^8 = 256$ reglas elementales.
+
+!!!def:#numeracion-wolfram Numeración de Wolfram
+   Se ordenan las $8$ configuraciones del vecindario $(izquierda, centro, derecha)$ leyéndolas como números binarios, de $111 = 7$ a $000 = 0$. Los $8$ nuevos valores que da la regla, en ese orden, forman un número binario de $8$ cifras: es el **número de la regla**, entre $0$ y $255$. El bit $k$ del número de la regla es el nuevo valor de la célula cuando su vecindario, leído en binario, vale $k$.
+
+!!!ejemplo:#regla30 La regla 30
+   $30 = 00011110$ en binario, así que:
+   | vecindario | $111$ | $110$ | $101$ | $100$ | $011$ | $010$ | $001$ | $000$ |
+   |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+   | nuevo valor | $0$ | $0$ | $0$ | $1$ | $1$ | $1$ | $1$ | $0$ |
+   En palabras: la nueva célula es "la izquierda XOR (el centro OR la derecha)".
+
+Para ver un autómata elemental se dibuja su historia completa: cada fila de la figura es la fila de células en un instante, y el tiempo va **hacia abajo**. Partiendo de una sola célula negra, unas reglas producen dibujos aburridos y otras, sorprendentes.
+
+!!!code: Pruébalo: cuatro reglas, cuatro comportamientos
+   `regla_elemental(r)` construye la tabla de la regla `r` (un diccionario de vecindarios a nuevos valores) y `automata_elemental(r, ancho, pasos)` la aplica desde una sola célula negra en el centro; `dibujar_automata` dibuja la historia. Desde una sola célula, las cuatro reglas de la figura hacen cosas muy distintas: la $250$ rellena un triángulo con un damero (desde una fila al azar lo pone todo en negro en pocos pasos: es de clase 1, como veremos enseguida), la $90$ dibuja un fractal (el triángulo de Sierpinski; desde una fila al azar, su comportamiento es caótico, de clase 3), la $30$ produce un caos de aspecto aleatorio y la $110$, estructuras que se mueven y chocan. Prueba otras reglas (la $54$, la $73$, la $45$...) y otras filas iniciales (`inicial = :azar`).
+
+   ~~~~ Julia live
+   include("Complejos.jl")      # autómatas, agentes, bandadas, redes... (carga Vis.jl y Plots)
+   include("Opt.jl")            # para comparar con el capítulo de Optimización
+   include("NN.jl"); using .NN  # redes neuronales, para el final del capítulo
+   include("NCA.jl")            # autómatas celulares neuronales
+   using Random, Statistics, Serialization
+
+   tabla = regla_elemental(30)
+   for v in sort(collect(keys(tabla)); rev = true)
+       println(join(v), " → ", Int(tabla[v]))
+   end
+   juntar([dibujar_automata(automata_elemental(r, 101, 50); titulo = "regla $r") for r in (250, 90, 30, 110)]...;
+          columnas = 2)
+   ~~~~
+
+### Las cuatro clases de Wolfram
+
+Wolfram observó que, a pesar de su variedad, el comportamiento de las $256$ reglas (y de autómatas mucho más generales) cae en cuatro clases, según lo que hacen desde una fila inicial al azar:
+
+| Clase | Comportamiento | Ejemplo | Análogo |
+|:---:|---|:---:|---|
+| 1 | todo acaba en un estado **uniforme** | $250$ | un punto fijo |
+| 2 | estructuras **estables o periódicas**, aisladas entre sí | $108$, $184$ | un oscilador |
+| 3 | **caos**: patrones de aspecto aleatorio | $30$, $90$ | un gas |
+| 4 | **complejidad**: estructuras localizadas que se mueven e interactúan | $110$ | la vida |
+
+La clase 4 está "en el borde del caos"^[La expresión es de {@langton1990}, que estudió cómo pasa un autómata de una clase a otra al cambiar gradualmente su regla. La clase 4 aparece en la frontera entre el orden (clases 1 y 2) y el caos (clase 3), y propuso que es ahí donde la computación es posible: hay estructuras estables que guardan información y, a la vez, se mueven y la transmiten.]: entre el orden congelado de las clases 1 y 2 y el desorden de la clase 3. Una forma de distinguirlas es la **sensibilidad a las condiciones iniciales**: si se cambia una sola célula de la fila inicial, en la clase 1 la diferencia desaparece, en la clase 2 se queda localizada o avanza de forma regular, y en la clase 3 se extiende en un cono que crece a velocidad máxima (el **efecto mariposa** del caos).
+
+!!!code: Pruébalo: la regla 30 como generador de números aleatorios
+   La columna central de la regla $30$ parece una sucesión de bits al azar, y durante años se usó así: era el generador de enteros aleatorios de Mathematica^[El programa de cálculo simbólico de la empresa de Wolfram.]. Lo comprobamos con $3000$ pasos: la proporción de unos y la de cada par de bits consecutivos ($00$, $01$, $10$, $11$) están muy cerca de las de una moneda equilibrada ($0{,}5$ y $0{,}25$). La figura muestra el efecto mariposa: se ejecuta cada regla dos veces, desde una fila al azar y desde la misma fila con **una** célula cambiada, y se pintan en negro las células en que difieren. En la $30$, la diferencia invade un cono; en la $90$, se propaga como un triángulo de Sierpinski (la regla $90$ es lineal: es un XOR de las dos vecinas); en la $250$, desaparece enseguida.
+
+   ~~~~ Julia live
+   M30 = automata_elemental(30, 1001, 3000)
+   bits = M30[2:end, 501]                          # la columna central
+   println("Primeros bits: ", join(Int.(bits[1:60])))
+   println("Proporción de unos: ", round(mean(bits), digits = 3))
+   for a in (0, 1), b in (0, 1)
+       println("pares $a$b: ", round(mean((bits[1:end-1] .== a) .& (bits[2:end] .== b)), digits = 3))
+   end
+   inicial = rand(MersenneTwister(1), 101) .< 0.5
+   cambiada = copy(inicial); cambiada[51] = !cambiada[51]       # una sola célula distinta
+   diferencias(r) = automata_elemental(r, 101, 50; inicial) .⊻ automata_elemental(r, 101, 50; inicial = cambiada)
+   juntar([dibujar_automata(diferencias(r); titulo = "regla $r: diferencias") for r in (30, 90, 250)]...)
+   ~~~~
+
+Que la regla $30$ parezca aleatoria no significa que lo sea: es completamente **determinista**, y quien conozca la fila inicial puede reproducir todos los bits. Es lo mismo que hacen todos los generadores pseudoaleatorios de los ordenadores (como el `MersenneTwister` que usamos para las semillas), y pone de manifiesto algo inquietante: una regla de una línea puede producir un comportamiento que no sabemos distinguir del azar.
+
+En el otro extremo, la clase 4 es capaz de **computar**:
+
+!!!teorema:#regla110 Universalidad de la regla 110 (Cook, 2004)
+   El autómata elemental de la regla $110$ es **Turing-completo**: con una fila inicial adecuada (infinita, pero que se repite periódicamente fuera de una zona finita) puede simular cualquier [máquina de Turing](https://es.wikipedia.org/wiki/M%C3%A1quina_de_Turing) y, por tanto, calcular cualquier cosa que calcule un ordenador^[Lo conjeturó Wolfram en 1985 y lo demostró M. Cook, que trabajaba para él, hacia 1998. La empresa de Wolfram intentó impedir su publicación por un acuerdo de confidencialidad, y el artículo no apareció hasta 2004 [@cook2004].].
+
+Es decir: el sistema de cómputo más simple que se conoce no es un procesador con su juego de instrucciones, sino una fila de bits en la que cada uno mira a sus dos vecinos. Las "estructuras que se mueven" de la regla $110$ hacen el papel de señales, y sus choques, el de las operaciones lógicas.
+
+### La regla 184: atascos fantasma
+
+Algunas reglas elementales son modelos de fenómenos reales. En la regla $184$, una célula negra es un **coche** y una blanca, un hueco de la carretera; en cada paso, cada coche avanza una casilla hacia la derecha **si la de delante está libre** y, si no, se queda donde está. Es fácil comprobar que eso es exactamente lo que dice la tabla de la regla: $184 = 10111000$ en binario.
+
+Con pocos coches, todos acaban circulando sin detenerse. Pero con muchos aparecen **atascos** que nadie ha provocado (no hay ningún accidente ni ninguna obra), y que se desplazan **hacia atrás**, contra el sentido de la marcha: los coches salen del atasco por delante y se incorporan por detrás. Es el fenómeno de los **atascos fantasma**^[Se reprodujo en 2008 en un experimento japonés [@sugiyama2008]: $22$ coches circulando por una pista circular a velocidad constante acababan formando, sin ningún motivo exterior, un atasco que retrocedía por la pista. El modelo de tráfico de {@nagel1992}, con velocidades variables y conductores que frenan al azar, es una generalización de la regla $184$.].
+
+!!!code: Pruébalo: el tráfico de la regla 184
+   Una carretera circular de $200$ casillas con distintas densidades de coches; las dos primeras figuras muestran $100$ casillas durante $100$ pasos, una vez pasado el periodo inicial (pasos $200$ a $300$). A la izquierda, con densidad $0{,}3$: todos los coches avanzan una casilla por paso (las diagonales que bajan hacia la derecha), sin detenerse nunca. En el centro, con densidad $0{,}7$: las franjas negras son atascos, y bajan hacia la **izquierda**: los atascos **retroceden** mientras los coches que salen de ellos siguen hacia la derecha. A la derecha, el **diagrama fundamental** del tráfico: el **flujo** (la proporción de casillas en las que hay un coche que avanza en cada paso) frente a la densidad. Crece mientras la densidad es menor que $0{,}5$ (todos circulan: el flujo es la densidad) y, a partir de ahí, **baja**: meter más coches en la carretera hace que pasen menos por cada punto.
+
+   ~~~~ Julia live
+   carretera(d) = automata_elemental(184, 200, 300; inicial = rand(MersenneTwister(1), 200) .< d)
+   # Flujo: coches que avanzan (tienen la casilla de delante libre), de media en los últimos 100 pasos
+   flujo(M) = mean(count(i -> M[t, i] && !M[t, mod1(i + 1, 200)], 1:200) / 200 for t in 201:300)
+   densidades = 0.05:0.05:0.95
+   flujos = [flujo(carretera(d)) for d in densidades]
+   println("densidad 0,3 → flujo ", round(flujo(carretera(0.3)), digits = 3),
+           ";  densidad 0,5 → flujo ", round(flujo(carretera(0.5)), digits = 3),
+           ";  densidad 0,7 → flujo ", round(flujo(carretera(0.7)), digits = 3))
+   juntar(dibujar_automata(carretera(0.3)[201:300, 1:100]; titulo = "densidad 0,3"),
+          dibujar_automata(carretera(0.7)[201:300, 1:100]; titulo = "densidad 0,7"),
+          dibujar_curvas(flujos; x = densidades, marcadores = true, xlabel = "densidad de coches",
+                         ylabel = "flujo", titulo = "Diagrama fundamental"))
+   ~~~~
+
+## El juego de la vida
+
+El ejemplo más célebre de emergencia es un autómata celular en una cuadrícula. En el [juego de la vida](https://es.wikipedia.org/wiki/Juego_de_la_vida)^[Lo inventó el matemático J. H. Conway en 1970, buscando una regla lo más sencilla posible cuyo comportamiento fuera impredecible, y lo dio a conocer M. Gardner en su columna de juegos matemáticos de *Scientific American* [@gardner1970]. Se convirtió en un fenómeno: se dice que en los años setenta se gastó en él una parte apreciable del tiempo de cálculo de los ordenadores del mundo.], cada célula está **viva** o **muerta**, y su vecindario son las $8$ células que la rodean.
+
+!!!def:#vida Regla del juego de la vida
+   En cada paso, todas las células cambian a la vez según el número $v$ de vecinas vivas:
+   * una célula **viva** sobrevive si $v = 2$ o $v = 3$, y muere en otro caso (por aislamiento o por superpoblación);
+   * una célula **muerta** nace si $v = 3$ exactamente.
+
+Eso es todo. De esas dos reglas surge un zoo de estructuras que los aficionados llevan medio siglo catalogando:
+
+* **Estables** (*still lifes*): no cambian, como el **bloque** (un cuadrado de $2 \times 2$) o la **colmena**.
+* **Osciladores**: se repiten cada pocos pasos, como el **parpadeador** (tres células en línea, que alternan entre horizontal y vertical, con periodo $2$).
+* **Naves**: recuperan su forma desplazadas, y por tanto **viajan** por la rejilla. La más pequeña es el **planeador**, de $5$ células, que avanza una casilla en diagonal cada $4$ pasos. Ninguna célula se mueve, pero "algo" viaja.
+* **Cañones**: osciladores que fabrican naves. El **cañón de planeadores de Gosper** (1970) dispara un planeador cada $30$ pasos^[Conway había ofrecido $50$ dólares a quien encontrara un patrón que creciera sin límite, convencido de que no existía. R. W. Gosper, en el MIT, ganó el premio con el cañón pocas semanas después.], y fue el primer patrón conocido que crece sin límite.
+
+!!!code: Pruébalo: el juego de la vida
+   `vida(n; densidad, semilla)` crea una rejilla al azar y `vida(n, patron)` una vacía con un patrón; `paso_vida` da un paso (la rejilla es un toro: los bordes opuestos se tocan). El planeador (`PLANEADOR`) recupera su forma cada $4$ pasos, desplazado una casilla en diagonal: compara las casillas vivas antes y después. Desde un caos inicial, en unas decenas de pasos la población cae y aparecen estructuras reconocibles: bloques quietos, osciladores y algún planeador. En esta rejilla la población sigue subiendo y bajando durante cientos de pasos: solo pasado el paso $500$ quedan únicamente estructuras estables y osciladores.
+
+   ~~~~ Julia live
+   M = vida(20, PLANEADOR; fila = 2, columna = 2)
+   println("Planeador al principio, casillas vivas: ", Tuple.(findall(M)))
+   for k in 1:4
+       global M = paso_vida(M)
+   end
+   println("Tras 4 pasos:                           ", Tuple.(findall(M)))
+
+   rejilla = vida(50; densidad = 0.3, semilla = 2)
+   figuras, vivas = [dibujar_vida(rejilla; titulo = "paso 0")], [count(rejilla)]
+   for paso in 1:200
+       global rejilla = paso_vida(rejilla)
+       push!(vivas, count(rejilla))
+       paso in (20, 200) && push!(figuras, dibujar_vida(rejilla; titulo = "paso $paso"))
+   end
+   juntar(figuras..., dibujar_curvas(vivas; x = 0:200, xlabel = "paso", ylabel = "casillas vivas", titulo = "población");
+          columnas = 4)
+   ~~~~
+
+!!!code: Pruébalo: el cañón de planeadores de Gosper
+   Los patrones del juego de la vida se suelen escribir como texto, con `O` para las células vivas y `.` para las muertas; `patron` convierte ese texto en una matriz de ceros y unos. El cañón ocupa $9 \times 36$ casillas y, cada $30$ pasos, lanza un nuevo planeador hacia abajo a la derecha: la población crece en $5$ células (las de un planeador) cada $30$ pasos. En las figuras se ven los planeadores alineados que va disparando. (La rejilla es un toro: si se dejara correr mucho tiempo, los planeadores darían la vuelta y chocarían con el cañón.)
+
+   ~~~~ Julia live
+   patron(filas) = [filas[i][j] == 'O' ? 1 : 0 for i in eachindex(filas), j in 1:length(filas[1])]
+   gosper = patron(["........................O...........",
+                    "......................O.O...........",
+                    "............OO......OO............OO",
+                    "...........O...O....OO............OO",
+                    "OO........O.....O...OO..............",
+                    "OO........O...O.OO....O.O...........",
+                    "..........O.....O.......O...........",
+                    "...........O...O....................",
+                    "............OO......................"])
+   estados = [vida(60, gosper; fila = 2, columna = 2)]
+   for k in 1:120
+       push!(estados, paso_vida(estados[end]))
+   end
+   println("Células vivas en los pasos 0, 30, 60, 90 y 120: ", count.(estados[1:30:end]))
+   juntar([dibujar_vida(estados[k + 1]; titulo = "paso $k") for k in (0, 60, 120)]...)
+   ~~~~
+
+Con planeadores como señales, y con cañones y "comedores" (patrones que destruyen los planeadores que les llegan) como piezas, se pueden construir puertas lógicas, memorias y, al final, un ordenador completo:
+
+!!!teorema:#vida-turing El juego de la vida es Turing-completo
+   Existen configuraciones iniciales finitas del juego de la vida que simulan una máquina de Turing universal^[La construcción la esbozaron E. Berlekamp, J. H. Conway y R. Guy en *Winning Ways for your Mathematical Plays* [@berlekamp1982], y P. Rendell construyó en 2000 una máquina de Turing explícita, de varios miles de células. Hoy hay hasta un ordenador programable completo funcionando dentro del juego de la vida.]. En consecuencia, preguntas como "¿acabará muriendo este patrón?" son **indecidibles**: no hay ningún algoritmo que las responda para cualquier patrón.
+
+Es la misma [máquina de Turing](../Historia_de_la_IA/index.html) que aparece en los orígenes de la informática y de la IA, ahora escondida en una rejilla de células con dos reglas. Toda la complejidad está en la interacción, ninguna en las reglas. Y la indecidibilidad es la versión extrema de la emergencia débil: para saber qué hará el sistema, en general, no hay más remedio que simularlo.
+
+### La hormiga de Langton
+
+Un último autómata, con un solo agente. La **hormiga de Langton**^[La propuso C. Langton en 1986, en sus trabajos sobre vida artificial [@langton1986]. Ver [Hormiga de Langton](https://es.wikipedia.org/wiki/Hormiga_de_Langton).] camina por una cuadrícula de casillas blancas y negras con una regla mínima: si está en una casilla blanca, gira $90°$ a la derecha; si está en una negra, gira $90°$ a la izquierda; después cambia el color de la casilla y avanza una. Empezando en una cuadrícula toda blanca, durante unos cientos de pasos dibuja figuras simétricas; después, durante unos $10\,000$ pasos, un caos sin estructura aparente; y, de repente, empieza a construir una **autopista**: una franja diagonal que repite el mismo patrón de $104$ pasos indefinidamente.
+
+!!!code: Pruébalo: la hormiga de Langton
+   `hormiga_langton(n, pasos)` simula la hormiga en una cuadrícula de $n \times n$ que empieza blanca, con la hormiga en el centro mirando hacia arriba, y devuelve la cuadrícula y la posición final. Tras $500$ pasos hay una figura casi simétrica; tras $5000$, una mancha caótica; tras $11\,500$, la autopista que sale en diagonal de la mancha. La hormiga no sabe nada de autopistas: es otra vez orden que emerge, en este caso **después** del caos.
+
+   ~~~~ Julia live
+   juntar([dibujar_vida(hormiga_langton(100, p).rejilla; titulo = "$p pasos") for p in (500, 5000, 11500)]...)
+   ~~~~
+
+Que la hormiga acabe siempre construyendo una autopista, desde cualquier cuadrícula inicial con un número finito de casillas negras, es una conjetura **no demostrada**^[Sí se ha demostrado (teorema de Cohen-Kong) que la trayectoria de la hormiga es siempre **no acotada**: nunca se queda dando vueltas en una zona finita.]. Un sistema de una regla de dos líneas tiene preguntas abiertas que nadie sabe responder.
+
+## Modelos basados en agentes
+
+En los autómatas celulares, las células no se mueven ni deciden: solo cambian de estado. En los modelos basados en agentes ([[#abm]]), los individuos tienen algo más de autonomía (se mudan, cambian de opinión, eligen), aunque sus reglas siguen siendo muy sencillas.
+
+### El modelo de segregación de Schelling
+
+El ejemplo más célebre de emergencia en ciencias sociales es de [Thomas Schelling](https://es.wikipedia.org/wiki/Thomas_Schelling)^[{@schelling1971}. Hizo las primeras simulaciones a mano, moviendo monedas sobre un tablero de ajedrez. Recibió el premio Nobel de Economía en 2005, por sus trabajos sobre conflicto y cooperación con teoría de juegos.]. Una ciudad es una rejilla en la que viven habitantes de dos grupos, con algunas casas vacías. Cada habitante tiene una única preferencia, muy moderada:
+
+!!!alg:#schelling Modelo de Schelling
+   Un habitante está **contento** si, entre sus vecinos (las hasta $8$ casillas de alrededor que están ocupadas), la proporción de los de su grupo es al menos un **umbral** $u$. En cada ronda, cada habitante descontento, en orden aleatorio, se muda a una casa vacía elegida al azar. Se repite hasta que todos están contentos (o se alcanza un número de rondas).
+
+Fíjate en el umbral típico: $u = 0{,}3$. Cada habitante tolera perfectamente ser **minoría** en su vecindario; solo se va si menos de un tercio de sus vecinos son como él. Antes de ejecutar la simulación, haz una predicción: ¿cómo quedará la ciudad?
+
+!!!code: Pruébalo: la ciudad de Schelling
+   `schelling` crea una ciudad de $30 \times 30$ con un $90\,\%$ de casas ocupadas, mezclada al azar, y `paso_schelling!` hace una ronda de mudanzas y devuelve cuántas ha habido. `segregacion` mide la proporción media de vecinos del mismo grupo (alrededor de $0{,}5$ en una ciudad mezclada al azar) y `felices`, la proporción de habitantes contentos. Con umbral $0{,}3$, la segregación pasa de $0{,}50$ a cerca de $0{,}75$ en unas pocas rondas: **tres de cada cuatro vecinos son del propio grupo**, aunque nadie lo exigía. La animación usa `animar` de `Vis.jl` con una ciudad por ronda.
+
+   ~~~~ Julia live
+   ciudad = schelling(n = 30, densidad = 0.9, umbral = 0.3, semilla = 1)
+   println("Al principio: segregación = ", round(segregacion(ciudad), digits = 3), ", contentos = ", round(felices(ciudad), digits = 3))
+   rondas = [(ciudad = copy(ciudad.ciudad), umbral = ciudad.umbral)]     # una copia de la ciudad por ronda
+   for r in 1:30
+       mudanzas = paso_schelling!(ciudad)
+       push!(rondas, (ciudad = copy(ciudad.ciudad), umbral = ciudad.umbral))
+       mudanzas == 0 && break
+   end
+   println("Al final (", length(rondas) - 1, " rondas): segregación = ", round(segregacion(ciudad), digits = 3),
+           ", contentos = ", round(felices(ciudad), digits = 3))
+   animar(rondas, dibujar_schelling; fps = 2)
+   ~~~~
+
+La segregación es una propiedad **del sistema**, no de ningún agente: no se puede señalar a un habitante y decir "este la ha causado", y ninguno la deseaba. Lo que ocurre es una **realimentación**: cuando un habitante se va de una zona en la que era minoría, su grupo se hace aún más minoritario allí, y los que quedan tienen más motivos para irse; al llegar a una zona donde su grupo abunda, la refuerza. El modelo no dice que la segregación real se deba solo a esto, sino algo más inquietante: que **no hace falta** una preferencia fuerte por la segregación para producirla.
+
+!!!code: Pruébalo: segregación frente a umbral
+   La segregación final para varios umbrales, con la misma ciudad inicial y hasta $50$ rondas. Hasta $u = 0{,}25$ cambia poco (la segregación no llega a $0{,}6$); en $0{,}3$ da un salto, y con $u$ entre $0{,}55$ y $0{,}7$ la ciudad queda prácticamente dividida en dos. Pero con umbrales muy altos ($0{,}8$) vuelve a bajar: casi nadie está contento en ninguna parte, todos se mudan sin parar y la ciudad no llega a organizarse. La relación entre la regla individual y el resultado global no es lineal, ni siquiera monótona. La línea verde es lo que pide cada habitante; la azul, lo que obtiene: casi siempre mucho más. La discontinua marca la segregación de una ciudad mezclada al azar.
+
+   ~~~~ Julia live
+   umbrales = 0.1:0.05:0.8
+   finales, contentos = Float64[], Float64[]
+   for u in umbrales
+       s = schelling(umbral = u, semilla = 1)
+       for r in 1:50
+           paso_schelling!(s) == 0 && break
+       end
+       push!(finales, segregacion(s))
+       push!(contentos, felices(s))
+       println("u = ", rpad(u, 5), " segregación final = ", rpad(round(finales[end], digits = 3), 6),
+               " contentos = ", round(contentos[end], digits = 3))
+   end
+   dibujar_curvas(["segregación final" => finales, "proporción de contentos" => contentos,
+                   "lo que pide cada uno (el umbral)" => collect(umbrales)]; x = umbrales,
+                  marcadores = true, umbral = 0.5, xlabel = "umbral u", ylabel = "",
+                  titulo = "Schelling: lo que cada uno pide y lo que resulta")
+   ~~~~
+
+### El modelo del votante
+
+Un modelo todavía más sencillo, en el que los agentes ni siquiera tienen preferencias. Cada casilla de una rejilla es un agente con una **opinión** (por ejemplo, $1$ o $2$), y la dinámica es pura imitación:
+
+!!!alg:#votante Modelo del votante
+   En cada paso se elige un agente al azar, y este **copia** la opinión de uno de sus $4$ vecinos (arriba, abajo, izquierda o derecha), elegido también al azar.
+
+Nadie convence a nadie con argumentos, nadie prefiere ninguna opinión y, en promedio, ninguna opinión gana terreno a otra. Y sin embargo aparecen **zonas** de opinión uniforme que se van agrandando, hasta que la rejilla entera piensa igual^[El modelo lo introdujeron {@clifford1973} como modelo de competición entre especies, y {@holley1975} le dieron el nombre y lo estudiaron a fondo. Es uno de los modelos más analizados de la física estadística de las opiniones.].
+
+!!!teorema:#consenso-votante El votante llega al consenso
+   En cualquier red finita y conexa, el modelo del votante alcanza el **consenso** (todos los agentes con la misma opinión) con probabilidad $1$. Si todos los agentes tienen el mismo número de vecinos (como en nuestra rejilla, cerrada sobre sí misma), la probabilidad de que gane una opinión es la proporción **inicial** de agentes que la tienen; en una red cualquiera, esa proporción se pondera por el número de vecinos de cada agente.
+
+La primera parte se ve con lo que sabemos de [cadenas de Markov](../Razonamiento_Probabilistico/index.html#razonar_en_el_tiempo/cadenas_de_markov): el estado de la rejilla es una cadena de Markov con un número finito de estados, los estados de consenso son **absorbentes** (si todos piensan igual, nadie puede cambiar) y desde cualquier estado se puede llegar a uno de ellos (basta una sucesión afortunada de copias), así que, antes o después, se llega. La segunda, de que, con todos los grados iguales, el número total de agentes con cada opinión es una martingala: en promedio no cambia. Compáralo con el [consenso por promedios](../Comunicacion_entre_Agentes/index.html#coordinaci%C3%B3n_sin_negociaci%C3%B3n_el_consenso) del capítulo de Comunicación entre Agentes: allí los agentes intercambian mensajes **a propósito** para ponerse de acuerdo, y el resultado es una media (ponderada por el número de vecinos) de los valores iniciales; aquí el consenso emerge sin que nadie lo busque, y el valor final es cuestión de suerte.
+
+!!!code: Pruébalo: el modelo del votante
+   `votante(n)` crea una rejilla de $n \times n$ con opiniones al azar, y `paso_votante!(v)` hace $n^2$ actualizaciones (una por agente, en promedio: una **barrida**) y devuelve cuántas opiniones distintas quedan; `dibujar_votante` la dibuja. Con $40 \times 40$ agentes se forman enseguida zonas, que se agrandan cada vez más despacio: tras $500$ barridas todavía no hay consenso. La curva muestra cuántas barridas hacen falta para el consenso en rejillas de distintos tamaños (la media de $20$ semillas): crece algo **más deprisa** que el número de agentes $N$ (en una rejilla, como $N \log N$), porque al final las fronteras entre las zonas se mueven sin rumbo. Con $3$ opiniones (`opiniones = 3`) el proceso es el mismo.
+
+   ~~~~ Julia live
+   v = votante(40; semilla = 1)
+   figuras = [dibujar_votante(v; titulo = "barrida 0")]
+   for t in 1:500
+       paso_votante!(v)
+       t in (20, 500) && push!(figuras, dibujar_votante(v; titulo = "barrida $t"))
+   end
+   function barridas_hasta_consenso(n, semilla)
+       v = votante(n; semilla)
+       t = 0
+       while paso_votante!(v) > 1
+           t += 1
+       end
+       return t + 1
+   end
+   lados = [4, 6, 8, 10, 12, 14, 16]
+   tiempos = [mean(barridas_hasta_consenso(n, s) for s in 1:20) for n in lados]
+   println("agentes: ", lados .^ 2, "\nbarridas hasta el consenso: ", round.(Int, tiempos))
+   juntar(figuras..., dibujar_curvas(tiempos; x = lados .^ 2, marcadores = true, xlabel = "número de agentes",
+                                     ylabel = "barridas hasta el consenso", titulo = "Tiempo de consenso"))
+   ~~~~
+
+## Bandadas
+
+Una bandada de estorninos o un banco de sardinas se mueven como un solo organismo: giran a la vez, se dividen ante un depredador y se vuelven a juntar. Durante mucho tiempo se pensó que hacía falta algún tipo de líder o de comunicación global. C. Reynolds mostró en 1987 que no: basta con que cada individuo siga tres reglas que solo tienen en cuenta a sus vecinos cercanos^[{@reynolds1987}. Llamó a sus pájaros simulados [*boids*](https://es.wikipedia.org/wiki/Boids) (de *bird-oid*). La técnica se usó en el cine desde *Batman vuelve* (1992) para animar bandadas de murciélagos y ejércitos de pingüinos, y Reynolds recibió un Óscar técnico en 1998.].
+
+!!!alg:#boids Boids de Reynolds
+   Cada individuo tiene una posición y una velocidad, y solo **ve** a los que están a menos de una distancia $r$ (su vecindario). En cada paso, ajusta su velocidad sumándole tres términos:
+   1. **Separación**: alejarse de los vecinos que están demasiado cerca (para no chocar).
+   2. **Alineación**: acercar su velocidad a la velocidad media de sus vecinos (ir hacia donde van).
+   3. **Cohesión**: acercarse al centro de sus vecinos (no quedarse solo).
+   Después, su rapidez se mantiene entre un mínimo y un máximo (un pájaro no puede pararse en el aire) y se mueve.
+
+Para medir si una bandada se ha formado, se usa el **parámetro de orden**, que viene de la física:
+
+!!!def:#orden Parámetro de orden
+   Si $\mathbf{u}_i$ es el vector unitario en la dirección en que se mueve el individuo $i$, el **parámetro de orden** de una población de $N$ individuos es
+   $$\phi = \Big\| \frac{1}{N} \sum_{i=1}^N \mathbf{u}_i \Big\|$$
+   Vale $1$ si todos van en la misma dirección, y está cerca de $0$ si van en direcciones al azar. El **orden local** es la media, sobre todos los individuos, del mismo cálculo restringido a su vecindario: es alto si se forman varias bandadas, cada una bien alineada, aunque vayan en direcciones distintas.
+
+!!!code: Pruébalo: una bandada que se forma sola
+   `bandada(n)` coloca $n$ individuos en posiciones y direcciones al azar, en un cuadrado de lado $10$ cuyos bordes opuestos se tocan; `paso_boids!` aplica las tres reglas (con un radio de visión de $1$, la décima parte del lado) y `dibujar_bandada` dibuja cada individuo con una flecha en la dirección en que se mueve. Al principio el orden local es de $0{,}44$ y el global de $0{,}14$: cada uno va a su aire. En $300$ pasos se forman bandadas compactas, y el orden local sube por encima de $0{,}95$. La animación muestra un fotograma cada $20$ pasos. Prueba a anular cada una de las reglas (`alineacion = 0`, `cohesion = 0`, `separacion = 0`) y observa qué se pierde.
+
+   ~~~~ Julia live
+   b = bandada(100; semilla = 1)
+   println("Al principio: orden = ", round(orden(b), digits = 2), ", orden local = ", round(orden_local(b), digits = 2))
+   fotogramas = [deepcopy(b)]
+   for t in 1:300
+       paso_boids!(b)
+       t % 20 == 0 && push!(fotogramas, deepcopy(b))
+   end
+   println("Tras 300 pasos: orden = ", round(orden(b), digits = 2), ", orden local = ", round(orden_local(b), digits = 2))
+   animar(fotogramas, dibujar_bandada; fps = 4)
+   ~~~~
+
+### El modelo de Vicsek: una transición de fase
+
+¿Cuánto se puede simplificar una bandada sin que deje de serlo? El físico T. Vicsek propuso en 1995 un modelo con una sola regla: cada partícula se mueve a velocidad constante y, en cada paso, toma la **dirección media** de las que tiene a menos de una distancia $r$ (ella incluida), más un pequeño **ruido** al azar^[{@vicsek1995}. Es el modelo fundacional de la **materia activa**, la física de los sistemas formados por partículas que se mueven por sí mismas: bacterias, células, pájaros o robots.]:
+$$\theta_i(t+1) = \text{dirección media de los vecinos de } i \text{ en } t \;+\; \eta\, \xi_i, \qquad \xi_i \text{ uniforme en } [-\pi, \pi]$$
+
+El ruido $\eta$ representa todo lo que hace que un individuo no siga perfectamente a sus vecinos: errores de percepción, distracciones, turbulencias. Lo interesante es lo que ocurre al cambiarlo: con poco ruido, toda la población acaba moviéndose en la misma dirección; con mucho, cada partícula va a su aire. Y el paso de un régimen a otro no es gradual, sino bastante **brusco**, alrededor de un valor crítico del ruido: es una **transición de fase**, como la del agua que se congela o la del hierro que se imanta al enfriarse.
+
+!!!def:#transicion-fase Transición de fase
+   Un sistema de muchos componentes tiene una **transición de fase** cuando, al variar poco a poco un parámetro (la temperatura, el ruido, la densidad...), una propiedad global (el parámetro de orden) cambia bruscamente al cruzar un **valor crítico**: de un lado, el sistema está **ordenado**; del otro, **desordenado**. En un sistema infinito, el cambio es una discontinuidad o un punto en el que la curva pierde la derivada; en uno finito, se suaviza.
+
+!!!code: Pruébalo: orden frente a ruido
+   Para cada nivel de ruido, $100$ partículas con una densidad de $2$ partículas por unidad de superficie (`L = sqrt(50)`) se mueven $250$ pasos con `paso_vicsek!`, y se mide el orden medio de los últimos $100$. Con ruido $0$, el orden es $1$: todas acaban alineadas. Con ruido $0{,}3$ (el ángulo se desvía hasta $0{,}3\,\pi$ en cada paso) se mantiene en $0{,}8$. Entre $0{,}4$ y $0{,}6$ cae en picado, y a partir de $0{,}7$ el orden es el de unas direcciones al azar (para $100$ vectores unitarios al azar, el módulo de la media es del orden de $1/\sqrt{100} = 0{,}1$). Prueba con menos densidad (un lado `L` mayor): la transición se desplaza hacia ruidos menores, porque cada partícula tiene menos vecinos que la corrijan.
+
+   ~~~~ Julia live
+   ruidos = 0.0:0.1:1.0
+   ordenes = Float64[]
+   for η in ruidos
+       b = bandada(100; L = sqrt(50), semilla = 1)          # 100 partículas en una superficie de 50
+       medidas = Float64[]
+       for t in 1:250
+           paso_vicsek!(b; ruido = η)
+           t > 150 && push!(medidas, orden(b))
+       end
+       push!(ordenes, mean(medidas))
+   end
+   println("ruido: ", collect(ruidos), "\norden: ", round.(ordenes, digits = 2))
+   dibujar_curvas(ordenes; x = ruidos, marcadores = true, xlabel = "ruido η", ylabel = "orden",
+                  titulo = "Modelo de Vicsek: transición orden-desorden")
+   ~~~~
+
+## Inteligencia de enjambre
+
+Las hormigas no se comunican directamente el camino a la comida. Lo que hacen es dejar en el suelo un rastro químico, la **feromona**, que se evapora con el tiempo, y seguir con más probabilidad los rastros más intensos. Supongamos que hay dos caminos hasta la comida, uno corto y otro largo. Al principio, las hormigas eligen al azar, mitad por cada uno. Pero las que van por el corto vuelven antes y pasan más veces por él, así que su feromona se acumula más deprisa; las siguientes hormigas lo prefieren, y lo refuerzan todavía más. En poco tiempo, casi toda la colonia usa el camino corto, sin que ninguna hormiga haya comparado nunca los dos^[El experimento clásico es el del **puente doble** de J.-L. Deneubourg y S. Goss (1989), con dos puentes de distinta longitud entre el hormiguero y la comida, que la hormiga argentina *Linepithema humile* resuelve en minutos.].
+
+!!!def:#estigmergia Estigmergia
+   La **estigmergia** es la coordinación de los agentes **a través del entorno**: cada agente modifica el entorno con sus acciones (deja feromona, mueve una bolita de barro), y esas modificaciones estimulan y guían las acciones de los demás. No hay mensajes entre agentes, y no hace falta que coincidan en el tiempo^[El término lo acuñó el biólogo P.-P. Grassé en 1959 [@grasse1959], estudiando cómo construyen las termitas sus termiteros, con torres y galerías de ventilación, sin ningún plano: cada termita deposita barro donde ya hay más barro impregnado de feromona.].
+
+Es una forma de comunicación muy distinta de la del capítulo de [Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html): allí los agentes intercambiaban mensajes estructurados según un protocolo; aquí "escriben" en el mundo y "leen" de él. La **inteligencia de enjambre**, el estudio de cómo grupos de agentes simples resuelven problemas que ninguno resolvería solo, ha convertido esta idea, y otras parecidas, en algoritmos.
+
+### Optimización por colonias de hormigas
+
+M. Dorigo convirtió el comportamiento de las hormigas en un algoritmo para el problema del viajante^[{@dorigo1992}. Ver [Algoritmo de la colonia de hormigas](https://es.wikipedia.org/wiki/Algoritmo_de_la_colonia_de_hormigas). Las variantes modernas, como el *Ant Colony System* de {@dorigo1997}, combinan las hormigas con una búsqueda local que mejora cada ruta.], el mismo que resolvimos con el templado simulado en el capítulo de [Búsqueda por Optimización](../Optimizacion/index.html). Las "hormigas" son agentes que construyen rutas, y la feromona es un número $\tau_{ij}$ asociado a cada arista, que recuerda lo buenas que han sido las rutas que la usaban.
+
+!!!alg:#aco Optimización por colonias de hormigas (ACO)
+   Sea $d_{ij}$ la distancia entre las ciudades $i$ y $j$. Al principio, $\tau_{ij} = 1$ para todas las aristas. En cada iteración:
+   1. **Construcción**: cada hormiga parte de una ciudad al azar y, mientras queden ciudades por visitar, va de la ciudad actual $i$ a una ciudad no visitada $j$ elegida con probabilidad
+   $$p_{ij} \propto \tau_{ij}^{\,\alpha} \cdot \left(\frac{1}{d_{ij}}\right)^{\beta}$$
+   (la feromona, que es la memoria colectiva, y la cercanía, que es la información local).
+   2. **Evaporación**: $\tau_{ij} \leftarrow (1 - \rho)\, \tau_{ij}$ en todas las aristas.
+   3. **Depósito**: cada hormiga añade $Q / L$ a cada arista de su ruta, donde $L$ es la longitud de la ruta: las rutas cortas dejan más feromona.
+
+La evaporación es esencial: sin ella, las primeras rutas, aunque fueran malas, acumularían feromona para siempre y la colonia quedaría atrapada en ellas. Es el mismo equilibrio entre **explotación** (seguir el rastro) y **exploración** (probar otras aristas) que en el templado simulado regulaba la temperatura, o en el aprendizaje por refuerzo la política $\varepsilon$-voraz. Aquí lo regulan $\rho$ y los exponentes $\alpha$ y $\beta$.
+
+!!!code: Pruébalo: hormigas contra templado simulado
+   Las mismas $50$ ciudades del ejemplo del viajante del capítulo de [Búsqueda por Optimización](../Optimizacion/index.html), generadas con la misma semilla. Allí, el templado simulado, con unos $9$ millones de vecinos evaluados, encontraba una ruta de longitud $5{,}971$ (la línea discontinua). `colonia_hormigas` con $30$ hormigas y $300$ iteraciones construye $9000$ rutas y, en menos de un segundo, se queda a un $1\,\%$ de ella, sin ninguna búsqueda local; en las primeras iteraciones ya baja de $7$. La curva es la mejor longitud encontrada tras cada iteración. Prueba sin evaporación (`ρ = 0.0`) o sin la información de las distancias (`β = 0`, solo feromona): ¿qué se pierde en cada caso?
+
+   ~~~~ Julia live
+   Random.seed!(3)                             # las mismas ciudades que en el capítulo de Optimización
+   xs, ys = rand(50), rand(50)
+   ciudades = [xs ys]                          # una ciudad por fila
+   r = colonia_hormigas(ciudades; hormigas = 30, iteraciones = 300, ρ = 0.1, semilla = 1)
+   println("Mejor ruta de las hormigas: ", round(r.longitud, digits = 3),
+           "   (templado simulado en el capítulo de Optimización: 5,971)")
+   println("Mejor longitud tras 1, 10, 50 y 300 iteraciones: ", round.(r.historia[[1, 10, 50, 300]], digits = 3))
+   juntar(dibujar_ruta_tsp(ciudades, r.ruta; etiquetas = false),
+          dibujar_curvas(r.historia; xlabel = "iteración", ylabel = "longitud de la mejor ruta", umbral = 5.971,
+                         titulo = "Colonia de hormigas"))
+   ~~~~
+
+### Optimización por enjambre de partículas
+
+Otro algoritmo inspirado en un comportamiento colectivo es la **optimización por enjambre de partículas** (PSO, *Particle Swarm Optimization*)^[{@kennedy1995}. Kennedy era psicólogo social, y la idea original era simular cómo comparten información los miembros de un grupo; Eberhart, ingeniero, vio que el modelo servía para optimizar.]. Para minimizar una función $f$, un enjambre de partículas se mueve por el espacio de búsqueda, y cada partícula combina tres tendencias en su velocidad: seguir como iba (**inercia**), volver hacia la mejor posición que **ella** ha visitado (memoria propia) e ir hacia la mejor posición que han visitado sus **vecinas** (memoria social):
+$$\mathbf{v}_i \leftarrow w\, \mathbf{v}_i + c_1\, r_1 \,(\mathbf{p}_i - \mathbf{x}_i) + c_2\, r_2\, (\mathbf{g}_i - \mathbf{x}_i), \qquad \mathbf{x}_i \leftarrow \mathbf{x}_i + \mathbf{v}_i$$
+donde $\mathbf{p}_i$ es la mejor posición de la partícula, $\mathbf{g}_i$ la mejor de su vecindario y $r_1, r_2$ números al azar en $[0, 1]$. La inercia recuerda al **momento** del descenso del gradiente, pero aquí no hay gradiente: como el templado simulado, PSO solo necesita **evaluar** la función. La librería del capítulo de Optimización, `Opt.jl`, ya tiene una implementación, `swarmFit`, que busca en el cubo $[0, 1]^d$.
+
+!!!code: Pruébalo: un enjambre en la función de Rastrigin
+   La [función de Rastrigin](https://en.wikipedia.org/wiki/Rastrigin_function), $f(x, y) = 20 + x^2 - 10\cos 2\pi x + y^2 - 10\cos 2\pi y$ en $[-5{,}12;\, 5{,}12]^2$, es un clásico para poner a prueba los métodos de optimización: tiene un mínimo global, $f(0, 0) = 0$, rodeado de un centenar de mínimos locales. El ascenso de colinas estocástico del capítulo de Optimización (`ascenso_colinas_estocastico`), desde $5$ puntos al azar, se queda atrapado en el mínimo local más cercano. `swarmFit` con $20$ partículas y $100$ iteraciones encuentra el mínimo global con $4$ de las $5$ semillas; con la quinta se queda en un mínimo local vecino, $f(0;\, 0{,}995) \approx 0{,}995$ (tampoco el enjambre tiene garantías). Espiando la función con `registrar_llamadas` vemos dónde la evalúa el enjambre (sobre un mapa de colores de $f$, más oscuro cuanto menor es): al principio, por todo el espacio (rombos blancos); en la última iteración, todas las partículas están ya junto al mínimo (triángulos rojos).
+
+   ~~~~ Julia live
+   rastrigin(x, y) = 20 + x^2 - 10cos(2π * x) + y^2 - 10cos(2π * y)
+   escalar(u) = -5.12 .+ 10.24 .* u            # swarmFit busca en [0, 1]²: lo llevamos a [-5,12, 5,12]²
+   f(u) = rastrigin(escalar(u)...)
+   paso_al_azar(u) = clamp.(u .+ 0.02 .* randn(2), 0, 1)
+   for semilla in 1:5
+       Random.seed!(semilla)
+       _, valor_colinas, _ = ascenso_colinas_estocastico(f, rand(2), paso_al_azar; max_fallos = 200)
+       mejor, valor_pso = swarmFit(f, 2; nParticle = 20, nIter = 100)
+       println("semilla $semilla: ascenso de colinas → ", rpad(round(valor_colinas, digits = 3), 7),
+               "  enjambre → ", round(valor_pso, digits = 6), " en ", round.(escalar(mejor), digits = 4))
+   end
+   Random.seed!(1)
+   f_espia, evaluados = registrar_llamadas(f)
+   swarmFit(f_espia, 2; nParticle = 20, nIter = 100)
+   malla = -5.12:0.05:5.12
+   heatmap(malla, malla, [rastrigin(x, y) for y in malla, x in malla]; color = :viridis, aspect_ratio = :equal,
+           xlims = (-5.12, 5.12), ylims = (-5.12, 5.12), size = (600, 500), titlefontsize = 11,
+           title = "Enjambre de 20 partículas en la función de Rastrigin")
+   inicio, fin = escalar.(evaluados[1:20]), escalar.(evaluados[end-19:end])
+   scatter!(first.(inicio), last.(inicio); label = "posiciones iniciales", color = :white, markershape = :diamond)
+   scatter!(first.(fin), last.(fin); label = "última iteración", color = :red, markershape = :utriangle)
+   ~~~~
+
+Ni las hormigas ni las partículas tienen garantías: son **metaheurísticas**, como el templado simulado, y su rendimiento depende del problema y de sus parámetros. Lo que comparten es que la búsqueda la hace una **población** que comparte información (por el entorno, en las hormigas; por la memoria social, en las partículas), y que la buena solución emerge de esa colaboración.
+
+## Fenómenos críticos
+
+En el modelo de Vicsek vimos una transición de fase: un cambio brusco del comportamiento global al cruzar un valor crítico de un parámetro. Es un fenómeno muy general en los sistemas de muchos componentes, y el ejemplo más sencillo, y el más estudiado, es puramente geométrico.
+
+### Percolación
+
+Imaginemos una roca porosa por la que se filtra el agua, o un bosque en el que se propaga un incendio de árbol en árbol, o una red de comunicaciones en la que fallan algunas conexiones. La pregunta en los tres casos es la misma: ¿hay un camino que atraviese el sistema de un lado a otro?
+
+!!!def:#percolacion Percolación
+   En una rejilla de $n \times n$ casillas, cada casilla está **abierta** con probabilidad $p$ y **cerrada** con probabilidad $1 - p$, independientemente de las demás. Dos casillas abiertas están **conectadas** si son vecinas (arriba, abajo, izquierda o derecha) o si hay un camino de casillas abiertas vecinas entre ellas; los conjuntos de casillas conectadas son los **grupos**. La rejilla **percola** si algún grupo une la fila de arriba con la de abajo^[El modelo lo propusieron S. Broadbent y J. Hammersley en 1957 [@broadbent1957], pensando en las máscaras antigás: ¿a partir de qué proporción de poros abiertos pasa el gas a través del filtro? Ver [Teoría de la percolación](https://es.wikipedia.org/wiki/Teor%C3%ADa_de_la_percolaci%C3%B3n).].
+
+Para encontrar los grupos basta con una **búsqueda en anchura** como la del capítulo de [Espacios de Estados](../Espacios_de_Estados/index.html): desde cada casilla abierta no visitada, se recorren todas las abiertas a las que se puede llegar, y se les pone la misma etiqueta. Con $p$ pequeño, los grupos son pequeños y la rejilla no percola; con $p$ cercano a $1$, casi todo es un único grupo. Lo sorprendente es lo brusco del cambio:
+
+!!!teorema:#umbral-percolacion Umbral de percolación
+   Existe un valor crítico $p_c$ tal que, cuando $n \to \infty$, la probabilidad de que la rejilla percole tiende a $0$ si $p < p_c$ y a $1$ si $p > p_c$. Para la percolación de casillas en una rejilla cuadrada, $p_c \approx 0{,}5927$^[No se conoce ninguna fórmula exacta para este valor: se ha calculado con simulaciones cada vez más grandes. Para la percolación de **aristas** de la rejilla cuadrada (lo que se abre o se cierra son las conexiones entre casillas), en cambio, se sabe que $p_c = \frac{1}{2}$ exactamente [@kesten1980].].
+
+!!!code: Pruébalo: la transición de la percolación
+   `percolacion(n, p)` crea una rejilla al azar, `grupos` etiqueta sus grupos (con una búsqueda en anchura) y `percola` dice si alguno une arriba con abajo; `dibujar_percolacion` pinta en naranja el grupo más grande. Arriba, tres rejillas de $50 \times 50$: con $p = 0{,}5$ el grupo mayor es pequeño; con $p = 0{,}6$, justo por encima del umbral, ya atraviesa la rejilla con una forma ramificada e irregular (un **fractal**); con $p = 0{,}7$, ocupa casi todo. Abajo, la proporción de $100$ rejillas al azar que percolan, para cada $p$ y tres tamaños: cuanto mayor es la rejilla, más brusca es la subida alrededor de $p_c \approx 0{,}593$, que es lo que dice el teorema.
+
+   ~~~~ Julia live
+   rejillas = [dibujar_percolacion(percolacion(50, p; semilla = 1); titulo = "p = " * replace(string(p), "." => ",") *
+                                   (percola(percolacion(50, p; semilla = 1)) ? ": percola" : ": no percola")) for p in (0.5, 0.6, 0.7)]
+   ps = 0.40:0.02:0.80
+   curvas = ["$n × $n" => [count(s -> percola(percolacion(n, p; semilla = s)), 1:100) / 100 for p in ps]
+             for n in (10, 25, 50)]
+   for (nombre, prob) in curvas
+       println(rpad(nombre, 8), " p = 0,56 → ", prob[9], "   p = 0,60 → ", prob[11], "   p = 0,64 → ", prob[13])
+   end
+   transicion = plot(dibujar_curvas(curvas; x = ps, xlabel = "p (probabilidad de casilla abierta)",
+                                    ylabel = "probabilidad de percolar", titulo = "Percolación"), size = (1140, 330))
+   vline!(transicion, [0.5927], color = :gray30, linestyle = :dash, label = "")
+   plot(juntar(rejillas...), transicion; layout = grid(2, 1, heights = [0.55, 0.45]), size = (1140, 760))
+   ~~~~
+
+En el punto crítico ocurren cosas especiales: el grupo que atraviesa la rejilla es un fractal, hay grupos de **todos los tamaños** (su número sigue una **ley de potencias**) y el sistema no tiene ninguna escala característica. Pero para estar en ese punto hay que ajustar $p$ con precisión. ¿Puede un sistema llegar a él por sí solo?
+
+### La pila de arena: criticidad autoorganizada
+
+Dejemos caer granos de arena, uno a uno, sobre una mesa. Se forma una pila, cada vez más empinada, hasta que alcanza una pendiente a partir de la cual cada grano nuevo puede provocar una **avalancha**: a veces mueve un par de granos, a veces arrastra media pila. La pendiente se mantiene, por sí sola, justo en el límite.
+
+!!!alg:#pila-arena Modelo de la pila de arena (Bak, Tang y Wiesenfeld, 1987)
+   Una rejilla de $n \times n$ casillas, cada una con un número de granos. En cada paso:
+   1. Se deja caer un grano en una casilla al azar.
+   2. Mientras alguna casilla tenga $4$ o más granos, se **derrumba**: pierde $4$ granos y da uno a cada una de sus $4$ vecinas (los que caen por el borde de la rejilla se pierden). Un derrumbe puede hacer que una vecina llegue a $4$ y se derrumbe a su vez.
+   El número de derrumbes provocados por un grano es el **tamaño de la avalancha**.
+
+Al principio, la rejilla está vacía y los granos se acumulan sin avalanchas. Pero la pila se va llenando hasta un estado en el que la mayoría de las casillas tienen $2$ o $3$ granos, y a partir de ahí se queda en él: cada grano que entra acaba, antes o después, saliendo por el borde en una avalancha. Ese estado es **crítico**, como el de la percolación en $p_c$: hay avalanchas de todos los tamaños, y su distribución es una ley de potencias.
+
+!!!def:#criticidad Criticidad autoorganizada
+   Un sistema presenta **criticidad autoorganizada** cuando su propia dinámica lo lleva, sin ajustar ningún parámetro desde fuera, a un estado crítico, en el que las respuestas a una perturbación pequeña tienen **todos los tamaños**, con una distribución de tipo **ley de potencias**: $P(s) \propto s^{-\tau}$^[{@bak1987}. Bak defendió en su libro *How Nature Works* [@bak1996] que la criticidad autoorganizada explica las leyes de potencias que se observan en los terremotos (la ley de Gutenberg-Richter), las extinciones de especies, los incendios forestales o los cracs bursátiles. La idea es atractiva, pero en muchos de esos casos sigue discutiéndose.].
+
+En una ley de potencias no hay un tamaño "típico": si las avalanchas de tamaño $10$ son $10^\tau$ veces menos frecuentes que las de tamaño $1$, las de $100$ son $10^\tau$ veces menos frecuentes que las de $10$, y así a todas las escalas. Por eso, en escala logarítmica en los dos ejes, es una **recta** de pendiente $-\tau$: $\log P(s) = -\tau \log s + c$. Es muy distinta de una distribución normal, en la que los valores muy alejados de la media son prácticamente imposibles: aquí las catástrofes son raras, pero no tanto.
+
+!!!code: Pruébalo: avalanchas de todos los tamaños
+   Una pila de $50 \times 50$ recibe $60\,000$ granos con `grano!`, que devuelve el tamaño de cada avalancha. La curva de la izquierda es la media de granos por casilla: sube en línea recta (no hay avalanchas que se lleven los granos) hasta algo más de $2$, y ahí se estabiliza: la pila ha llegado sola al estado crítico. La figura central es la pila final (`dibujar_pila`). A la derecha, la distribución de los tamaños de las avalanchas de los últimos $40\,000$ granos, en escala logarítmica (agrupados en intervalos que se duplican: $1$, $2$-$3$, $4$-$7$...): una recta de pendiente cercana a $-1{,}1$ a lo largo de más de tres órdenes de magnitud, hasta que el tamaño de la rejilla la corta. Hubo avalanchas de un solo derrumbe y otras de varios miles.
+
+   ~~~~ Julia live
+   pila = pila_arena(50)
+   rng = MersenneTwister(1)
+   tamaños, media = Int[], Float64[]
+   for g in 1:60_000
+       push!(tamaños, grano!(pila; rng))
+       g % 500 == 0 && push!(media, mean(pila))
+   end
+   s = filter(>(0), tamaños[20_001:end])                   # avalanchas, ya en el estado crítico
+   limites = [2^k for k in 0:13]                            # intervalos 1, 2-3, 4-7, 8-15...
+   frecuencia = [count(x -> limites[k] <= x < limites[k+1], s) / (limites[k+1] - limites[k]) / length(s)
+                 for k in 1:length(limites)-1]
+   validos = findall(>(0), frecuencia)
+   lx, ly = log10.(limites[validos]), log10.(frecuencia[validos])
+   pendiente = cov(lx[2:8], ly[2:8]) / var(lx[2:8])         # recta por mínimos cuadrados, en la zona central
+   println("Avalanchas: ", length(s), "; la mayor, de ", maximum(s), " derrumbes; pendiente ≈ ", round(pendiente, digits = 2))
+   juntar(dibujar_curvas(media; x = 0.5:0.5:60, xlabel = "miles de granos lanzados", ylabel = "granos por casilla",
+                         titulo = "Llenado de la pila"),
+          dibujar_pila(pila),
+          scatter(limites[validos], frecuencia[validos], xscale = :log10, yscale = :log10, legend = false,
+                  xlabel = "tamaño de la avalancha", ylabel = "frecuencia", title = "Ley de potencias",
+                  titlefontsize = 11))
+   ~~~~
+
+## Redes complejas
+
+En casi todos los modelos anteriores, cada agente interactuaba con sus vecinos en una rejilla. Pero en muchos sistemas reales la estructura de las interacciones no es una rejilla, sino una **red** irregular: quién conoce a quién, qué páginas web enlazan a cuáles, qué aeropuertos tienen vuelos entre sí, qué neuronas están conectadas. La forma de esa red influye decisivamente en lo que emerge, como ya vimos con el [consenso por promedios](../Comunicacion_entre_Agentes/index.html#coordinaci%C3%B3n_sin_negociaci%C3%B3n_el_consenso) del capítulo de Comunicación entre Agentes.
+
+!!!def:#medidas-red Grado, agrupamiento y distancia media
+   En una red (un grafo no dirigido), con $n$ nodos:
+   * El **grado** $k_v$ de un nodo es su número de vecinos. La **distribución de grados** $P(k)$ es la proporción de nodos que tienen grado $k$.
+   * El **coeficiente de agrupamiento** de un nodo es la proporción de pares de vecinos suyos que también son vecinos entre sí ("¿se conocen entre ellos mis amigos?"); el de la red, $C$, es la media sobre todos los nodos.
+   * La **distancia media** $L$ es el número medio de saltos del camino más corto entre dos nodos, calculado con búsquedas en anchura.
+
+Hay tres modelos clásicos de cómo se forma una red, que dan redes muy distintas con el mismo número de nodos y aristas:
+
+* **Aleatoria** [@erdos1959]: cada par de nodos se une con probabilidad $p$. Los grados se concentran alrededor de la media $\langle k \rangle = p\,(n - 1)$; la distancia media es pequeña (crece como $\log n$), pero el agrupamiento también ($C \approx p$): los amigos de mis amigos no son más amigos míos que cualquier otro.
+* **Mundo pequeño** [@watts1998]: un anillo en el que cada nodo está unido a sus $k$ vecinos más cercanos (agrupamiento alto, distancia media enorme), en el que cada arista se **recablea** a un nodo al azar con probabilidad $p$.
+* **Libre de escala** [@barabasi1999]: la red **crece**, y cada nodo nuevo se une a $m$ nodos existentes, eligiéndolos con probabilidad **proporcional a su grado** (el **apego preferente**: los ricos se hacen más ricos).
+
+!!!code: Pruébalo: tres formas de tejer una red
+   `red_aleatoria`, `red_mundo_pequeno` y `red_libre_escala` crean las redes como diccionarios `nodo => vecinos`, el formato de `dibujar_grafo` de `Vis.jl`. Las tres redes de la figura tienen $30$ nodos y un grado medio cercano a $4$: el anillo de mundo pequeño con $p = 0{,}1$ (se ven unas pocas aristas que cruzan el círculo: los "atajos"), la aleatoria (con algún nodo aislado o casi) y la libre de escala, con unos pocos nodos muy conectados (**hubs**). `grados`, `agrupamiento` y `distancia_media` dan sus medidas, ya con $1000$ nodos y grado medio $6$: la de mundo pequeño tiene una distancia media del mismo orden que la aleatoria ($6$ saltos frente a $4$, entre $1000$ nodos), pero un agrupamiento unas setenta veces mayor; la libre de escala tiene la distancia media más corta, gracias a los hubs.
+
+   ~~~~ Julia live
+   redes = ["mundo pequeño (p = 0,1)" => red_mundo_pequeno(30, 4, 0.1; semilla = 2),
+            "aleatoria" => red_aleatoria(30, 4 / 29; semilla = 2),
+            "libre de escala" => red_libre_escala(30, 2; semilla = 2)]
+   figuras = [dibujar_grafo(G; titulo = nombre, tam_nodo = 9) for (nombre, G) in redes]
+   for (nombre, G) in ["aleatoria" => red_aleatoria(1000, 6 / 999), "mundo pequeño (p = 0,1)" => red_mundo_pequeno(1000, 6, 0.1),
+                       "libre de escala" => red_libre_escala(1000, 3)]
+       g = grados(G)
+       println(rpad(nombre, 24), "grado medio = ", round(mean(g), digits = 2), "   grado máximo = ", lpad(maximum(g), 3),
+               "   agrupamiento = ", round(agrupamiento(G), digits = 3), "   distancia media = ", round(distancia_media(G), digits = 2))
+   end
+   juntar(figuras...)
+   ~~~~
+
+### El mundo es un pañuelo
+
+En 1967, el psicólogo S. Milgram pidió a unas personas de Nebraska que hicieran llegar una carta a un desconocido de Boston, pasándola solo a conocidos suyos, que a su vez la pasarían a otros conocidos. Las cartas que llegaron necesitaron una media de unos cinco intermediarios, es decir, unos seis saltos: los famosos **seis grados de separación**. ¿Cómo puede ser tan corta la distancia en una red social, en la que la mayoría de nuestros conocidos viven cerca y se conocen entre sí?
+
+Watts y Strogatz dieron la respuesta^[{@watts1998}, uno de los artículos científicos más citados de su década.]: basta con **unas pocas** conexiones lejanas. En un anillo en el que cada uno conoce solo a sus vecinos, la distancia media es enorme y el agrupamiento, alto. Al recablear unas pocas aristas al azar, cada atajo acerca entre sí a dos zonas lejanas del anillo y a todos sus vecinos, y la distancia media se desploma; el agrupamiento, en cambio, apenas cambia, porque se han roto muy pocos triángulos. Hay un amplio rango de $p$ en el que la red es, a la vez, **local** (agrupada) y **global** (de distancias cortas): un **mundo pequeño**.
+
+!!!code: Pruébalo: la gráfica de Watts y Strogatz
+   La figura clásica del artículo de Watts y Strogatz: para un anillo de $500$ nodos con $k = 10$ vecinos, la distancia media $L(p)$ y el agrupamiento $C(p)$ al recablear con probabilidad $p$, divididos por sus valores en el anillo sin recablear ($p = 0$). El eje horizontal es logarítmico. Con $p = 0{,}01$ (se ha recableado una arista de cada cien) la distancia media ya ha bajado a la cuarta parte, y el agrupamiento sigue casi intacto; solo con $p$ cercano a $1$ (una red aleatoria) desaparece el agrupamiento.
+
+   ~~~~ Julia live
+   ps_ws = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0]
+   anillo = red_mundo_pequeno(500, 10, 0.0)
+   L0, C0 = distancia_media(anillo), agrupamiento(anillo)
+   L = [distancia_media(red_mundo_pequeno(500, 10, p)) / L0 for p in ps_ws]
+   C = [agrupamiento(red_mundo_pequeno(500, 10, p)) / C0 for p in ps_ws]
+   println("anillo sin recablear: L = ", round(L0, digits = 2), ", C = ", round(C0, digits = 3))
+   for (p, l, c) in zip(ps_ws, L, C)
+       println("p = ", rpad(p, 7), "L(p)/L(0) = ", rpad(round(l, digits = 3), 6), "  C(p)/C(0) = ", round(c, digits = 3))
+   end
+   dibujar_curvas(["L(p) / L(0): distancia media" => L, "C(p) / C(0): agrupamiento" => C]; x = ps_ws,
+                  escala_log_x = true, marcadores = true, xlabel = "p (probabilidad de recablear)", ylabel = "",
+                  titulo = "Mundo pequeño: distancias cortas y mucho agrupamiento")
+   ~~~~
+
+### Redes libres de escala
+
+En las redes reales de muchos tipos (la web, las citas entre artículos, las interacciones entre proteínas, las rutas aéreas) la distribución de grados no se parece a la de una red aleatoria: la mayoría de los nodos tienen muy pocas conexiones, pero unos pocos, los **hubs**, tienen muchísimas (Google, un aeropuerto como el de Atlanta, una proteína como la p53). Barabási y Albert propusieron que esta forma surge de dos mecanismos sencillos, el **crecimiento** y el **apego preferente**, y demostraron que su modelo produce una distribución de grados que es una ley de potencias^[{@barabasi1999}. El apego preferente es una versión del "efecto Mateo" (al que tiene se le dará) que el sociólogo R. Merton había descrito en 1968 [@merton1968] para el prestigio científico, y que D. de Solla Price ya había modelado en 1976 [@price1976] para las citas entre artículos.]:
+
+!!!teorema:#barabasi Distribución de grados de Barabási-Albert
+   En el modelo de Barabási-Albert, cuando el número de nodos tiende a infinito, la proporción de nodos de grado $k$ es
+   $$P(k) = \frac{2m(m+1)}{k(k+1)(k+2)} \;\sim\; 2m(m+1)\, k^{-3}$$
+   una ley de potencias de exponente $3$, independiente de $m$^[El análisis aproximado (continuo) del artículo original da $2m^2\, k^{-3}$: el mismo exponente, con otra constante.]. En una red aleatoria con el mismo grado medio, en cambio, $P(k)$ decrece más deprisa que exponencialmente (es una distribución de Poisson).
+
+Por eso se llaman **libres de escala**: como en la pila de arena, no hay un grado "típico", y la varianza de los grados es enorme (en el límite, infinita). Esto tiene consecuencias prácticas: una red libre de escala es muy **robusta** ante fallos al azar (casi todos los nodos que fallen serán poco importantes) y muy **frágil** ante ataques dirigidos a los hubs.
+
+!!!code: Pruébalo: los hubs
+   La distribución de grados de una red aleatoria y de una libre de escala, las dos con $2000$ nodos y grado medio $6$, en escala logarítmica. En la aleatoria, todos los grados están entre $0$ y $15$. En la libre de escala, el grado mínimo es $3$ (el $m$ del modelo: cada nodo nuevo llega con $3$ aristas), pero hay nodos con decenas de vecinos y el mayor tiene más de $100$; la cola es aproximadamente una recta (de pendiente cercana a $-3$, la del teorema).
+
+   ~~~~ Julia live
+   aleatoria = red_aleatoria(2000, 6 / 1999)
+   libre = red_libre_escala(2000, 3)
+   for (nombre, G) in ("aleatoria" => aleatoria, "libre de escala" => libre)
+       g = grados(G)
+       println(rpad(nombre, 18), "grado mínimo = ", minimum(g), "   máximo = ", maximum(g),
+               "   los 5 mayores: ", sort(g; rev = true)[1:5])
+   end
+   distribucion(G) = (g = grados(G); ks = sort(unique(filter(>(0), g))); (ks, [count(==(k), g) / length(g) for k in ks]))
+   ka, pa = distribucion(aleatoria)
+   kl, pl = distribucion(libre)
+   scatter(ka, pa, label = "aleatoria", xscale = :log10, yscale = :log10, xlabel = "grado k", ylabel = "P(k)",
+           title = "Distribución de grados", titlefontsize = 11, markerstrokewidth = 0, size = (650, 400))
+   scatter!(kl, pl, label = "libre de escala", markerstrokewidth = 0)
+   plot!(kl, 2 * 3 * 4 ./ (kl .* (kl .+ 1) .* (kl .+ 2)), label = "2m(m+1) / (k(k+1)(k+2)) (teorema)",
+         color = :gray30, linestyle = :dash)
+   ~~~~
+
+### Epidemias en redes
+
+Las redes no son solo estructuras: son el soporte por el que se propagan cosas, como rumores, virus informáticos o enfermedades. El modelo más sencillo de epidemia divide a la población en tres compartimentos^[El modelo SIR lo propusieron W. Kermack y A. McKendrick en 1927 [@kermack1927], como un sistema de ecuaciones diferenciales para una población bien mezclada (todos pueden contagiar a todos). La versión en red, en la que cada uno solo puede contagiar a sus contactos, permite ver el papel de la estructura de la red, imposible en las ecuaciones.]:
+
+!!!alg:#sir Modelo SIR en una red
+   Cada nodo está **Susceptible** (puede contagiarse), **Infectado** (puede contagiar) o **Recuperado** (ni contagia ni se contagia). Se empieza con unos pocos infectados al azar. En cada paso, cada infectado contagia a cada uno de sus vecinos susceptibles con probabilidad $\beta$, y después se recupera con probabilidad $\gamma$. La epidemia acaba cuando no queda ningún infectado.
+
+Lo interesante es que hay un **umbral epidémico**: por debajo de una cierta contagiosidad, la epidemia se extingue enseguida tras afectar a unos pocos; por encima, alcanza a una fracción importante de la red. Es, otra vez, una transición de fase, y está muy relacionada con la percolación: los nodos que acaban infectados forman un grupo conectado de la red, en el que cada arista "se abre" si llega a transmitir el contagio.
+
+!!!teorema:#umbral-epidemico Umbral epidémico en una red
+   Sea $T$ la **transmisibilidad**: la probabilidad de que un infectado contagie a un vecino concreto antes de recuperarse. En una red grande cuyas aristas se forman al azar (sin más estructura que su distribución de grados), una epidemia que empieza en unos pocos nodos puede alcanzar a una fracción apreciable de la red solo si
+   $$T > T_c = \frac{\langle k \rangle}{\langle k^2 \rangle - \langle k \rangle}$$
+   donde $\langle k \rangle$ y $\langle k^2 \rangle$ son las medias del grado y de su cuadrado^[Es un resultado de {@newman2002}, que trata la epidemia como una percolación de aristas. Para redes libres de escala la idea la había presentado antes {@pastorsatorras2001}, con una conclusión muy llamativa: como en una red libre de escala infinita $\langle k^2 \rangle$ es infinito, el umbral es **cero**: cualquier enfermedad, por poco contagiosa que sea, puede extenderse.].
+
+Cuanto más variados son los grados, mayor es $\langle k^2 \rangle$ y **menor** el umbral: los hubs se contagian enseguida (tienen muchos vecinos) y, una vez contagiados, contagian a muchos. En nuestro modelo, un infectado tiene en cada paso una probabilidad $\beta$ de contagiar a un vecino y después se recupera con probabilidad $\gamma$; sumando la probabilidad de que el contagio ocurra en el paso $1$, $2$, $3$... resulta
+$$T = 1 - \frac{\gamma\,(1 - \beta)}{1 - (1 - \beta)(1 - \gamma)}$$
+
+!!!code: Pruébalo: la misma enfermedad en tres redes
+   `sir(G; β, γ, iniciales)` simula la epidemia y devuelve, paso a paso, el número de susceptibles, infectados y recuperados. Para tres redes de $1000$ nodos con grado medio $6$ calculamos el umbral $T_c$ del teorema y, para cada $\beta$ (con $\gamma = 0{,}1$), la proporción media de la red que acaba recuperada (es decir, que pasó la enfermedad), con $10$ semillas y $5$ infectados iniciales. En la red de mundo pequeño, casi regular, el umbral es el más alto ($0{,}2$), y en la libre de escala, el más bajo ($0{,}08$): con $\beta = 0{,}02$ (transmisibilidad $T = 0{,}17$, justo en el umbral de la aleatoria) la enfermedad apenas se extiende en las otras dos redes y llega a un $20\,\%$ en la libre de escala. En la de mundo pequeño hace falta $\beta = 0{,}04$ para que llegue a una cuarta parte (en rigor, el teorema no vale para esta red: sus aristas no se forman al azar y tiene mucho agrupamiento, así que muchos contagios se desperdician dentro de los triángulos y su umbral real es más alto que el $0{,}2$ de la fórmula). Con $\beta$ grande, la mayoría de la red acaba pasando la enfermedad en las tres. A la derecha, la curva de infectados de una epidemia con $\beta = 0{,}05$: en la libre de escala sube antes y más alto (los hubs aceleran el contagio al principio); en la de mundo pequeño, la epidemia avanza despacio por el anillo, con pocos infectados a la vez, y dura mucho más.
+
+   ~~~~ Julia live
+   transmisibilidad(β, γ) = 1 - γ * (1 - β) / (1 - (1 - β) * (1 - γ))
+   redes_sir = ["aleatoria" => red_aleatoria(1000, 0.006), "libre de escala" => red_libre_escala(1000, 3),
+                "mundo pequeño" => red_mundo_pequeno(1000, 6, 0.1)]
+   βs = 0.005:0.005:0.06
+   for (nombre, G) in redes_sir
+       g = grados(G)
+       println(rpad(nombre, 16), "⟨k⟩ = ", round(mean(g), digits = 2), "   ⟨k²⟩ = ", round(mean(g .^ 2), digits = 1),
+               "   T_c = ", round(mean(g) / (mean(g .^ 2) - mean(g)), digits = 3))
+   end
+   println("Con β = 0,02 y γ = 0,1, T = ", round(transmisibilidad(0.02, 0.1), digits = 3))
+   finales = [nombre => [mean(sir(G; β, γ = 0.1, iniciales = 5, pasos = 400, semilla = s)[end, 3] for s in 1:10) / 1000
+                         for β in βs] for (nombre, G) in redes_sir]
+   for (nombre, f) in finales
+       println("Proporción que pasa la enfermedad (", rpad(nombre * ")", 16), " con β = 0,02: ", round(f[4], digits = 2),
+               ";  0,04: ", round(f[8], digits = 2), ";  0,06: ", round(f[12], digits = 2))
+   end
+   infectados = [nombre => sir(G; β = 0.05, γ = 0.1, iniciales = 5, pasos = 400, semilla = 1)[:, 2] for (nombre, G) in redes_sir]
+   juntar(dibujar_curvas(finales; x = βs, marcadores = true, xlabel = "β (probabilidad de contagio por paso)",
+                         ylabel = "proporción que pasa la enfermedad", titulo = "Tamaño final de la epidemia"),
+          dibujar_curvas(infectados; xlabel = "paso", ylabel = "infectados", titulo = "Una epidemia con β = 0,05"))
+   ~~~~
+
+La lección práctica es que la estructura de la red importa tanto como la contagiosidad: vacunar al azar es poco eficaz en una red libre de escala (casi siempre se vacuna a nodos poco conectados), y vacunar a los hubs, muy eficaz. Un truco ingenioso para encontrarlos sin conocer la red: vacunar a un **amigo** al azar de una persona elegida al azar, porque, en promedio, nuestros amigos tienen más amigos que nosotros (la "paradoja de la amistad").
+
+## Del autómata a la red neuronal
+
+Hemos visto muchas unidades simples (células, agentes, partículas) que, interactuando localmente, producen comportamientos globales que ninguna de ellas contiene. Hay un sistema de ese tipo que conocemos muy bien: una **red neuronal**. Cada neurona hace un cálculo trivial (una suma ponderada y una función de activación) con las salidas de las neuronas a las que está conectada, y es la red completa la que reconoce dígitos o genera imágenes. En esta última parte del capítulo veremos tres formas de tender un puente entre las dos ideas: una red neuronal que **funciona** como un sistema dinámico de unidades simples, una red neuronal que **aprende** la regla de un autómata y un autómata cuya regla **es** una red neuronal, entrenada para que emerja una forma.
+
+### Redes de Hopfield: memorias que son atractores
+
+Imaginemos un autómata celular en el que **todas** las células son vecinas de todas, con estados $+1$ y $-1$, y en el que cada célula decide su nuevo estado según una suma ponderada de los estados de las demás. Es una **red de Hopfield**^[{@hopfield1982}. Observa el título: "capacidades computacionales **emergentes** colectivas". Hopfield recibió, junto a G. Hinton, el premio Nobel de Física de 2024 "por los descubrimientos fundamentales que hacen posible el aprendizaje automático con redes neuronales artificiales". Ver [Red de Hopfield](https://es.wikipedia.org/wiki/Red_de_Hopfield).], una red neuronal **recurrente** (las salidas de las neuronas vuelven a ser sus entradas) que no se usa para clasificar, sino como **memoria**.
+
+!!!def:#hopfield Red de Hopfield
+   Una **red de Hopfield** tiene $n$ neuronas con estados $x_i \in \{-1, +1\}$ y una matriz de pesos $W$ **simétrica** ($w_{ij} = w_{ji}$) y sin autoconexiones ($w_{ii} = 0$). Se actualiza de forma **asíncrona**: se elige una neurona $i$ y se le da el valor
+   $$x_i \leftarrow \operatorname{signo}\Big( \sum_j w_{ij}\, x_j \Big)$$
+   (si la suma es $0$, no cambia). Para que la red **memorice** unos patrones $\mathbf{p}^1, \dots, \mathbf{p}^P$ se usa la **regla de Hebb**^[{@hebb1949}. Se suele resumir como "las neuronas que se activan juntas se conectan entre sí". Es la regla de aprendizaje más antigua, y no necesita descenso por gradiente: los pesos se calculan directamente.]: $w_{ij} = \frac{1}{n} \sum_{\mu} p^\mu_i\, p^\mu_j$ (para $i \neq j$). Dos neuronas que en los patrones suelen tener el mismo signo se refuerzan; si suelen tener signos opuestos, se inhiben.
+
+¿Por qué funciona? Porque la red tiene una **energía** que solo puede bajar, como el templado simulado del capítulo de [Búsqueda por Optimización](../Optimizacion/index.html) minimizaba la suya:
+
+!!!teorema:#energia-hopfield La energía de Hopfield nunca aumenta
+   Sea $E(\mathbf{x}) = -\frac{1}{2} \sum_{i,j} w_{ij}\, x_i\, x_j = -\frac{1}{2}\, \mathbf{x}^\top W \mathbf{x}$. Con $W$ simétrica y diagonal nula, cada actualización asíncrona mantiene o **disminuye** $E$. Como hay un número finito de estados, la red acaba siempre en un estado que ya no cambia: un **mínimo local** de la energía, o **atractor**.
+
+La demostración es una línea. Si la neurona $i$ cambia de $x_i$ a $x_i'$, como $W$ es simétrica y $w_{ii} = 0$, la energía cambia en $\Delta E = -(x_i' - x_i)\, h_i$, donde $h_i = \sum_j w_{ij} x_j$ es su entrada. Pero $x_i'$ tiene el signo de $h_i$, así que, si cambia, $x_i' - x_i$ tiene también el signo de $h_i$ y $\Delta E < 0$. La regla de Hebb hace que los patrones memorizados sean mínimos de la energía, de forma que, si a la red se le da un patrón **incompleto o con ruido**, rueda cuesta abajo hasta el patrón original más parecido: es una **memoria asociativa**, que recuerda por el contenido y no por una dirección, como nosotros recordamos una canción al oír sus primeras notas. A diferencia del templado simulado, aquí no hay temperatura: la red solo baja (es un ascenso de colinas, en el lenguaje de aquel capítulo), y por eso se detiene en el primer mínimo local que encuentra.
+
+!!!code: Pruébalo: una memoria de letras
+   Cuatro letras de $7 \times 6$ píxeles (A, T, L y X) se convierten en vectores de $42$ componentes $\pm 1$ y se memorizan con `hopfield`, que calcula $W$ con la regla de Hebb. Después se le da a la red cada letra con $10$ de sus $42$ píxeles cambiados al azar (casi un cuarto) y `recordar` actualiza las neuronas, en orden aleatorio, durante $5$ barridas, guardando el estado y la energía (`energia_hopfield`) tras cada una. La red recupera las cuatro letras: la energía baja en la primera barrida al mínimo de su letra y ya no cambia. Prueba con más ruido, con más letras o con un estado inicial al azar: a veces la red acaba en una letra **invertida** (si $\mathbf{p}$ es un mínimo, $-\mathbf{p}$ también lo es) o en una mezcla de varias, un **estado espurio**.
+
+   ~~~~ Julia live
+   letra(filas) = [filas[i][j] == '#' ? 1.0 : -1.0 for i in eachindex(filas), j in 1:length(filas[1])]
+   letras = [letra([".####.", "#....#", "#....#", "######", "#....#", "#....#", "#....#"]),    # A
+             letra(["######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."]),    # T
+             letra(["#.....", "#.....", "#.....", "#.....", "#.....", "#.....", "######"]),    # L
+             letra(["#....#", ".#..#.", "..##..", "..##..", "..##..", ".#..#.", "#....#"])]    # X
+   W = hopfield(vec.(letras))
+   rng = MersenneTwister(1)
+   imagenes, titulos = Matrix{Float64}[], String[]
+   for (nombre, p) in zip("ATLX", letras)
+       ruidosa = copy(vec(p))
+       ruidosa[randperm(rng, 42)[1:10]] .*= -1                 # 10 píxeles cambiados
+       r = recordar(W, ruidosa; pasos = 5)
+       println(nombre, ": energía ", round.(r.energias, digits = 2), "   ¿recuperada? ", r.estados[end] == vec(p))
+       append!(imagenes, [p, reshape(ruidosa, 7, 6), reshape(r.estados[end], 7, 6)])
+       append!(titulos, ["$nombre original", "con ruido", "recordada"])
+   end
+   dibujar_imagenes(imagenes; columnas = 6, titulos, color = cgrad([:white, :black]))
+   ~~~~
+
+¿Cuántos patrones puede guardar una red de $n$ neuronas? Cada patrón nuevo añade a los pesos un término que "estorba" a los demás (la **interferencia**), y llega un momento en que la red ya no los recuerda. Para patrones al azar, el análisis con las herramientas de la física estadística da un límite muy preciso^[{@amit1985}. Por encima de ese límite, la memoria no se degrada poco a poco, sino que se hunde de golpe: otra transición de fase. Las **redes de Hopfield modernas** usan otra energía con una capacidad mucho mayor (polinómica en $n$ en {@krotov2016}, exponencial en {@ramsauer2020}), y en la segunda la regla de actualización resulta ser la misma que la **atención** de los Transformers.]: la capacidad es de unos $0{,}14\, n$ patrones, en el sentido de que hasta ahí la red recuerda cada patrón con muy pocos píxeles erróneos (en el límite, alrededor de un $1{,}6\,\%$); para que cada patrón sea exactamente estable, el límite es mucho menor, del orden de $n / (2 \ln n)$.
+
+!!!code: Pruébalo: la capacidad de una red de Hopfield
+   Una red de $n = 200$ neuronas memoriza $P$ patrones al azar, para $P$ entre $5$ y $60$, y comprobamos cuántos son **estables**: si se le da a la red exactamente el patrón, ¿se queda en él? Hasta $P / n = 0{,}075$ se conservan todos; desde $0{,}1$ algunos patrones ya no son exactamente estables (para $n = 200$, $n / (2 \ln n)$ da $P / n \approx 0{,}09$), aunque los píxeles erróneos son muy pocos: con $P / n$ entre $0{,}1$ y $0{,}125$ se conserva intacto al menos el $80\,\%$. Al pasar el límite de $0{,}14$ (la línea discontinua), la proporción de patrones intactos cae (menos del $40\,\%$ con $0{,}15$) y, a partir de $0{,}225$, no se conserva casi ninguno: la red empieza en el patrón y se aleja de él. La otra curva es la proporción media de píxeles erróneos en el estado final, que se dispara al pasar ese límite.
+
+   ~~~~ Julia live
+   n = 200
+   cargas = 5:5:60
+   perfectos, errores = Float64[], Float64[]
+   for P in cargas
+       rng = MersenneTwister(P)
+       patrones = [rand(rng, [-1.0, 1.0], n) for _ in 1:P]
+       Wp = hopfield(patrones)
+       finales = [recordar(Wp, p; pasos = 5).estados[end] for p in patrones]
+       push!(perfectos, count(finales .== patrones) / P)
+       push!(errores, mean(count(f .!= p) / n for (f, p) in zip(finales, patrones)))
+   end
+   println("P / n:              ", round.(cargas ./ n, digits = 3))
+   println("patrones intactos:  ", round.(perfectos, digits = 2))
+   dibujar_curvas(["proporción de patrones que se conservan intactos" => perfectos,
+                   "proporción de píxeles erróneos" => errores]; x = cargas ./ n, marcadores = true,
+                  xlabel = "P / n (patrones por neurona)", ylabel = "", titulo = "Capacidad de una red de Hopfield (n = 200)")
+   vline!([0.14], color = :gray30, linestyle = :dash, label = "")
+   ~~~~
+
+### Aprender la regla de un autómata
+
+Un autómata celular es una función **local**, la regla $f$, aplicada a la vez en todas las células. Si no conocemos la regla, pero sí observamos el autómata, podemos intentar **aprenderla**: cada célula, en cada paso, es un ejemplo de entrenamiento, con su vecindario como entrada y su nuevo estado como salida. Es un problema de clasificación binaria como los de la parte de aprendizaje automático, y lo podemos resolver con una red neuronal de [NN.jl](../Redes_Feed_Forward/index.html). Una vez entrenada, la red **es** la regla: aplicada en todas las casillas, debería reproducir la evolución del autómata.
+
+!!!code: Pruébalo: una red neuronal aprende el juego de la vida
+   `vecindarios(M)` convierte una rejilla en una matriz con una fila por casilla y $9$ columnas (su vecindario $3 \times 3$): el formato de los datos de `NN.jl`. Con cinco rejillas al azar de $30 \times 30$ y distintas densidades obtenemos $4500$ ejemplos, cuya salida es el estado de la casilla tras un paso del juego de la vida. Una red pequeña, $9 \to 16 \to 1$ (ReLU y sigmoide), entrenada con Adam durante $100$ épocas, acierta en las $512$ configuraciones posibles del vecindario. Después `paso_local(M, regla)` aplica un autómata con una regla cualquiera: con la red como regla, partimos de una rejilla nueva y comparamos, paso a paso, con el juego de la vida verdadero. Coinciden en los $100$ pasos. Prueba con una red sin capa oculta (`[9, 1]`): ¿puede un perceptrón aprender esta regla?
+
+   ~~~~ Julia live
+   regla_vida(v) = (s = sum(v) - v[5]; v[5] == 1 ? Float32(s == 2 || s == 3) : Float32(s == 3))   # v[5]: la casilla central
+   X = vcat([vecindarios(vida(30; densidad = d, semilla = k)) for (k, d) in enumerate([0.1, 0.2, 0.3, 0.4, 0.5])]...)
+   y = [regla_vida(X[i, :]) for i in 1:size(X, 1)]
+   println("Ejemplos: ", size(X, 1), "; nacen o sobreviven: ", round(mean(y), digits = 3))
+   Random.seed!(1)
+   red = Network([9, 16, 1], [relu, sigmoid])
+   historial = fit!(red, X, y; epochs = 100, batch_size = 32, optimizer = Adam(eta = 0.01), verbose = false)
+   todas = Float32[(k >> b) & 1 for k in 0:511, b in 0:8]                # los 512 vecindarios posibles
+   println("Acierto en los 512 vecindarios posibles: ", mean((predecir(red, todas) .> 0.5) .== (regla_vida.(eachrow(todas)) .> 0.5)))
+   real = vida(40; densidad = 0.35, semilla = 99)
+   imitada = copy(real)
+   iguales = 0
+   for t in 1:100
+       global real = paso_vida(real)
+       global imitada = paso_local(imitada, V -> predecir(red, V) .> 0.5)
+       global iguales += (real == imitada)
+   end
+   println("Pasos en los que la rejilla de la red coincide con la verdadera: ", iguales, " de 100")
+   juntar(dibujar_curvas(historial["loss"]; escala_log = true, xlabel = "época", ylabel = "pérdida", titulo = "Entrenamiento"),
+          dibujar_vida(real; titulo = "juego de la vida, paso 100"), dibujar_vida(imitada; titulo = "la red, paso 100"))
+   ~~~~
+
+Aquí la red ha aprendido una regla que ya conocíamos, y hemos podido comprobar que es exactamente la misma. Pero la idea va más allá: si la regla local no se conoce (cómo crece un tejido, cómo se mueve una multitud), se puede **aprender de las observaciones** y, después, usarla para simular.
+
+### Autómatas celulares neuronales
+
+Demos la vuelta a la pregunta. En vez de aprender la regla de un autómata que ya existe, **¿podemos encontrar una regla local de la que emerja una forma que elijamos?** Es lo que hace un embrión: cada célula ejecuta el mismo programa genético, mirando solo las señales químicas de sus vecinas, y del conjunto emerge un organismo con su forma. Y si se le corta la cola a una salamandra, le vuelve a crecer: la forma se **regenera**. Escribir a mano una regla así es prácticamente imposible. Pero si la regla es una red neuronal, se puede **entrenar** con descenso por gradiente: es la idea de los **autómatas celulares neuronales**^[{@mordvintsev2020}, [*Growing Neural Cellular Automata*](https://distill.pub/2020/growing-ca/). El artículo, interactivo, permite dañar con el ratón los dibujos que crecen y ver cómo se regeneran. M. Levin es un biólogo que estudia precisamente la regeneración y las señales bioeléctricas entre células.] (NCA, *Neural Cellular Automata*).
+
+!!!def:#nca Autómata celular neuronal
+   Un **autómata celular neuronal** es un autómata celular en una cuadrícula en el que:
+   * el estado de cada célula es un **vector** de $C$ números reales (canales): el primero es **visible** (cuánto está viva la célula, entre $0$ y $1$, lo que se dibuja) y los demás son **ocultos**, una memoria que la célula puede usar para comunicarse con sus vecinas;
+   * cada célula **percibe** su vecindario $3 \times 3$ a través de sus valores y sus **gradientes** horizontal y vertical en cada canal (calculados con filtros de Sobel, como en las [redes convolucionales](../Redes_Convolucionales/index.html)): $3C$ números;
+   * la regla local es una **red neuronal** pequeña, la misma para todas las células, que da el **cambio** del estado: $\Delta \mathbf{s} = W_2\, \operatorname{relu}(W_1\, \mathbf{p} + \mathbf{b}_1)$;
+   * la actualización es **estocástica**: en cada paso, cada célula aplica su cambio solo con probabilidad $\frac{1}{2}$, porque en un tejido no hay un reloj global que sincronice a las células;
+   * solo siguen vivas las células que, antes y después del cambio, tienen en su vecindario $3 \times 3$ (ellas incluidas) alguna célula con el canal visible por encima de $0{,}1$; las demás se ponen a $0$, de forma que la forma solo puede crecer **desde dentro**.
+
+Como la regla es una red neuronal, su efecto es una función **derivable** de los pesos $W_1$, $\mathbf{b}_1$ y $W_2$. Se parte de una sola célula viva en el centro, se aplica el autómata durante $T$ pasos (entre $30$ y $45$) y se mide el error cuadrático entre el canal visible y la forma objetivo. Para bajar ese error con descenso por gradiente hay que calcular cómo depende de los pesos, y aquí aparece una dificultad: los mismos pesos se usan en los $T$ pasos, y el estado en el paso $t$ depende del estado en el paso $t - 1$. El gradiente se calcula **desplegando** el autómata en el tiempo, como si fuera una red de $T$ capas que comparten los mismos pesos, y aplicando la [retropropagación](../Redes_Feed_Forward/index.html) a esa red desplegada, desde el último paso hasta el primero: es la **retropropagación a través del tiempo** (BPTT, *Backpropagation Through Time*), la misma con la que se entrenan las redes recurrentes^[{@werbos1990}. En las redes recurrentes que procesan texto, los $T$ pasos son las palabras de la frase; aquí son los pasos del autómata. La librería `NCA.jl` la escribe a mano, sin diferenciación automática, en `perdida_y_gradiente`.]. Con ese gradiente, los pesos se actualizan con Adam.
+
+Si solo se entrena así, el autómata aprende a **crecer** hasta la forma en $T$ pasos, pero nadie le ha pedido que se **detenga** ahí: lo habitual es que después siga creciendo o se deshaga. La solución del artículo original es un **fondo** (*pool*) de estados: cada iteración del entrenamiento parte de uno de los estados del fondo (al principio, todos son la célula inicial), y el estado final que alcanza vuelve al fondo. Además, en una de cada cuatro iteraciones se parte otra vez de la célula inicial (y su resultado ocupa el lugar de uno de los estados del fondo), para que el autómata no olvide cómo se crece. Así, poco a poco, el autómata se entrena también a partir de formas ya crecidas, y aprende que, cuando la forma está completa, lo que hay que hacer es **mantenerla**.
+
+El entrenamiento, con $8000$ iteraciones, tarda unos minutos, así que no lo hacemos aquí: lo hace el programa [`entrenar_nca.jl`](../../Julia/Practicas/modelos/entrenar_nca.jl) (`entrenar_nca` de la librería, con un corazón de $16 \times 16$ como objetivo, $8$ canales y $32$ neuronas ocultas), que guarda los pesos y la historia de errores.
+
+!!!code: Pruébalo: un corazón que crece
+   `cargar_nca` lee los pesos ya entrenados y `crecer(nca, semilla_nca(nca), pasos)` aplica el autómata desde una sola célula; `dibujar_nca` dibuja el canal visible. La curva de error del entrenamiento (en escala logarítmica) es muy irregular: el gradiente de un sistema que se aplica $40$ veces sobre sí mismo es inestable, y al principio hay explosiones enormes (la mayor, hacia la iteración $150$, en la que el autómata llena la rejilla de valores gigantescos), pero la tendencia es a bajar, hasta un error medio de $0{,}03$ en las últimas iteraciones. El corazón crece desde una célula en unos $30$ pasos y, gracias al fondo, **se mantiene**: el error con la forma objetivo sigue siendo pequeño tras $100$, $200$ y $500$ pasos, aunque la red solo se entrenó con ejecuciones de $30$ a $45$. La animación (`animar_nca`) muestra los primeros $60$ pasos.
+
+   ~~~~ Julia live
+   carpeta_modelos = joinpath(@__DIR__, "..", "Practicas", "modelos")          # Julia/Practicas/modelos
+   nca = cargar_nca(joinpath(carpeta_modelos, "nca_corazon.bin"))
+   historia = open(deserialize, joinpath(carpeta_modelos, "nca_corazon_historia.jls"))
+   objetivo = figura_nca(:corazon)
+   error_forma(S) = sum((S[:, :, 1] .- objetivo) .^ 2) / length(objetivo)
+   println(nca.canales, " canales; red local de ", size(nca.W1, 2), " → ", size(nca.W1, 1), " → ", size(nca.W2, 1),
+           " (", length(nca.W1) + length(nca.b1) + length(nca.W2), " parámetros)")
+   println("Error del entrenamiento en las iteraciones 1, 100, 1000, 4000 y 8000: ", round.(historia[[1, 100, 1000, 4000, 8000]], digits = 3))
+   estados = crecer(nca, semilla_nca(nca), 500)
+   for t in (0, 10, 20, 30, 60, 100, 200, 500)
+       println("paso ", lpad(t, 3), ": error con la forma objetivo = ", round(error_forma(estados[t + 1]), digits = 4))
+   end
+   display(juntar(dibujar_curvas(historia; escala_log = true, xlabel = "iteración", ylabel = "error",
+                                 titulo = "Entrenamiento"),
+                  dibujar_nca(objetivo[:, :, :]; titulo = "objetivo"),
+                  [dibujar_nca(estados[t + 1]; titulo = "paso $t") for t in (10, 30, 500)]...; columnas = 5))
+   animar_nca(estados[1:61]; cada = 3)
+   ~~~~
+
+!!!code: Pruébalo: ¿se regenera si se daña?
+   Partimos del corazón ya crecido (paso $100$), borramos un trozo (ponemos a $0$ todos los canales de esas células) y dejamos que el autómata siga $300$ pasos. Probamos tres daños: el cuarto superior derecho, un agujero en el centro y toda la mitad inferior. Los dos primeros se **regeneran**: el error con la forma objetivo vuelve a valores parecidos a los del corazón sin dañar (entre $0{,}01$ y $0{,}04$). La mitad inferior, en cambio, **no**: el autómata redondea lo que queda hasta darle forma de corazón, pero de un corazón **más pequeño**, que ocupa solo la mitad de arriba, y el error no baja, sino que sube. Es honesto decirlo: este entrenamiento es una versión reducida del artículo, que además de usar el fondo de estados **dañaba** a propósito algunos estados del fondo durante el entrenamiento, para que la red aprendiera a regenerar. Aquí la regeneración que aparece es un efecto secundario de haber aprendido a crecer y a mantenerse, y solo funciona con daños pequeños.
+
+   ~~~~ Julia live
+   crecido = estados[101]
+   daños = ["cuarto superior derecho" => (1:8, 9:16), "agujero central" => (6:11, 6:11), "mitad inferior" => (9:16, 1:16)]
+   figuras = []
+   for (nombre, (filas, columnas)) in daños
+       S = copy(crecido)
+       S[filas, columnas, :] .= 0
+       despues = crecer(nca, S, 300)
+       println(rpad(nombre, 24), "error: dañado ", round(error_forma(S), digits = 3), " → tras 50 pasos ",
+               round(error_forma(despues[51]), digits = 3), " → tras 300 pasos ", round(error_forma(despues[301]), digits = 3))
+       push!(figuras, dibujar_nca(S; titulo = "dañado"), dibujar_nca(despues[51]; titulo = "50 pasos después"),
+             dibujar_nca(despues[301]; titulo = "300 pasos después"))
+   end
+   juntar(figuras...; columnas = 3)
+   ~~~~
+
+Una implementación a mano de la retropropagación a través del tiempo es fácil de equivocar: un signo, un índice traspuesto o una máscara olvidada dan un gradiente falso con el que la red sigue "entrenando" sin dar ningún error. Por eso, igual que hacía `gradient_check` en el capítulo de [Redes Neuronales](../Redes_Feed_Forward/index.html), conviene comparar el gradiente con una aproximación por **diferencias finitas**, $\frac{\partial E}{\partial w} \approx \frac{E(w + h) - E(w - h)}{2h}$. La dificultad nueva es que el autómata es **estocástico**: para que las dos evaluaciones sean comparables, hay que usar la misma semilla, de forma que las mismas células se actualicen en los dos casos.
+
+!!!code: Pruébalo: comprobar el gradiente
+   `comprobar_gradiente(nca, objetivo; T)` calcula el gradiente con `perdida_y_gradiente` (la retropropagación a través de $T$ pasos) y lo compara con las diferencias finitas en $10$ pesos al azar de $W_1$ y $W_2$, con la misma semilla en todas las evaluaciones; devuelve el mayor error relativo. Con el autómata entrenado y $T = 5$ y $T = 20$ pasos, el error relativo es del orden de $10^{-6}$ o menor: el gradiente es correcto. (Con un autómata recién creado no serviría de nada: como $W_2 = 0$, todos los gradientes de $W_1$ son exactamente $0$, y la comparación siempre sale bien.)
+
+   ~~~~ Julia live
+   for T in (5, 20)
+       println("T = ", T, " pasos: mayor error relativo = ", comprobar_gradiente(nca, objetivo; T))
+   end
+   ~~~~
+
+!!!note: Computación de reservorio
+   Hay otra forma de aprovechar la dinámica de un sistema complejo para calcular, sin entrenarlo: la **computación de reservorio**^[H. Jaeger (*echo state networks*) [@jaeger2001] y W. Maass (*liquid state machines*) [@maass2002] la propusieron de forma independiente. Se han usado como reservorio hasta autómatas celulares elementales, un cubo de agua agitado con motores o sistemas ópticos.]. Se toma un sistema dinámico fijo, con muchas unidades que interactúan (una red recurrente con pesos al azar, o incluso un autómata celular), se le inyecta la señal de entrada, y se entrena solamente una capa **lineal** de salida que lee su estado. El "reservorio" transforma la entrada en un estado rico y con memoria del pasado, y la capa de salida aprende a interpretarlo. Es muy barato de entrenar (una regresión lineal, como las del capítulo de [Modelos Básicos](../Modelos_Basicos/index.html)) y funciona muy bien con series temporales.
+
+Con este capítulo cerramos el recorrido por los sistemas de agentes que hemos llamado clásicos: de la arquitectura de **un** agente a la comunicación entre varios, el razonamiento estratégico de unos pocos y, ahora, el comportamiento colectivo de muchos agentes simples. Hemos visto que la inteligencia no siempre está **dentro** de un agente: a veces está en sus interacciones, en el entorno que comparten o en la estructura de la red que los une. Más adelante veremos agentes de un tipo nuevo, construidos sobre grandes modelos de lenguaje, que se comunican en lenguaje natural y colaboran entre sí; algunas de las preguntas de este capítulo (qué comportamientos colectivos aparecen cuando muchos de ellos interactúan, si son robustos, si se pueden diseñar) volverán a ser las importantes.
+
+## Referencias
+
+<div class="referencias" data-lecturas="mitchell2009,barabasi2016,wolfram2002,bak1996,mordvintsev2020"></div>

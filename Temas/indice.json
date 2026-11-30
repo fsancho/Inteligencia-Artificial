@@ -1,0 +1,252 @@
+{
+ "descripcion": "El ÍNDICE del libro: partes y capítulos, en orden. La sección «Contenido» de la portada se genera desde aquí (herramientas/indice/indice.jl; en el panel, página «Índice»).",
+ "partes": [
+  {
+   "titulo": "Introducción",
+   "banda": true,
+   "capitulos": [
+    {
+     "carpeta": "Presentacion",
+     "titulo": "Presentación",
+     "descripcion": "Qué es la IA y cómo se organiza el libro",
+     "numerado": false
+    },
+    {
+     "carpeta": "Historia_de_la_IA",
+     "titulo": "Historia de la IA",
+     "descripcion": "De los orígenes de la disciplina a la actualidad",
+     "numerado": true
+    }
+   ]
+  },
+  {
+   "titulo": "Parte I · Representación, Búsqueda y Optimización",
+   "capitulos": [
+    {
+     "carpeta": "Logica_Proposicional",
+     "titulo": "Lógica Proposicional",
+     "descripcion": "Representar conocimiento y razonar: DPLL y resolución",
+     "numerado": true
+    },
+    {
+     "carpeta": "Logica_Primer_Orden",
+     "titulo": "Lógica de Primer Orden",
+     "descripcion": "Unificación, un mini-Prolog y resolución",
+     "numerado": true
+    },
+    {
+     "carpeta": "Representacion_Conocimiento",
+     "titulo": "Representación del Conocimiento",
+     "descripcion": "Redes semánticas, lógicas descriptivas y grafos de conocimiento",
+     "numerado": true
+    },
+    {
+     "carpeta": "Satisfaccion_de_Restricciones",
+     "titulo": "Satisfacción de Restricciones",
+     "descripcion": "Variables, dominios y restricciones: backtracking, AC-3, MAC",
+     "numerado": true
+    },
+    {
+     "carpeta": "Espacios_de_Estados",
+     "titulo": "Espacios de Estados",
+     "descripcion": "Búsqueda ciega e informada (BFS, DFS, A*), IDA*, bases de patrones y búsqueda AND-OR",
+     "numerado": true
+    },
+    {
+     "carpeta": "Planificacion",
+     "titulo": "Planificación",
+     "descripcion": "STRIPS y PDDL: planificar es buscar, con heurísticas relajadas",
+     "numerado": true
+    },
+    {
+     "carpeta": "Incertidumbre",
+     "titulo": "Adversarios e Incertidumbre",
+     "descripcion": "Juegos con adversario: minimax, poda alfa-beta y MCTS",
+     "numerado": true
+    },
+    {
+     "carpeta": "Razonamiento_Probabilistico",
+     "titulo": "Razonamiento Probabilístico",
+     "descripcion": "Bayes, redes bayesianas, inferencia exacta y por muestreo, causalidad, Naive Bayes y modelos ocultos de Markov",
+     "numerado": true
+    },
+    {
+     "carpeta": "Procesos_Decision_Markov",
+     "titulo": "Procesos de Decisión de Markov",
+     "descripcion": "Decisiones secuenciales con azar: iteración del valor, POMDP y aprendizaje por refuerzo",
+     "numerado": true
+    },
+    {
+     "carpeta": "Optimizacion",
+     "titulo": "Búsqueda por Optimización",
+     "descripcion": "Ascenso de colinas, templado simulado, algoritmos genéticos y gradiente",
+     "numerado": true
+    }
+   ]
+  },
+  {
+   "titulo": "Parte II · Machine Learning",
+   "capitulos": [
+    {
+     "carpeta": "Fundamentos_de_ML",
+     "titulo": "Fundamentos Teóricos",
+     "descripcion": "Datos, modelos, pérdidas, evaluación y sobreajuste",
+     "numerado": true
+    },
+    {
+     "carpeta": "Metodologia_Experimental",
+     "titulo": "Metodología Experimental",
+     "descripcion": "Repetir, describir, estimar y comparar con rigor",
+     "numerado": true
+    },
+    {
+     "carpeta": "Modelos_Basicos",
+     "titulo": "Modelos Básicos",
+     "descripcion": "Regresión lineal y logística, kNN, máquinas de vectores soporte y K-medias",
+     "numerado": true
+    },
+    {
+     "carpeta": "Clustering",
+     "titulo": "Clusterización",
+     "descripcion": "Agrupar sin etiquetas: K-medias, DBSCAN, AGNES y mezclas gaussianas",
+     "numerado": true
+    },
+    {
+     "carpeta": "Reduccion_Dimensionalidad",
+     "titulo": "Reducción de Dimensionalidad",
+     "descripcion": "Menos características: PCA, LDA, MDS y t-SNE",
+     "numerado": true
+    },
+    {
+     "carpeta": "Arboles_de_Decision",
+     "titulo": "Árboles de Decisión",
+     "descripcion": "ID3, ganancia de información, poda, bosques y boosting",
+     "numerado": true
+    },
+    {
+     "carpeta": "Recomendacion_Anomalias",
+     "titulo": "Recomendación y Detección de Anomalías",
+     "descripcion": "Factorización de matrices, vecinos y bosques de aislamiento",
+     "numerado": true
+    },
+    {
+     "carpeta": "Diferenciacion_Automatica",
+     "titulo": "Diferenciación Automática",
+     "descripcion": "Derivar programas: modo directo, modo inverso y retropropagación",
+     "numerado": true
+    },
+    {
+     "carpeta": "Redes_Feed_Forward",
+     "titulo": "RN Feed-Forward",
+     "descripcion": "Neuronas, capas y retropropagación",
+     "numerado": true
+    },
+    {
+     "carpeta": "Redes_Convolucionales",
+     "titulo": "RN Convolucionales",
+     "descripcion": "Convolución, pooling y visión por computador",
+     "numerado": true
+    },
+    {
+     "carpeta": "Redes_Generativas",
+     "titulo": "RN Generativas",
+     "descripcion": "Autoencoders, Word2Vec, VAE, GAN y una mirada a la difusión",
+     "numerado": true
+    },
+    {
+     "carpeta": "Transformers",
+     "titulo": "Transformers",
+     "descripcion": "La atención por dentro y un modelo de lenguaje que aprende a escribir",
+     "numerado": true
+    },
+    {
+     "carpeta": "Explicabilidad_Equidad",
+     "titulo": "Explicabilidad y Equidad",
+     "descripcion": "Explicar las predicciones de cualquier modelo y medir si trata igual a todos los grupos",
+     "numerado": true
+    }
+   ]
+  },
+  {
+   "titulo": "Parte III · Agentes Inteligentes",
+   "capitulos": [
+    {
+     "carpeta": "Arquitecturas_de_Agentes",
+     "titulo": "Arquitecturas de Agentes",
+     "descripcion": "Del bucle percibir-decidir-actuar a los agentes reactivos, deliberativos y BDI",
+     "numerado": true
+    },
+    {
+     "carpeta": "Comunicacion_entre_Agentes",
+     "titulo": "Comunicación entre Agentes",
+     "descripcion": "Actos de habla, protocolos, Contract Net y subastas",
+     "numerado": true
+    },
+    {
+     "carpeta": "Sistemas_Multiagente",
+     "titulo": "Sistemas Multiagente",
+     "descripcion": "Teoría de juegos, dilema del prisionero iterado, coaliciones y organizaciones",
+     "numerado": true
+    },
+    {
+     "carpeta": "Sistemas_Complejos",
+     "titulo": "Sistemas Complejos y Emergencia",
+     "descripcion": "Autómatas celulares, bandadas, hormigas, redes y autómatas celulares neuronales",
+     "numerado": true
+    },
+    {
+     "carpeta": "Agentes_basados_en_LLM",
+     "titulo": "Agentes basados en LLM",
+     "descripcion": "Del BDI al LLM: herramientas, ReAct, memoria, RAG y verificación con IA clásica",
+     "numerado": true
+    },
+    {
+     "carpeta": "Sistemas_de_Agentes_LLM",
+     "titulo": "Sistemas de Agentes LLM",
+     "descripcion": "Orquestación, CodeAct, seguridad y evaluación de sistemas con varios agentes LLM",
+     "numerado": true
+    }
+   ]
+  },
+  {
+   "titulo": "Epílogo y apéndices",
+   "banda": true,
+   "capitulos": [
+    {
+     "carpeta": "Epilogo",
+     "titulo": "Epílogo",
+     "descripcion": "De vuelta al agente: aprender y razonar a la vez, y lo que queda abierto",
+     "numerado": false
+    },
+    {
+     "carpeta": "Fundamentos_Matematicos",
+     "titulo": "Fundamentos Matemáticos",
+     "descripcion": "Álgebra lineal, cálculo y probabilidad: lo que usa el libro",
+     "numerado": false,
+     "letra": "A"
+    },
+    {
+     "carpeta": "Programar_en_Julia",
+     "titulo": "Programar en Julia",
+     "descripcion": "Manual rápido del lenguaje, con bloques que se ejecutan como en la consola",
+     "numerado": false,
+     "letra": "B"
+    },
+    {
+     "carpeta": "Graficos_con_Plots",
+     "titulo": "Gráficos con Plots",
+     "descripcion": "Dibujar con Plots.jl y con la librería Vis.jl del libro",
+     "numerado": false,
+     "letra": "C"
+    },
+    {
+     "carpeta": "Instalar_Julia",
+     "titulo": "Instalar Julia, paquetes y entornos",
+     "descripcion": "Julia, VS Code y el entorno de las prácticas",
+     "numerado": false,
+     "letra": "D"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1136 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Agentes basados en LLM
+
+En el capítulo de [Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html) construimos un agente BDI para un robot recolector. Para hacerlo tuvimos que **programar** cada pieza de su razonamiento: cómo revisar las creencias con lo que ve, cómo valorar cada opción (una utilidad que resta al valor de un recurso el coste de llegar), cuándo reconsiderar la intención (la histéresis), cómo planificar la ruta (A*). Todo ese trabajo sirve para ese robot y para ese mundo. Si mañana el robot tuviera que atender a los usuarios de una biblioteca, habría que empezar de cero.
+
+Imagina ahora que, en lugar de programar la deliberación, le **describes** la situación en lenguaje natural a un sistema que ha leído una fracción enorme de todo lo que se ha escrito, y le preguntas qué haría. Esa es la idea de los **agentes basados en grandes modelos de lenguaje** (*Large Language Models*, LLM), que en muy pocos años han pasado de ser una curiosidad a estar en todas partes: asistentes que buscan información y la resumen, programan, rellenan formularios o reservan un viaje. En este capítulo veremos que, por debajo de la novedad, un agente LLM es un agente como los del resto de esta parte: percibe, delibera y actúa en un bucle. Lo que cambia es **con qué** delibera, y eso tiene consecuencias, buenas y malas, en todo lo demás.
+
+El capítulo trata de **un** agente: con qué piensa (el modelo de lenguaje, visto desde fuera), con qué actúa (las herramientas), cómo organiza su ciclo (ReAct), qué recuerda (la memoria) y qué sabe (la recuperación de documentos), y cómo se combina con los algoritmos clásicos y cómo se evalúa. En el capítulo siguiente, [**Sistemas de Agentes LLM**](../Sistemas_de_Agentes_LLM/index.html), veremos qué ocurre cuando colaboran varios. Todo el código está en la librería [`LLM.jl`](../../Julia/IALib/LLM.jl), escrita desde cero, sin ningún paquete de agentes: solo hace falta poder enviar un texto en formato JSON a un servidor.
+
+!!!note: Los ejemplos de este capítulo usan respuestas GRABADAS
+   Un modelo de lenguaje no da siempre la misma respuesta, y no todos tenemos acceso al mismo modelo. Por eso los ejemplos del capítulo usan un `ModeloGrabado`: cada petición se hizo **una vez** al modelo `gemma4:26b` del servidor Llamus de la Universidad, y la respuesta se guardó; al ejecutar el bloque, se reproduce sin conectarse a nada. Lo que ves en los resultados es, por tanto, lo que respondió el modelo real, sin retocar. Si tienes acceso a un modelo (en el fichero de prácticas se explica cómo configurarlo), puedes cambiar `ModeloGrabado("agentes_llm")` por `ModeloAPI()` y comparar: es casi seguro que tus respuestas serán distintas. Si cambias el texto de una pregunta en un bloque, la petición ya no estará grabada: si tienes un modelo configurado (tu `llm.toml`), se le pregunta **en directo**, sin grabar la respuesta, y el bloque lo avisa; si no, el bloque da un error que explica cómo configurarlo.
+
+## Del BDI al LLM
+
+### Un nuevo motor deliberativo
+
+Recordemos el ciclo de un agente BDI del capítulo de [Arquitecturas](../Arquitecturas_de_Agentes/index.html): revisar las creencias con la percepción, generar los deseos, decidir si hay que reconsiderar la intención, deliberar y ejecutar un paso del plan. Cada uno de esos pasos lo escribimos nosotros, para un dominio concreto, con estructuras de datos concretas (un diccionario de recursos, una tupla con la intención, un vector de casillas).
+
+!!!def:#agente-llm Agente basado en un LLM
+   Un **agente basado en un LLM** es un agente cuyo componente deliberativo es un **modelo de lenguaje**: un sistema que recibe un texto (la tarea, lo que el agente ha observado hasta ahora, las acciones que puede realizar) y produce un texto (lo que piensa, qué acción quiere realizar, la respuesta). Un **programa** que rodea al modelo convierte las percepciones en texto, interpreta lo que el modelo escribe como acciones, las ejecuta y le devuelve el resultado, también como texto.
+
+El modelo no puede hacer nada por sí mismo: **solo escribe texto**. Todo lo que el agente hace en el mundo (consultar un dato, mover un robot, enviar un correo) lo hace el programa, que es el que tiene acceso a las **herramientas**. Esa separación es la clave de todo el capítulo:
+
+```diagram
+                .-------------.   pide una herramienta    .--------------------.
+  tarea ------->|     LLM     |-------------------------->|      programa      |
+                |  (delibera) |                           | (valida, ejecuta)  |
+                '------+------'<--------------------------'---------+----------'
+                       |              observación                   |
+                       v                                            v
+                respuesta final                               herramientas
+                                                         (sensores y actuadores)
+```
+
+El bucle es el de siempre, percibir-decidir-actuar: la "percepción" del modelo es la conversación acumulada, "decidir" es generar el texto siguiente y "actuar" es pedir una herramienta.
+
+### Qué se gana y qué se pierde
+
+Si comparamos, pieza a pieza, el agente BDI del recolector con un agente LLM, la diferencia es la **representación**: todo pasa a ser texto.
+
+| Componente | Agente BDI clásico | Agente basado en un LLM |
+|---|---|---|
+| Creencias | Estructuras de datos (un diccionario de recursos vistos) | La conversación: textos con lo que se ha visto y hecho |
+| Deseos | Opciones generadas por un programa, con su utilidad | Objetivos escritos en lenguaje natural (la tarea, las instrucciones) |
+| Deliberación | Un algoritmo (elegir la opción de mayor utilidad, con histéresis) | Predecir el texto siguiente |
+| Planes | Una búsqueda (A*, STRIPS) | Un texto generado ("primero haré..., después...") |
+| Acciones | Un conjunto fijo y conocido | Herramientas descritas en texto, que el modelo pide por su nombre |
+| Conocimiento del dominio | El que programamos | El que el modelo aprendió de sus textos de entrenamiento |
+
+Lo que se **gana** es enorme:
+
+* **Generalidad**: el mismo agente sirve para un robot, una biblioteca o una agenda; basta con cambiar la descripción de la tarea y las herramientas.
+* **Lenguaje natural**: la tarea se da como se le daría a una persona, sin formalizarla, y el agente puede explicar lo que hace con palabras.
+* **Conocimiento del mundo**: el modelo sabe, sin que nadie se lo programe, que un recurso de $30$ vale más que uno de $3$, que la batería hay que cuidarla o que París es la capital de Francia.
+* **Flexibilidad ante lo imprevisto**: un programa clásico falla ante una situación que su diseñador no previó; un LLM siempre produce *alguna* respuesta, a menudo razonable.
+
+Lo que se **pierde** es justo lo que hacía fiables a los agentes clásicos:
+
+* **Garantías**: A* con una heurística admisible encuentra el camino óptimo, la iteración de valores converge a la política óptima, la resolución es correcta. De un LLM no se puede demostrar nada de eso: puede equivocarse en cualquier paso, y con total aplomo.
+* **Reproducibilidad**: la misma pregunta puede dar respuestas distintas.
+* **Transparencia**: podemos leer lo que el modelo escribe sobre su razonamiento, pero no tenemos ninguna garantía de que eso sea lo que de verdad ha determinado su respuesta.
+* **Coste**: cada decisión es una llamada a un modelo de miles de millones de parámetros, que tarda segundos y consume energía. El agente BDI del recolector decide en microsegundos.
+
+Gran parte del capítulo consiste en ver cómo se recuperan algunas de esas propiedades **alrededor** del modelo: validando lo que produce, limitando lo que puede hacer, dándole la información que necesita y, cuando se puede, dejando que un algoritmo clásico verifique o complete su trabajo.
+
+## Un LLM visto desde fuera
+
+Para construir agentes no hace falta saber cómo está hecho un LLM por dentro (eso se ve en el capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html#los_modelos_generativos_actuales_transformers_y_difusi%C3%B3n/modelos_de_lenguaje), con el mecanismo de atención y los Transformers), pero sí entender **qué hace**: qué recibe, qué devuelve y de qué depende lo que devuelve. Esta sección es autocontenida.
+
+### Tokens y el siguiente token
+
+Un modelo de lenguaje no trabaja con letras ni con palabras, sino con **tokens**: trozos de texto de un **vocabulario** fijo, de decenas a cientos de miles de elementos, que incluye palabras frecuentes completas ("agente"), trozos de palabras ("recolect", "ores") y signos ^[El vocabulario se construye antes de entrenar el modelo, con algoritmos como la **codificación por pares de bytes** (*byte-pair encoding*): se empieza con los caracteres y se fusionan una y otra vez los dos símbolos que aparecen juntos más a menudo. En inglés, un token tiene, de media, unos $4$ caracteres; en español, algo menos, porque los vocabularios se construyen con más texto en inglés.]. Un texto es, para el modelo, una secuencia de tokens $x_1, x_2, \dots, x_n$.
+
+!!!def:#modelo-lenguaje Modelo de lenguaje autorregresivo
+   Un **modelo de lenguaje** asigna una probabilidad a cada secuencia de tokens. Un modelo **autorregresivo** lo hace descomponiéndola, con la regla de la cadena, en la probabilidad de cada token dados los anteriores:
+   $$p(x_1, \dots, x_n) = \prod_{t=1}^{n} p(x_t \mid x_1, \dots, x_{t-1})$$
+   Para **generar** texto, se parte de un texto inicial (el *prompt*) y se repite: calcular la distribución $p(x_t \mid x_{<t})$ del token siguiente, **elegir** un token de esa distribución, añadirlo al texto.
+
+Todo lo que hace un LLM, desde responder una pregunta hasta pedir una herramienta, es repetir ese paso: **predecir el siguiente token**. No hay un módulo de razonamiento ni una base de datos de hechos aparte; si el modelo "sabe" que París es la capital de Francia es porque, tras "La capital de Francia es", el token más probable es "París".
+
+### Un LLM de juguete
+
+Podemos construir un modelo de lenguaje con lo que ya sabemos. Las [cadenas de Markov](../Razonamiento_Probabilistico/index.html#razonar_en_el_tiempo/cadenas_de_markov) del capítulo de Razonamiento Probabilístico describen secuencias en las que el estado siguiente solo depende del actual. Si el "estado" son las **últimas $k$ palabras**, una cadena de Markov es un modelo de lenguaje: $p(x_t \mid x_{<t}) \approx p(x_t \mid x_{t-k}, \dots, x_{t-1})$, y esas probabilidades se estiman **contando**, en un texto de entrenamiento, qué palabra sigue a cada secuencia de $k$ palabras ^[Es la idea con la que Claude Shannon inauguró la teoría de la información: en *A Mathematical Theory of Communication* [@shannon1948] generó a mano frases "en inglés" eligiendo cada palabra según la anterior, con un libro abierto al azar como fuente de estadísticas. Los modelos de $n$-gramas, que son esto mismo con técnicas para las secuencias no vistas, fueron la base del reconocimiento de voz y de la traducción automática hasta la década de 2010.].
+
+`ModeloMarkov(texto; orden = k)` hace exactamente eso, con palabras y signos de puntuación como tokens. Lo entrenamos con el texto de los cuatro primeros capítulos de esta parte (unos $37\,000$ tokens, contando los signos de puntuación, sin el código ni las fórmulas).
+
+!!!code: Pruébalo: un modelo de lenguaje que cuenta
+   `distribucion_siguiente(modelo, contexto)` da la probabilidad de cada palabra siguiente tras las dos últimas palabras del contexto. Tras "el agente", la más probable es "basado" (de "el agente basado en objetivos", "basado en utilidad"...), pero hay muchas más opciones.
+
+   ~~~~ Julia live
+   include("LLM.jl")             # agentes basados en LLM (carga también Prob.jl)
+
+   # El texto de entrenamiento: los cuatro primeros capítulos de esta parte, sin código, fórmulas ni marcas
+   function solo_texto(pagina)
+       t = read(pagina, String)
+       t = replace(t, r"(?s)~~~~.*?~~~~" => " ", r"(?s)```.*?```" => " ")      # código y diagramas
+       t = replace(t, r"\[([^\]]*)\]\([^)]*\)" => s"\1")                         # enlaces: solo su texto
+       t = replace(t, r"\^\[[^\]]*\]" => " ", r"\$[^$]*\$" => " ", r"<[^>]+>" => " ",   # notas, fórmulas, HTML
+                   r"!!!\S*" => " ", r"[*`#_]" => "")                            # marcas de markdeep
+       return t
+   end
+   temas = ["Arquitecturas_de_Agentes", "Comunicacion_entre_Agentes", "Sistemas_Multiagente", "Sistemas_Complejos"]
+   texto = join([solo_texto(joinpath(@__DIR__, "..", "..", "Temas", t, "index.html")) for t in temas], " ")
+   println(length(tokens_texto(texto)), " tokens de entrenamiento")
+
+   juguete = ModeloMarkov(texto; orden = 2)
+   println(length(juguete.siguientes), " contextos distintos de dos palabras\n")
+   d = distribucion_siguiente(juguete, "el agente")
+   println(length(d), " palabras posibles tras \"el agente\"; las más probables:")
+   for (palabra, p) in sort(collect(d); by = x -> -x[2])[1:8]
+       println("  ", rpad(palabra, 12), round(p, digits = 3))
+   end
+   ~~~~
+
+### Temperatura y muestreo
+
+Una vez calculada la distribución del token siguiente, hay que **elegir** uno. Elegir siempre el más probable (decodificación **voraz**) da textos repetitivos, que tienden a entrar en bucles; elegirlo al azar con las probabilidades del modelo da textos más variados, pero a veces incoherentes. La **temperatura** permite moverse entre los dos extremos.
+
+!!!def:#temperatura Muestreo con temperatura
+   Dadas las probabilidades $p_i$ de los tokens posibles, el muestreo con **temperatura** $T > 0$ elige el token $i$ con probabilidad
+   $$q_i = \frac{p_i^{1/T}}{\sum_j p_j^{1/T}}$$
+   Con $T = 1$ se usan las probabilidades del modelo; con $T < 1$ la distribución se **concentra** en los tokens más probables, y en el límite $T \to 0$ se elige siempre el más probable; con $T > 1$ se **aplana**, y los tokens poco probables ganan peso.
+
+Un LLM calcula sus probabilidades con un softmax de unas puntuaciones $z_i$ (los *logits*), $p_i \propto e^{z_i}$, y la temperatura se aplica dividiendo las puntuaciones: $q_i \propto e^{z_i / T} = (e^{z_i})^{1/T} \propto p_i^{1/T}$. Es la misma fórmula ^[Se usan también otras dos formas de recortar la distribución antes de muestrear: **top-$k$** (solo se consideran los $k$ tokens más probables) y **top-$p$** o muestreo de núcleo (solo los más probables hasta acumular una probabilidad $p$, por ejemplo $0{,}9$). Las tres se combinan a menudo.]. Es, además, la misma idea que la temperatura del [templado simulado](../Optimizacion/index.html) del capítulo de Optimización: a temperatura alta se explora, a temperatura baja se explota lo que parece mejor.
+
+!!!code: Pruébalo: el efecto de la temperatura
+   La distribución de la palabra siguiente tras "el agente" con tres temperaturas (solo las seis palabras más probables), y cuatro continuaciones del mismo comienzo, de $25$ palabras, con temperaturas crecientes. Con $T = 0$ el texto es siempre el mismo; al subir la temperatura aparecen combinaciones cada vez más extrañas. Ninguna tiene sentido más allá de unas pocas palabras: el modelo solo "ve" las dos últimas.
+
+   ~~~~ Julia live
+   include("Vis.jl")             # los dibujos (dibujar_distribucion)
+   p1 = distribucion_siguiente(juguete, "el agente"; temperatura = 1.0)
+   principales = first.(sort(collect(p1); by = x -> -x[2])[1:6])
+   series = ["T = $T" => (d = distribucion_siguiente(juguete, "el agente"; temperatura = T);
+                          Dict(w => d[w] for w in principales)) for T in (0.5, 1.0, 2.0)]
+   for T in (0.0, 0.5, 1.0, 2.0)
+       println("T = $T: ", continuar(juguete, "el agente"; palabras = 25, temperatura = T), "\n")
+   end
+   dibujar_distribucion(series; titulo = "Palabra siguiente tras \"el agente\"")
+   ~~~~
+
+### La ventana de contexto
+
+Nuestro modelo de juguete solo tiene en cuenta las dos últimas palabras: su **ventana de contexto** es de dos palabras. ¿Por qué no usar diez? Porque, con un texto de entrenamiento finito, casi todas las secuencias de diez palabras aparecen **una sola vez**, y el modelo se limita a copiar el texto original. Contar no generaliza: dos contextos que significan lo mismo con palabras distintas son, para la cadena de Markov, completamente distintos.
+
+!!!code: Pruébalo: más contexto, más copia
+   Para cada orden $k$, cuántos contextos distintos hay y qué fracción tiene una única continuación posible. Con $k = 4$, el $98\,\%$: el modelo ya no genera, **recita**. Lo comprobamos generando $40$ palabras y buscando en el texto de entrenamiento cada secuencia de seis palabras generada.
+
+   ~~~~ Julia live
+   for k in 1:4
+       m = ModeloMarkov(texto; orden = k)
+       unica = count(c -> length(c) == 1, values(m.siguientes)) / length(m.siguientes)
+       println("orden $k: ", rpad(length(m.siguientes), 6), " contextos, ", round(Int, 100 * unica), " % con una sola continuación")
+   end
+   original = join(tokens_texto(texto), " ")
+   for k in (2, 4)
+       generado = tokens_texto(continuar(ModeloMarkov(texto; orden = k), "el agente basado en"; palabras = 40))
+       trozos = [join(generado[i:i+5], " ") for i in 1:length(generado)-5]
+       copiados = count(t -> occursin(t, original), trozos)
+       println("\nOrden $k: ", join(generado, " "))
+       println("   → ", copiados, " de ", length(trozos), " secuencias de seis palabras están en el texto original")
+   end
+   ~~~~
+
+Un LLM resuelve los dos problemas a la vez. En lugar de contar, **aprende** una función $p(x_t \mid x_{<t})$ con una red neuronal, en la que cada token se representa por un vector (su *embedding*, como los de Word2Vec) y en la que contextos parecidos dan predicciones parecidas aunque no compartan palabras: así generaliza. Y gracias al mecanismo de **atención** puede tener en cuenta **todo** el contexto, no solo los últimos tokens.
+
+!!!def:#ventana Ventana de contexto
+   La **ventana de contexto** de un modelo de lenguaje es el número máximo de tokens que puede tener en cuenta a la vez: el texto de entrada más el que genera. Lo que no cabe en la ventana, para el modelo, **no existe**.
+
+Las ventanas de los LLM actuales van de unos miles a más de un millón de tokens ^[Que quepa no significa que se use bien: varios estudios han mostrado que los modelos aprovechan peor la información situada en el centro de un contexto muy largo que la del principio o la del final [@liu2024].]. Son enormes comparadas con nuestras dos palabras, pero siguen siendo **finitas**, y cada token de la ventana se paga (en tiempo y en dinero). Para un agente, la ventana es su **memoria de trabajo**: todo lo que necesite saber para decidir tiene que estar ahí. Volveremos a ello en la sección de memoria.
+
+### Mensajes y roles
+
+Un LLM preentrenado solo sabe continuar textos. Los modelos que usamos como asistentes están, además, **ajustados** para seguir instrucciones y mantener conversaciones ^[Es el ajuste fino con instrucciones y con preferencias humanas (RLHF) del capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html#los_modelos_generativos_actuales_transformers_y_difusi%C3%B3n/los_grandes_modelos_de_lenguaje_llm).]. Para ello, la entrada no es un texto suelto, sino una lista de **mensajes**, cada uno con un **rol**:
+
+* `system` (**sistema**): las instrucciones generales: quién es el asistente, cómo debe responder, qué herramientas tiene. El usuario normalmente no las ve.
+* `user` (**usuario**): lo que dice el usuario (o, en un agente, el programa).
+* `assistant` (**asistente**): lo que ha respondido el modelo en turnos anteriores.
+* `tool` (**herramienta**): el resultado de una herramienta que el modelo pidió.
+
+Internamente, la lista de mensajes se convierte en **un solo texto** con marcas especiales que separan los turnos, y el modelo lo continúa a partir de la marca que abre el turno del asistente. Esto tiene una consecuencia fundamental:
+
+!!!att: El modelo no recuerda nada
+   Un LLM **no tiene memoria entre peticiones**. En cada petición hay que enviarle la conversación **completa**, desde el principio. Lo que parece una conversación con memoria es un programa que guarda los mensajes y los reenvía todos en cada turno.
+
+### La API de un modelo
+
+Los servidores de modelos (comerciales como OpenAI, Anthropic o Google, o propios como Ollama o vLLM) se usan a través de una **API** web: se envía una petición HTTP con un cuerpo en formato **JSON** y se recibe otro JSON con la respuesta. Casi todos aceptan el formato de *chat completions* de OpenAI, que se ha convertido en un estándar de hecho, y es el que usa `ModeloAPI` de la librería. El cuerpo de la petición lleva el nombre del modelo, los mensajes y los parámetros de generación, como la temperatura; la respuesta trae el mensaje generado y lo que ha costado, en tokens.
+
+!!!code: Pruébalo: lo que viaja por la red
+   Lo que enviaría `ModeloAPI` para una pregunta con instrucciones de sistema, y cómo lee la librería una respuesta típica del servidor (escrita aquí a mano) con `respuesta_de_json`. No se conecta a ningún servidor.
+
+   ~~~~ Julia live
+   mensajes = [sistema("Eres un profesor de Inteligencia Artificial. Responde en una frase."),
+               usuario("¿Qué es un agente?")]
+   cuerpo = Dict("model" => "gemma4:26b", "messages" => mensajes, "temperature" => 0.2)
+   println("PETICIÓN (POST a .../chat/completions):\n", JSON.json(cuerpo, 2))
+
+   recibido = """{"choices": [{"message": {"role": "assistant",
+                    "content": "Un agente es un sistema que percibe su entorno y actúa sobre él."}}],
+                  "usage": {"prompt_tokens": 38, "completion_tokens": 17}}"""
+   r = respuesta_de_json(JSON.parse(recibido))
+   println("\nRESPUESTA: ", r.texto, "\n(", r.tokens_entrada, " tokens de entrada, ", r.tokens_salida, " de salida)")
+   ~~~~
+
+En la librería, todos los modelos responden a la misma función, `responder(modelo, mensajes; temperatura, ...)`, que devuelve una `RespuestaLLM` con el texto, las herramientas que pide (si pide alguna), su razonamiento interno (si el modelo lo da por separado) y los tokens. Hay cuatro tipos de modelo: `ModeloAPI` (uno de verdad, en un servidor), `ModeloGrabado` (reproduce respuestas grabadas), `ModeloMarkov` (el de juguete) y `ModeloGuion` (con las respuestas escritas a mano, para entender el bucle de un agente sin ningún modelo). Como el resto de la librería solo usa `responder`, todo funciona con cualquiera de los cuatro.
+
+!!!code: Pruébalo: la primera pregunta a un modelo de verdad
+   El modelo grabado y una pregunta suelta, con temperatura $0$. El modelo, `gemma4:26b`, es un modelo **razonador**: antes de responder genera un razonamiento interno (en inglés, aunque le preguntemos en español), que el servidor devuelve aparte y que la librería guarda en `pensamiento`. Mira cuántos tokens de salida ha gastado para una respuesta de una frase.
+
+   ~~~~ Julia live
+   modelo = ModeloGrabado("agentes_llm")      # las respuestas grabadas de gemma4:26b
+   r = responder(modelo, [usuario("¿Qué es un agente racional? Responde en una frase.")]; temperatura = 0.0)
+   println(r.texto)
+   println("\nRazonamiento interno (", length(r.pensamiento), " caracteres), comienza así:\n", first(r.pensamiento, 400), "…")
+   println("\n", r.tokens_entrada, " tokens de entrada, ", r.tokens_salida, " de salida, ", round(r.segundos, digits = 1), " segundos")
+   ~~~~
+
+## Prompting y salida estructurada
+
+Lo que se le envía al modelo (el *prompt*) es la única forma de programarlo. Escribir buenos *prompts* es, en buena parte, un oficio empírico, pero hay unas pocas técnicas que funcionan casi siempre y que un agente usa continuamente.
+
+### Instrucciones de sistema
+
+El mensaje de **sistema** fija el papel, el tono, el formato y las restricciones de todas las respuestas. Para un agente es el equivalente de su **diseño**: ahí se le dice qué tarea tiene, qué herramientas puede usar y qué no debe hacer nunca.
+
+!!!code: Pruébalo: la misma pregunta con tres instrucciones de sistema
+   La misma pregunta, con temperatura $0$, y tres mensajes de sistema distintos. El contenido es parecido; la forma cambia por completo.
+
+   ~~~~ Julia live
+   pregunta = "¿Qué es la temperatura de un modelo de lenguaje?"
+   for instr in ["Responde en una sola frase, para un niño de diez años.",
+                 "Responde en una sola frase, con el vocabulario técnico de un artículo científico.",
+                 "Responde solo con un haiku: tres versos de 5, 7 y 5 sílabas."]
+       println("SISTEMA: ", instr, "\n", pedir(modelo, pregunta; sistema = instr, temperatura = 0.0), "\n")
+   end
+   ~~~~
+
+### Ejemplos en el prompt
+
+Una de las sorpresas de los primeros LLM fue que aprenden una tarea a partir de **unos pocos ejemplos** escritos en el propio *prompt*, sin cambiar ningún parámetro del modelo ^[{@brown2020}: el artículo de GPT-3. Lo llamaron **aprendizaje en contexto** (*in-context learning*).]. Es lo que se llama ***few-shot prompting*** (frente a *zero-shot*, sin ejemplos). Los ejemplos se escriben como turnos anteriores de la conversación: un mensaje del usuario y la respuesta "del asistente" que querríamos, aunque nunca la haya escrito el modelo. Son especialmente útiles para fijar un **formato** que sería largo de explicar.
+
+!!!code: Pruébalo: sin ejemplos y con dos ejemplos
+   Queremos traducir órdenes en español a los movimientos del robot recolector (`arriba`, `abajo`, `izquierda`, `derecha`), uno por casilla. Sin ejemplos, el modelo tiene que adivinar el formato; con dos ejemplos, lo copia.
+
+   ~~~~ Julia live
+   orden = "Ve dos casillas a la derecha, luego sube una y después vuelve una a la izquierda."
+   println("SIN EJEMPLOS:\n", pedir(modelo, "Traduce a movimientos del robot: " * orden; temperatura = 0.0))
+   conversacion = [sistema("Traduces órdenes en español a movimientos de un robot en una rejilla."),
+                   usuario("Avanza tres casillas a la izquierda."), asistente("izquierda izquierda izquierda"),
+                   usuario("Baja una casilla y luego ve a la derecha dos veces."), asistente("abajo derecha derecha"),
+                   usuario(orden)]
+   println("\nCON DOS EJEMPLOS:\n", responder(modelo, conversacion; temperatura = 0.0).texto)
+   ~~~~
+
+### Salida estructurada: validar y reintentar
+
+Para que un **programa** pueda usar lo que dice el modelo (y no solo mostrarlo a una persona), la respuesta tiene que tener un formato fijo, que se pueda leer sin ambigüedad. El más usado es un objeto **JSON** con unos campos determinados.
+
+!!!alg:#pedir-json Salida estructurada con validación
+   1. Pedir al modelo la respuesta como un objeto JSON, describiendo cada campo: su nombre, su tipo y, si es el caso, los valores permitidos.
+   2. Buscar el objeto JSON en la respuesta y **validarlo**: que estén todos los campos, con el tipo correcto y un valor permitido.
+   3. Si no es válido, devolverle al modelo **la lista de errores** y pedirle que lo corrija; repetir hasta un número máximo de intentos.
+
+El modelo no siempre obedece: puede rodear el JSON de explicaciones, olvidar un campo o inventarse una categoría. El paso 3 es una idea que veremos una y otra vez en este capítulo: **un error se le devuelve al modelo como información**, y casi siempre sabe corregirlo ^[Muchas APIs permiten, además, pasar el esquema JSON y obligan al modelo a respetarlo durante la generación, descartando en cada paso los tokens que lo violarían (**decodificación restringida**). La librería pide solo el modo JSON y valida después, que funciona con cualquier servidor.]. `pedir_json(modelo, instruccion, campos)` implementa el [[#pedir-json]].
+
+!!!code: Pruébalo: validar y reintentar, sin modelo
+   Para ver el mecanismo sin depender de lo que haga el modelo, usamos un `ModeloGuion`, cuyas respuestas escribimos a mano. La primera respuesta tiene tres errores; la segunda es correcta. Mira qué se le envía al "modelo" en el segundo intento: su respuesta errónea y la lista de errores.
+
+   ~~~~ Julia live
+   campos = [Campo("categoria"; opciones = ["tutoría", "examen", "prácticas", "otro"]),
+             Campo("urgente", :booleano),
+             Campo("resumen"; descripcion = "el mensaje resumido en una frase")]
+   guion = ModeloGuion("Claro, aquí lo tienes: {\"categoria\": \"exámenes\", \"urgente\": \"sí\"}",
+                       "{\"categoria\": \"examen\", \"urgente\": true, \"resumen\": \"Pregunta por la revisión.\"}")
+   r = pedir_json(guion, "Clasifica: ¿cuándo es la revisión del examen?", campos)
+   for (k, e) in enumerate(r.errores)
+       println("Intento $k, errores: ", join(e, "; "))
+   end
+   println("Intento $(r.intentos): ", r.valor)
+   println("\nLo que recibió el modelo en el segundo intento:")
+   for m in guion.recibidos[end]
+       println("  [", m["role"], "] ", replace(m["content"], '\n' => " / "))
+   end
+   ~~~~
+
+!!!code: Pruébalo: un clasificador de mensajes
+   Ahora con el modelo grabado. `clasificar` convierte cualquier mensaje de un estudiante en un objeto con tres campos que un programa puede usar (para ordenar el correo del profesor, por ejemplo). Lo usaremos otra vez al final del capítulo, para evaluarlo.
+
+   ~~~~ Julia live
+   clasificar(texto) = pedir_json(modelo, "Clasifica este mensaje de un estudiante al profesor de la asignatura:\n\n" * texto, campos)
+   consultas = ["Buenas, no puedo ir a la tutoría del jueves, ¿podría atenderme el viernes por la mañana?",
+                "Mañana es el examen y no encuentro en qué aula es. ¡Ayuda!",
+                "En la práctica de búsqueda, A* me da un camino más largo que BFS. ¿Es normal?"]
+   for c in consultas
+       r = clasificar(c)
+       println(c, "\n  → ", r.valor, "   (", r.intentos, r.intentos == 1 ? " intento)\n" : " intentos)\n")
+   end
+   ~~~~
+
+### Formato no es veracidad
+
+La validación comprueba la **forma** de la respuesta, no que su contenido sea **verdad**. Peor aún: un esquema que exige un dato **obliga** al modelo a dar uno, lo sepa o no.
+
+!!!code: Pruébalo: un dato que el modelo no puede saber
+   Le pedimos un número que no puede conocer (no está publicado en ningún sitio que haya podido leer). Primero, con un esquema que exige el número y su fuente; después, con un campo más que le permite decir que no lo sabe.
+
+   ~~~~ Julia live
+   dato = "¿Cuántos estudiantes se matricularon en la asignatura de Inteligencia Artificial del grado en " *
+          "Ingeniería de Computadores de la Universidad de Sevilla en el curso 2024-25?"
+   r = pedir_json(modelo, dato, [Campo("estudiantes", :entero), Campo("fuente"; descripcion = "de dónde sale el dato")])
+   println("Sin escapatoria: ", r.valor)
+   r = pedir_json(modelo, dato, [Campo("lo_sabes", :booleano; descripcion = "false si no conoces el dato con seguridad"),
+                                 Campo("estudiantes", :entero; descripcion = "0 si no lo sabes"),
+                                 Campo("fuente"; descripcion = "de dónde sale el dato")])
+   println("Con escapatoria: ", r.valor)
+   ~~~~
+
+En este caso, el modelo se ha portado bien: en los dos casos ha respondido $0$ y ha explicado en la fuente que no tiene el dato. Pero fíjate en lo que ha tenido que hacer para cumplir el formato del primer esquema: escribir un **número** que no significa lo que dice el campo. Un programa que lea `estudiantes` sin mirar `fuente` concluirá que la asignatura no tuvo ningún alumno. Con el segundo esquema, el programa puede comprobar `lo_sabes` antes de usar el número. La lección es general: si el formato no deja expresar "no lo sé", el modelo tendrá que responder **algo**, y un programa no distingue un dato de un relleno. (Y no siempre se porta tan bien: en la sección de límites veremos que, ante otras preguntas, inventa sin avisar.)
+
+## Herramientas: los sensores y actuadores
+
+### El modelo pide, el programa ejecuta
+
+Un LLM solo puede escribir. Para que consulte un dato que no conoce, haga un cálculo exacto o cambie algo en el mundo, hay que darle **herramientas**.
+
+!!!def:#herramienta Herramienta
+   Una **herramienta** es una función del programa que el modelo puede pedir que se ejecute. Se le describe al modelo con un **esquema**: su nombre, para qué sirve y qué parámetros recibe, con su tipo. Cuando el modelo quiere usarla, responde con una **llamada**: el nombre de la herramienta y los valores de sus argumentos. El **programa** decide si la ejecuta y le devuelve el resultado como una **observación**.
+
+En la terminología de los agentes, las herramientas son a la vez los **sensores** (las que consultan: buscar en un catálogo, leer un fichero, mirar la temperatura) y los **actuadores** (las que cambian algo: reservar un libro, enviar un correo, mover un robot). Las APIs de los modelos tienen un mecanismo específico para esto (*tool calling* o *function calling*) ^[El artículo que popularizó la idea es {@schick2023}. Hoy todos los modelos comerciales y la mayoría de los abiertos están entrenados para usar herramientas.]: las herramientas se envían con la petición, y la respuesta trae, además del texto, una lista de llamadas.
+
+La frase "el modelo **pide**, el programa **ejecuta**" es el principio de diseño más importante de un agente LLM. El programa es un **punto de control** entre lo que el modelo quiere hacer y lo que de verdad ocurre, y ahí es donde se colocan todas las protecciones:
+
+* **Validar** los argumentos: que estén los obligatorios, con el tipo correcto y un valor permitido. Un error no detiene al agente: se le devuelve como observación, para que se corrija.
+* **Limitar** lo que puede hacer cada herramienta: una calculadora que evalúa expresiones aritméticas, no cualquier código.
+* **Confirmar** las acciones que cambian algo: un humano (o una regla) debe aprobarlas antes de ejecutarlas.
+
+!!!code: Pruébalo: una herramienta, su esquema y su validación
+   Una calculadora. Su función solo acepta expresiones aritméticas: `evaluar_aritmetica` analiza el texto con `Meta.parse` y recorre el árbol aceptando números, operaciones y unas pocas funciones; cualquier otra cosa es un error. Mira el esquema, que es lo único que el modelo sabe de la herramienta, y lo que devuelve `ejecutar` (que valida y ejecuta) en cuatro casos: uno correcto, uno con un argumento mal nombrado, uno con un error matemático y uno con código que borraría una carpeta.
+
+   ~~~~ Julia live
+   calc = Herramienta("calculadora", "Evalúa una expresión aritmética y devuelve su valor.",
+                      Parametro("expresion", :texto, "La expresión, por ejemplo 2 * (3 + 4)")) do expresion
+       string(evaluar_aritmetica(expresion))
+   end
+   println(JSON.json(esquema(calc), 2), "\n")
+   for argumentos in [Dict("expresion" => "2 * (3 + 4)"), Dict("expr" => "2 + 2"),
+                      Dict("expresion" => "sqrt(-1)"), Dict("expresion" => "rm(\"mis_practicas\"; recursive = true)")]
+       println(JSON.json(argumentos), "  →  ", ejecutar(calc, argumentos))
+   end
+   ~~~~
+
+La última llamada muestra por qué no se debe ejecutar sin más lo que escribe el modelo: con `eval(Meta.parse(expresion))`, una calculadora sería una puerta abierta a cualquier cosa, y el texto que llega al modelo no siempre lo escribe un usuario de buena fe (puede venir de una página web o de un documento).
+
+!!!code: Pruébalo: el modelo decide si usa la herramienta
+   Dos cuentas con la calculadora disponible. `react` es el bucle de un agente, que veremos en la sección siguiente; `mostrar_traza` enseña lo que ha pasado: el razonamiento interno del modelo (marcado como "interno"), las acciones que pide, las observaciones y la respuesta final. La herramienta está disponible, pero **es el modelo el que decide** si la usa.
+
+   ~~~~ Julia live
+   for tarea in ["¿Cuánto es 234 * 17 + 5?", "¿Cuánto es 123456789 * 987654321?"]
+       println("TAREA: ", tarea)
+       mostrar_traza(react(modelo, tarea; herramientas = [calc]))
+       println()
+   end
+   ~~~~
+
+En las dos cuentas el modelo ha usado la calculadora, incluso en la primera, que podría haber hecho de cabeza ($234 \cdot 17 + 5 = 3983$). Otros modelos, o este mismo con otras instrucciones, hacen las cuentas fáciles sin la herramienta, y a veces se equivocan. Observa también que la respuesta final del segundo caso escribe el resultado con puntos de millar: el modelo **reescribe** la observación a su manera, y no siempre de forma exacta.
+
+### Herramientas que cambian el mundo
+
+Las herramientas de **lectura** se pueden ejecutar sin mucho riesgo: lo peor que puede pasar es que el modelo lea algo inútil. Las de **escritura** (borrar, enviar, comprar, reservar) son otra cosa: un error, o una instrucción maliciosa escondida en un documento que el agente ha leído, puede tener consecuencias reales. En la librería, una herramienta se marca con `escritura = true`, y `react` recibe un argumento `confirmar` que decide qué hacer con ellas: ejecutarlas (`:auto`), no ejecutarlas nunca (`:denegar`), preguntar por teclado (`:preguntar`) o consultar una función que decide. Es el **humano en el bucle** (*human in the loop*).
+
+!!!code: Pruébalo: reservar un libro, con y sin permiso
+   Un catálogo de tres libros, una herramienta de lectura (`buscar_libros`) y una de escritura (`reservar_libro`). Primero, el agente intenta reservar con un "humano" que lo deniega todo (una función que escribe la petición y responde que no): la herramienta no se ejecuta, y el modelo recibe como observación que no se le ha permitido. Después, con permiso automático para todo.
+
+   ~~~~ Julia live
+   catalogo = Dict("L1" => (titulo = "Redes neuronales desde cero", disponible = false),
+                   "L2" => (titulo = "Aprendizaje profundo", disponible = true),
+                   "L3" => (titulo = "Agentes inteligentes y sistemas multiagente", disponible = true))
+   reservas = String[]
+   buscar = Herramienta("buscar_libros", "Busca en el catálogo de la biblioteca los libros cuyo título contiene un texto.",
+                        Parametro("texto", :texto, "Una o varias palabras del título")) do texto
+       hallados = ["$cod: $(l.titulo) ($(l.disponible ? "disponible" : "prestado"))"
+                   for (cod, l) in catalogo if occursin(lowercase(texto), lowercase(l.titulo))]
+       isempty(hallados) ? "No hay ningún libro con ese texto en el título." : join(sort(hallados), "\n")
+   end
+   reservar = Herramienta("reservar_libro", "Reserva un libro para el usuario.",
+                          Parametro("codigo", :texto, "El código del libro, por ejemplo L1"); escritura = true) do codigo
+       haskey(catalogo, codigo) || return "No existe el libro $codigo."
+       push!(reservas, codigo)
+       return "Reservado $codigo: $(catalogo[codigo].titulo)."
+   end
+
+   humano(h, argumentos) = (println("   [¿Permitir $(h.nombre)($(JSON.json(argumentos)))? → NO]"); false)
+   r = react(modelo, "Resérvame algún libro sobre redes neuronales."; herramientas = [buscar, reservar], confirmar = humano)
+   mostrar_traza(r)
+   println("Reservas: ", reservas, "\n")
+   r = react(modelo, "Resérvame algún libro sobre agentes."; herramientas = [buscar, reservar], confirmar = :auto)
+   mostrar_traza(r)
+   println("Reservas: ", reservas)
+   ~~~~
+
+En el primer intento, el agente busca, encuentra el libro (que está prestado, pero se puede reservar) y pide `reservar_libro`; el "humano" lo deniega, la herramienta **no se ejecuta** (`Reservas` sigue vacío) y el modelo explica lo ocurrido. En el segundo, con permiso automático, el resultado es quizá inesperado: el modelo **no** reserva, sino que encuentra el libro y pregunta al usuario si quiere que lo reserve. Es una prudencia aprendida en su entrenamiento: ante una acción que cambia algo, confirmar antes. Que el modelo sea prudente no sustituye a la confirmación del programa (otro modelo, u otra petición, no lo será), pero muestra que el comportamiento de un agente LLM ante las acciones de escritura no es solo cosa del programa.
+
+!!!note: El código como acción
+   Hasta aquí, cada acción del agente es **una llamada** a una herramienta. Una alternativa muy potente es dejar que el modelo escriba **un programa** (en Python, en Julia...) que combine las herramientas con bucles, condiciones y variables, y ejecutarlo: es la idea de **CodeAct** ^[{@wang2024}.]. Una sola acción puede hacer el trabajo de muchas llamadas, pero ejecutar código escrito por un modelo es exactamente lo que la calculadora de este capítulo se niega a hacer. Lo veremos en el capítulo siguiente, [**Sistemas de Agentes LLM**](../Sistemas_de_Agentes_LLM/index.html), junto con las técnicas para hacerlo con seguridad (un proceso aparte, un tiempo límite, un análisis previo del código).
+
+## El bucle ReAct
+
+### Razonar y actuar
+
+Con un modelo que piensa y unas herramientas que actúan ya podemos cerrar el bucle del agente. La forma más extendida de hacerlo se llama **ReAct**, de *Reasoning + Acting* ^[{@yao2023}. Comparaban tres formas de usar un LLM: solo razonar (el modelo piensa y responde, sin herramientas), solo actuar (usa herramientas sin escribir su razonamiento) y alternar las dos cosas, que superaba siempre a solo actuar y, en algunas tareas, también a solo razonar; los mejores resultados los daba combinar ReAct con la cadena de pensamiento.].
+
+!!!alg:#react El bucle ReAct
+   Con una tarea, unas herramientas y un límite de pasos:
+   1. Enviar al modelo las instrucciones, la descripción de las herramientas, la tarea y todo lo ocurrido hasta ahora.
+   2. El modelo **razona** (escribe lo que piensa) y elige una **acción**: pedir una herramienta, o dar la **respuesta final**.
+   3. Si es la respuesta final, terminar.
+   4. Si pide una herramienta, el programa la valida, la ejecuta y añade el resultado a la conversación como una **observación**. Volver al paso 1.
+   5. Si se agota el límite de pasos sin respuesta final, terminar con un fallo.
+
+Si lo comparamos con el ciclo BDI del capítulo de Arquitecturas, la correspondencia es casi exacta:
+
+| Ciclo BDI | Bucle ReAct |
+|---|---|
+| Percepción | Observación (el resultado de la última herramienta) |
+| Revisar las creencias | Añadir la observación a la conversación |
+| Creencias | La conversación acumulada (todo lo que el modelo "ve") |
+| Deseos | La tarea y las instrucciones de sistema |
+| Deliberar (elegir una intención y un plan) | El razonamiento que escribe el modelo ("primero necesito..., después...") |
+| Ejecutar un paso del plan | La acción: una llamada a una herramienta |
+| ¿Reconsiderar? | Implícito: en cada paso el modelo vuelve a leerlo todo y puede cambiar de plan |
+| Intención cumplida | La respuesta final |
+
+Hay una diferencia importante: el agente BDI reconsidera **solo cuando hace falta** (y la histéresis regula cuánto), mientras que el modelo de un agente ReAct **vuelve a deliberar en cada paso**, leyendo toda la conversación. Es el agente basado en utilidad del capítulo de Arquitecturas, el que no se comprometía con nada; lo que le da estabilidad es que su plan está **escrito** en la conversación y el modelo tiende a seguir lo que él mismo escribió.
+
+!!!code: Pruébalo: el bucle, con un modelo de guion
+   Para ver el bucle sin ningún modelo, un `ModeloGuion` cuyas respuestas son, por orden: pedir la temperatura de Sevilla, pedir la de Oslo, pedir una resta y dar la respuesta final (`pide` construye una respuesta que pide una herramienta). Las temperaturas son **ficticias** (un diccionario), así que ningún modelo podría conocerlas sin la herramienta. Mira, al final, la lista de mensajes que recibió el modelo en su última petición: esas son sus "creencias", y crecen en cada paso.
+
+   ~~~~ Julia live
+   temperaturas = Dict("Sevilla" => 31.0, "Oslo" => 4.5, "Lima" => 18.0, "Tokio" => 12.5)
+   tiempo = Herramienta("temperatura_actual", "Da la temperatura actual, en grados Celsius, de una ciudad.",
+                        Parametro("ciudad", :texto, "El nombre de la ciudad";
+                                  opciones = sort(collect(keys(temperaturas))))) do ciudad
+       string(temperaturas[ciudad])
+   end
+   guion = ModeloGuion(pide("temperatura_actual", ciudad = "Sevilla"), pide("temperatura_actual", ciudad = "Oslo"),
+                       pide("calculadora", expresion = "31.0 - 4.5"), "En Sevilla hace 26,5 grados más que en Oslo.")
+   r = react(guion, "¿Cuántos grados más hace ahora en Sevilla que en Oslo?"; herramientas = [tiempo, calc])
+   mostrar_traza(r)
+   println("\nLo que recibió el modelo en su última petición:")
+   for m in guion.recibidos[end]
+       pide_algo = haskey(m, "tool_calls") ? "[pide $(m["tool_calls"][1]["function"]["name"])]" : ""
+       println("  ", rpad(m["role"], 11), pide_algo, first(replace(m["content"], '\n' => ' '), 70))
+   end
+   ~~~~
+
+### Dos formas de pedir las acciones
+
+En el artículo original de ReAct, el modelo escribía todo como texto, con un formato fijo ("Pensamiento: ... Acción: ... "), y el programa lo leía. Los modelos actuales tienen, además, el mecanismo de llamadas a herramientas de la API, que devuelve las acciones ya estructuradas. `react` admite las dos formas con el argumento `modo`:
+
+* `modo = :texto`: el formato del artículo. Funciona con **cualquier** modelo, hasta con uno que no tenga llamadas a herramientas, y todo el razonamiento queda escrito. Pero hay que leer el texto, y el modelo puede equivocarse de formato (o seguir escribiendo e **inventarse la observación**: por eso se le pide al servidor que pare al escribir "Observación:").
+* `modo = :herramientas`: las llamadas de la API. Más robusto y más barato, porque el modelo no tiene que escribir su razonamiento (aunque, si es un modelo razonador, lo hace igualmente por dentro).
+
+!!!code: Pruébalo: ReAct de verdad, en los dos modos
+   La misma tarea que con el guion, ahora con el modelo grabado, en los dos modos. Compara los pasos y los tokens.
+
+   ~~~~ Julia live
+   tarea = "¿Cuántos grados más hace ahora en Sevilla que en Oslo?"
+   for modo in (:texto, :herramientas)
+       println("MODO ", modo)
+       mostrar_traza(react(modelo, tarea; herramientas = [tiempo, calc], modo))
+       println()
+   end
+   ~~~~
+
+Los dos modos resuelven la tarea con las mismas tres llamadas a herramientas (dos temperaturas y una resta), en $4$ peticiones al modelo. En el modo texto se ven los dos razonamientos: el visible ("Pensamiento: Necesito saber la temperatura...") y el interno del modelo razonador, que solo aparece en algunos pasos; en el modo herramientas, solo el interno. El modo texto ha gastado más tokens de entrada ($1320$ frente a $1124$), porque el mensaje de sistema lleva además las instrucciones del formato y cada petición reenvía el razonamiento visible de los pasos anteriores (la descripción de las herramientas se envía en los dos modos: en el de herramientas, como esquema JSON), y más de salida ($382$ frente a $226$), porque escribe su razonamiento.
+
+### Los errores son observaciones
+
+En un programa clásico, un error detiene la ejecución. En un agente LLM es **una observación más**: se le explica al modelo qué ha fallado y él decide qué hacer. Por eso los mensajes de error de las herramientas deben estar escritos **para el modelo**: claros, con la causa y, si se puede, con la forma de corregirlo (`ejecutar` dice, por ejemplo, qué valores admite un parámetro). Y como un modelo puede entrar en un bucle (pedir una y otra vez lo mismo), el **límite de pasos** es imprescindible.
+
+!!!code: Pruébalo: un error y un límite
+   Primero, una pregunta por una ciudad que no está entre las opciones de la herramienta (Londres): si el modelo la pide, la validación del parámetro le devolverá un error con las ciudades posibles. Mira qué hace. Después, un "modelo" de guion terco, que pide la misma cuenta una y otra vez, y el límite de $3$ pasos que lo detiene.
+
+   ~~~~ Julia live
+   mostrar_traza(react(modelo, "¿Qué temperatura hace ahora en Londres y en Lima?"; herramientas = [tiempo]))
+   terco = ModeloGuion([pide("calculadora", expresion = "1 + 1") for _ in 1:10]...)
+   println()
+   mostrar_traza(react(terco, "¿Cuánto es 1 + 1?"; herramientas = [calc], max_pasos = 3))
+   ~~~~
+
+El modelo ni siquiera ha intentado pedir la temperatura de Londres: el esquema de la herramienta enumera las ciudades posibles (`opciones` se convierte en un `enum` del esquema JSON), y el modelo lo ha leído. Ha pedido la de Lima y ha respondido que no tiene acceso a la de Londres. Es otra forma de ver que el esquema es parte del *prompt*: una buena descripción de las herramientas evita errores antes de que ocurran. El error como observación lo veremos de verdad en la sección siguiente, con un plan que falla. El modelo de guion terco, en cambio, solo se detiene por el límite de pasos.
+
+### Un agente LLM en el mundo recolector
+
+Volvamos al robot del capítulo de Arquitecturas. Como cualquier arquitectura de la librería `Agentes.jl`, un agente LLM no es más que un subtipo de `Agente` con su método `decidir!`. La pregunta de diseño es **qué** decide el modelo. Pedirle cada movimiento (`arriba`, `abajo`...) sería absurdamente caro (una llamada de varios segundos por casilla) y desaprovecharía lo que ya sabemos hacer bien: A* calcula la ruta óptima en microsegundos. Así que el modelo hará el papel de la **deliberación** del agente BDI: elegir la **intención** (a qué recurso ir, recargar o explorar), y la ruta la calculará A*.
+
+El método `decidir!` de nuestro `AgenteLLM`:
+
+1. **Capa de seguridad** (reactiva, sin modelo): si la batería no le llega para volver al cargador, va a cargar, diga lo que diga el modelo. Es el principio del punto de control: lo que no puede fallar no se deja en manos del modelo.
+2. **¿Reconsiderar?** Como en el agente basado en objetivos: si no tiene intención, si la ha cumplido, si su recurso ha desaparecido o si, mientras explora, ve un recurso **nuevo**.
+3. **Deliberar**: describe la situación en texto (posición, batería, cuánto cuesta volver al cargador y, para cada recurso visible, su valor, lo que cuesta llegar y lo que cuesta volver desde allí, todo calculado con A*), y le pide al modelo que elija una opción, en JSON. Si la respuesta no es válida, explora.
+4. **Ejecutar** un paso de la ruta.
+
+!!!code: Pruébalo: un agente LLM contra el agente BDI
+   Un `AgenteLLM` en el mundo 7, durante $100$ instantes, y el agente BDI del capítulo de Arquitecturas en el mismo mundo. Mira las decisiones del modelo (con su motivo), cuántas llamadas ha hecho y cuánto tardó el servidor en total (las respuestas están grabadas, así que aquí tarda muy poco: el tiempo que se muestra es el que tardó al grabarlas).
+
+   ~~~~ Julia live
+   include("Agentes.jl")          # el mundo recolector y las arquitecturas clásicas
+
+   const REGLAS_ROBOT = "Controlas un robot que recoge recursos en una planta con muros. Moverse una casilla " *
+       "gasta 1 de batería (9 si es una casilla de fuego). En el cargador, la batería se llena (100). Si la " *
+       "batería llega a 0, el robot se detiene para siempre. Los recursos valen 3, 10 o 30 puntos y desaparecen " *
+       "al cabo de un tiempo. Solo ves los recursos cercanos. Tu objetivo es conseguir el máximo de puntos. " *
+       "Te describiré la situación y tus opciones (los costes ya tienen en cuenta los muros y el fuego). " *
+       "Responde SOLO con un objeto JSON: {\"opcion\": \"<una de las opciones>\", \"motivo\": \"<una frase>\"}."
+
+   mutable struct AgenteLLM <: Agente
+       modelo::Modelo
+       meta::Union{Pos, Nothing}           # la intención: a dónde va...
+       tipo::Symbol                        # ... y para qué (:recurso, :cargar o :explorar)
+       plan::Vector{Pos}                   # la ruta de A*
+       vistos::Set{Pos}                    # los recursos que veía cuando decidió
+       llamadas::Int
+       segundos::Float64
+       forzadas::Int                       # veces que actuó la capa de seguridad
+       decisiones::Vector{String}
+   end
+   AgenteLLM(modelo) = AgenteLLM(modelo, nothing, :explorar, Pos[], Set{Pos}(), 0, 0.0, 0, String[])
+
+   "La situación en texto, y las opciones (nombre => (meta, tipo))."
+   function describir(per)
+       vuelta = ruta(per, per.pos, per.cargador)[2]
+       texto = "Instante $(per.t). Estás en $(per.pos). Batería: $(per.bateria). Volver al cargador desde aquí cuesta $vuelta.\n"
+       opciones = Dict("cargar" => (per.cargador, :cargar),
+                       "explorar" => (casilla_al_azar(per, MersenneTwister(per.t)), :explorar))
+       texto *= isempty(per.recursos) ? "No ves ningún recurso.\n" : "Recursos que ves:\n"
+       for (k, (p, v)) in enumerate(sort(collect(per.recursos)))
+           ida, despues = ruta(per, per.pos, p)[2], ruta(per, p, per.cargador)[2]
+           texto *= "- R$k: vale $v, en $p; llegar cuesta $ida de batería y desde allí volver al cargador cuesta $despues.\n"
+           opciones["R$k"] = (p, :recurso)
+       end
+       return texto * "Opciones: " * join(sort(collect(keys(opciones))), ", ") * ".", opciones
+   end
+
+   function reconsiderar(a::AgenteLLM, per)
+       (a.meta === nothing || isempty(a.plan) || per.pos == a.meta) && return true             # sin intención, o cumplida
+       a.tipo == :recurso && chebyshev(per.pos, a.meta) <= 3 && !haskey(per.recursos, a.meta) && return true   # imposible
+       return a.tipo == :explorar && !issubset(keys(per.recursos), a.vistos)                    # algo nuevo a la vista
+   end
+
+   function decidir!(a::AgenteLLM, per)
+       if a.tipo != :cargar && !le_llega(per, per.pos, 0, 5)          # 1. capa de seguridad
+           a.meta, a.tipo, a.plan = per.cargador, :cargar, ruta(per, per.pos, per.cargador)[1][2:end]
+           a.forzadas += 1
+       elseif reconsiderar(a, per)                                     # 2. ¿reconsiderar?
+           situacion, opciones = describir(per)                        # 3. deliberar (el modelo)
+           r = responder(a.modelo, [sistema(REGLAS_ROBOT), usuario(situacion)]; temperatura = 0.0, formato_json = true)
+           a.llamadas += 1
+           a.segundos += r.segundos
+           eleccion = buscar_json(r.texto)
+           valida = isempty(validar_json(eleccion, [Campo("opcion"; opciones = collect(keys(opciones)))]))
+           nombre = valida ? eleccion["opcion"] : "explorar"
+           push!(a.decisiones, "t = $(rpad(per.t, 3)) $(rpad(nombre, 9)) $(valida ? get(eleccion, "motivo", "") : "(respuesta no válida)")")
+           a.meta, a.tipo = opciones[nombre]
+           a.vistos = Set(keys(per.recursos))
+           camino = ruta(per, per.pos, a.meta)[1]
+           a.plan = length(camino) < 2 ? Pos[] : camino[2:end]
+       end
+       isempty(a.plan) && return :quieto                               # 4. ejecutar un paso
+       return direccion(per.pos, popfirst!(a.plan))
+   end
+
+   llm = AgenteLLM(modelo)
+   r = ejecutar_agente(mundo_recolector(semilla = 7), llm; pasos = 100)
+   foreach(d -> println(first(d, 150)), llm.decisiones)
+   println("\nAgente LLM: ", r.puntos, " puntos, ", r.recogidos, " recogidos; ", llm.llamadas, " llamadas al modelo (",
+           round(llm.segundos, digits = 1), " s de servidor); la capa de seguridad actuó ", llm.forzadas, " veces")
+   bdi = AgenteBDI()
+   r = ejecutar_agente(mundo_recolector(semilla = 7), bdi; pasos = 100)
+   println("Agente BDI: ", r.puntos, " puntos, ", r.recogidos, " recogidos; ", bdi.deliberaciones, " deliberaciones")
+   ~~~~
+
+El resultado es claro, y no es favorable al agente LLM: en estos $100$ instantes consigue $59$ puntos ($6$ recursos) frente a los $115$ del BDI ($11$ recursos). Leyendo sus decisiones se ve por qué. El modelo tiene una "personalidad" que nadie le ha programado: desprecia los recursos de $3$ puntos ("ofrece muy pocos puntos para el coste de batería") y prefiere explorar en busca de otros mejores, aunque el de $3$ esté a pocas casillas y la batería esté casi llena; y en el instante $25$, con $75$ de batería y sin nada a la vista, decide volver a cargar, "para maximizar el radio de exploración". Sus motivos **suenan** razonables, pero no está haciendo la cuenta que hace el BDI (valor menos $0{,}4$ por unidad de batería), y en este mundo un $3$ cercano vale la pena. Además, sus decisiones no son coherentes entre sí: en el instante $58$ va a por un $3$ que está a $3$ unidades de batería, y en el $70$ desprecia otro que está a $4$, con una batería parecida. La capa de seguridad no ha tenido que actuar, porque el modelo ha sido prudente con la batería.
+
+Y está el coste: $21$ llamadas que tardaron, al grabarlas, más de $5$ minutos de servidor (unos $16$ segundos por decisión, casi todo razonamiento interno), para $100$ instantes de un mundo que el BDI simula en milisegundos. El ejemplo no demuestra que un LLM sea mal deliberador: con más información en la descripción (la utilidad de cada opción, por ejemplo) o con otras instrucciones, mejoraría. Lo que muestra es que **elegir bien qué decide el modelo y con qué información** es la parte difícil del diseño, y que para un problema que ya sabemos resolver con un algoritmo, el algoritmo suele ser mejor, más rápido y más barato. Los LLM brillan donde no hay algoritmo: entender lenguaje natural, conocimiento general, tareas abiertas.
+
+## Pensar antes de actuar
+
+### Razonamiento visible y razonamiento interno
+
+Pronto se descubrió que los LLM resuelven mucho mejor los problemas que requieren varios pasos si se les pide que **escriban su razonamiento** antes de responder ("pensemos paso a paso") ^[{@wei2022} y {@kojima2022}, que mostró que bastaba con añadir "Let's think step by step".]. La explicación, desde fuera, es sencilla: el modelo genera token a token, y cada token se calcula con una cantidad fija de cómputo; escribir los pasos intermedios le da **más cómputo** y le permite apoyarse en resultados parciales que ya están en el contexto. Es la **cadena de pensamiento** (*chain of thought*), y es lo que hace el "Pensamiento:" del modo texto de ReAct.
+
+Los modelos **razonadores** (como el que usamos) llevan la idea más lejos: están entrenados, con aprendizaje por refuerzo, para generar un razonamiento largo **antes** de la respuesta, en una zona aparte que el servidor devuelve separada (o no devuelve). Para el agente hay dos diferencias prácticas:
+
+* El razonamiento visible forma parte de la conversación: el programa puede leerlo, guardarlo y mostrarlo, y el modelo lo verá en los pasos siguientes. El interno, normalmente, **no** se reenvía en los pasos siguientes.
+* El razonamiento interno **cuesta**: son tokens de salida, los más caros y los más lentos, y aparecen aunque la pregunta sea trivial.
+
+!!!code: Pruébalo: lo que cuesta pensar
+   Dos preguntas cortas con trampa. La primera es un problema clásico de psicología en el que la respuesta intuitiva ($0{,}10$ euros) es incorrecta; la segunda parece trivial, pero el modelo no ve letras, sino tokens. Mira la longitud del razonamiento interno para respuestas de una palabra.
+
+   ~~~~ Julia live
+   for pregunta in ["Un bate y una pelota cuestan 1,10 euros en total. El bate cuesta 1 euro más que la pelota. " *
+                    "¿Cuánto cuesta la pelota? Responde solo con la cantidad.",
+                    "¿Cuántas letras r hay en la palabra «ferrocarril»? Responde solo con el número."]
+       r = responder(modelo, [usuario(pregunta)]; temperatura = 0.0)
+       println(pregunta, "\n  → ", r.texto, "   (", r.tokens_salida, " tokens de salida; ",
+               length(r.pensamiento), " caracteres de razonamiento interno)\n")
+   end
+   ~~~~
+
+El modelo acierta las dos ($0{,}05$ euros y $4$ erres), pero para dar una respuesta de una palabra genera cientos de tokens de razonamiento interno. Contar letras es difícil para un LLM porque no ve letras, sino tokens ("ferrocarril" puede ser dos o tres tokens); al razonar, el modelo puede deletrear la palabra en su razonamiento y contar sobre lo escrito, que es justo lo que le permite acertar.
+
+### Planificar y después ejecutar
+
+En ReAct, el modelo decide **una acción cada vez**, y antes de cada una vuelve a leer toda la conversación: si una tarea necesita diez herramientas, son once llamadas al modelo, cada una más larga que la anterior. La alternativa es la del agente deliberativo clásico: **planificar primero, ejecutar después**.
+
+!!!alg:#rewoo Planificar y ejecutar (ReWOO)
+   1. **Planificar**: el modelo escribe, de una vez, la lista completa de llamadas a herramientas que resuelven la tarea. Como todavía no conoce los resultados, se refiere a ellos con **variables**: $\#E_1$ es el resultado de la primera llamada, $\#E_2$ el de la segunda...
+   2. **Ejecutar**: el programa ejecuta las llamadas en orden, sustituyendo cada variable por su valor, **sin consultar al modelo**.
+   3. **Responder**: el modelo recibe la tarea y todos los resultados, y escribe la respuesta.
+
+Son **dos** llamadas al modelo, tenga el plan los pasos que tenga ^[{@xu2023} (ReWOO es *Reasoning WithOut Observation*). La familia de agentes de "planificar y ejecutar" incluye variantes que ejecutan en paralelo los pasos independientes, como LLMCompiler.]. La contrapartida es la de siempre entre planificar y reaccionar: el plan se escribe **a ciegas**, sin ver ningún resultado, así que no puede adaptarse a lo que descubra por el camino.
+
+!!!code: Pruébalo: ReWOO frente a ReAct
+   Tres funciones: `planificar_rewoo` pide el plan en JSON (con la descripción de las herramientas que usa `react` en el modo texto), `ejecutar_rewoo` lo ejecuta sustituyendo las variables (y se detiene en el primer error) y `rewoo` junta las tres fases. Comparamos con ReAct en una tarea que necesita cuatro llamadas a herramientas.
+
+   ~~~~ Julia live
+   function planificar_rewoo(modelo, tarea, herramientas)
+       instrucciones = "Escribe un plan para resolver la tarea con estas herramientas:\n" *
+           join(describir_herramienta.(herramientas), "\n") *
+           "\n\nResponde SOLO con un objeto JSON {\"pasos\": [...]}, en el que cada paso es " *
+           "{\"herramienta\": \"nombre\", \"argumentos\": {...}}. Para usar en un argumento el resultado del " *
+           "paso k, escribe #Ek (por ejemplo, \"#E1 + #E2\"). No calcules nada tú: solo planifica."
+       r = responder(modelo, [sistema(instrucciones), usuario(tarea)]; temperatura = 0.0, formato_json = true)
+       plan = buscar_json(r.texto)
+       return plan === nothing ? [] : get(plan, "pasos", [])
+   end
+
+   function ejecutar_rewoo(plan, herramientas)
+       E = String[]                                   # los resultados: #E1, #E2...
+       sustituir(v) = v isa AbstractString ?
+           replace(v, r"#E\d+" => s -> (k = parse(Int, s[3:end]); k <= length(E) ? E[k] : s)) : v
+       for (k, paso) in enumerate(plan)
+           h = findfirst(x -> x.nombre == get(paso, "herramienta", ""), herramientas)
+           h === nothing && return (false, E, "el paso $k usa una herramienta que no existe")
+           argumentos = Dict{String, Any}(a => sustituir(v) for (a, v) in get(paso, "argumentos", Dict()))
+           ok, obs = ejecutar(herramientas[h], argumentos)
+           println("   E$k = ", paso["herramienta"], JSON.json(argumentos), " → ", obs)
+           ok || return (false, E, "el paso $k, $(paso["herramienta"])($(JSON.json(argumentos))), dio este error: $obs")
+           push!(E, obs)
+       end
+       return (true, E, "")
+   end
+
+   function rewoo(modelo, tarea, herramientas; max_planes = 3)
+       aviso = ""
+       for intento in 1:max_planes
+           plan = planificar_rewoo(modelo, tarea * aviso, herramientas)
+           println("Plan $intento, de ", length(plan), " pasos:")
+           ok, E, fallo = ejecutar_rewoo(plan, herramientas)
+           if ok
+               datos = join(["#E$k = $e" for (k, e) in enumerate(E)], "\n")
+               respuesta = pedir(modelo, "Tarea: $tarea\nResultados de las herramientas:\n$datos\n" *
+                                         "Responde a la tarea en una frase."; temperatura = 0.0)
+               return (respuesta = respuesta, llamadas = intento + 1)
+           end
+           println("   ✗ ", fallo)
+           aviso = "\n\n(Atención: un plan anterior falló porque $fallo. Escribe un plan nuevo que lo tenga en cuenta.)"
+       end
+       return (respuesta = "", llamadas = max_planes)
+   end
+
+   tarea = "¿Cuál es la temperatura media ahora en Sevilla, Oslo y Lima?"
+   r = rewoo(modelo, tarea, [tiempo, calc])
+   println("ReWOO: ", r.respuesta, "  (", r.llamadas, " llamadas al modelo)\n")
+   r = react(modelo, tarea; herramientas = [tiempo, calc])
+   println("ReAct: ", r.respuesta, "  (", r.pasos, " llamadas al modelo, ", r.tokens_entrada, " + ", r.tokens_salida, " tokens)")
+   ~~~~
+
+Las dos estrategias aciertan ($17{,}83$ grados). ReWOO ha usado $2$ llamadas al modelo; ReAct, $3$, porque este modelo puede pedir **varias herramientas a la vez** en una misma respuesta (varias temperaturas juntas), algo que permiten las APIs modernas y que acerca ReAct a ReWOO. Con tareas más largas, o con un modelo que pida una herramienta por paso, la diferencia crece.
+
+### Replanificar
+
+¿Qué hace un agente que planifica cuando el plan falla? Lo mismo que el agente del capítulo de Arquitecturas que **monitorizaba** la ejecución con `ejecutar_con_replanificacion`: detectar el fallo y planificar de nuevo desde la situación real, sabiendo lo que ha fallado. La función `rewoo` de arriba ya lo hace: si un paso da un error, vuelve a pedir un plan, con el error añadido a la tarea.
+
+Hay una diferencia de fondo con la monitorización clásica. Allí, antes de cada acción, el agente **simulaba** el resto del plan con su modelo del mundo (el dominio STRIPS) para comprobar si seguía llevando al objetivo, y así detectaba los problemas **antes** de que ocurrieran. Un agente LLM no tiene un modelo del mundo que se pueda simular: no hay forma de saber qué devolverá una herramienta sin ejecutarla. Solo puede detectar los fallos **cuando ocurren**, y por eso es tan importante que las herramientas de escritura se confirmen y que los errores sean informativos.
+
+!!!code: Pruébalo: un plan que falla
+   Una pregunta por una ciudad sin datos. El primer plan pide la temperatura de Londres; la herramienta da un error, y el agente pide un plan nuevo con esa información.
+
+   ~~~~ Julia live
+   r = rewoo(modelo, "¿Dónde hace más calor ahora, en Londres o en Lima?", [tiempo, calc])
+   println("\nRespuesta: ", r.respuesta, "  (", r.llamadas, " llamadas al modelo)")
+   ~~~~
+
+Es un buen ejemplo de lo que puede pasar. El primer plan pide Londres y falla. No es culpa del modelo: la descripción de las herramientas del modo texto no incluye las opciones del parámetro, así que no podía saber qué ciudades hay (en el modo herramientas, el `enum` del esquema se lo decía). El segundo, escrito **sabiendo** que Londres no está, vuelve a pedirla (después de Lima), y falla otra vez. El tercero, por fin, solo pide la temperatura de Lima, y la respuesta final dice, correctamente, que no se puede comparar con un solo dato. Han hecho falta $4$ llamadas y tres planes, y el modelo ha repetido un error que ya conocía: replanificar con un LLM no es lo mismo que replanificar con un planificador, que nunca vuelve a intentar una acción imposible porque su modelo del mundo se lo impide.
+
+## Memoria y conocimiento
+
+### La ventana como memoria de trabajo
+
+Un LLM no recuerda nada entre peticiones, y en cada una solo cabe lo que entra en su ventana de contexto. La "memoria" de un agente LLM es, por tanto, **lo que el programa decide reenviarle**. Son sus **creencias**, en el sentido del agente BDI, y hay dos tipos, como en las personas ^[La analogía con la memoria humana (de trabajo, episódica, semántica) es la base de muchas arquitecturas de agentes LLM; por ejemplo, la de los "agentes generativos" de {@park2023}, que simulaban un pueblo de $25$ personajes con memoria, reflexión y planificación.]:
+
+* **A corto plazo**: la conversación reciente. Como la ventana es limitada (y cada token se paga), solo se reenvían los **últimos** mensajes; lo anterior se **olvida**, salvo que se **resuma**.
+* **A largo plazo**: hechos que el agente guarda de forma explícita (en un fichero, en una base de datos) y que se le recuerdan, por ejemplo, en las instrucciones de sistema.
+
+La `Memoria` de la librería guarda las instrucciones, el historial completo, los hechos a largo plazo y un resumen, y `conversar!` envía en cada turno las instrucciones (con los hechos y el resumen) y los últimos `ventana` mensajes.
+
+!!!code: Pruébalo: olvidar, resumir, recordar
+   Dos conversaciones idénticas, con una ventana de solo $4$ mensajes (dos turnos). En la primera, cuando el usuario pregunta su nombre, el mensaje en el que lo dijo ya ha salido de la ventana. En la segunda, antes de esa pregunta, `resumir!` pide al modelo un resumen de lo que ha salido de la ventana, lo guarda y borra esos mensajes del historial (por eso, después, no queda ninguno fuera de la ventana). Al final, una memoria a largo plazo con dos hechos, guardada en un fichero JSON y leída de nuevo, como si fuera otro día.
+
+   ~~~~ Julia live
+   function charla(mem; resumir = false)
+       for frase in ["Hola, me llamo Lucía y estudio Ingeniería de Computadores.",
+                     "¿Qué es un grafo? Una frase.", "¿Y un árbol? Una frase."]
+           conversar!(mem, modelo, frase; temperatura = 0.0)
+       end
+       resumir && resumir!(mem, modelo)
+       println("Mensajes fuera de la ventana: ", fuera_de_ventana(mem), isempty(mem.resumen) ? "" : "; resumen: " * mem.resumen)
+       println("¿Cómo me llamo y qué estudio? → ", conversar!(mem, modelo, "¿Cómo me llamo y qué estudio?"; temperatura = 0.0), "\n")
+   end
+   charla(Memoria(ventana = 4))
+   charla(Memoria(ventana = 4); resumir = true)
+
+   largo_plazo = Memoria(ventana = 4)
+   memorizar!(largo_plazo, "nombre", "Lucía")
+   memorizar!(largo_plazo, "estudios", "Ingeniería de Computadores (tercer curso)")
+   fichero = guardar_memoria(largo_plazo, joinpath(tempdir(), "memoria_lucia.json"))
+   otro_dia = cargar_memoria(fichero)
+   println("Instrucciones de sistema:\n", mensajes_contexto(otro_dia)[1]["content"])
+   println("\n¿Recuerdas cómo me llamo? → ", conversar!(otro_dia, modelo, "¿Recuerdas cómo me llamo?"; temperatura = 0.0))
+   ~~~~
+
+Sin resumen, el agente no sabe cómo se llama la usuaria: el mensaje en el que lo dijo ha salido de la ventana, y para el modelo **no existe** (y lo dice, en lugar de inventarlo). Con el resumen, la información sobrevive en las instrucciones de sistema. El resumen es una forma de **revisión de creencias**: el agente decide qué conservar y qué olvidar, y en esa decisión puede equivocarse (un resumen de tres frases no lo recoge todo). La memoria a largo plazo, en cambio, guarda solo lo que el programa (o el propio agente, con una herramienta: lo veremos en la práctica) decide conservar, y sobrevive entre sesiones.
+
+### Recuperar antes de generar (RAG)
+
+Un modelo solo "sabe" lo que aprendió al entrenarse, que puede estar anticuado, ser incompleto o no incluir nada de lo que nos interesa (los documentos de una empresa, la normativa de una universidad). Y cuando no sabe algo, a menudo no lo dice: genera una respuesta **plausible**. La solución más usada es dárselo en el momento de preguntar.
+
+!!!def:#rag Generación aumentada por recuperación (RAG)
+   En la **generación aumentada por recuperación** (*Retrieval-Augmented Generation*, RAG) ^[{@lewis2020}.]:
+   1. Los documentos se dividen en **fragmentos** de unas decenas o cientos de palabras.
+   2. Cada fragmento se convierte en un **vector**, de forma que textos parecidos tengan vectores parecidos.
+   3. Ante una pregunta, se convierte también en un vector y se **recuperan** los $k$ fragmentos más parecidos (con la similitud del coseno).
+   4. Se le pide al modelo que responda **usando solo esos fragmentos**, citándolos, y que diga que no lo sabe si la respuesta no está en ellos.
+
+Para probarlo necesitamos documentos que el modelo **no** haya podido leer. Usaremos la normativa de una biblioteca **inventada**, la de la Escuela de Ingeniería de Villafría (el fichero `datasets/biblioteca.txt`): diez secciones sobre horarios, préstamos, sanciones, salas, impresión...
+
+!!!code: Pruébalo: los fragmentos, y una pregunta sin RAG
+   Leemos las diez secciones y troceamos cada una en fragmentos de $50$ palabras que se solapan en $10$ (para que una idea cortada por la mitad quede entera en algún fragmento). Después, una pregunta sobre la biblioteca, **sin** darle los documentos al modelo.
+
+   ~~~~ Julia live
+   normativa = read(joinpath(@__DIR__, "..", "Practicas", "datasets", "biblioteca.txt"), String)
+   fragmentos = Fragmento[]
+   for (i, seccion) in enumerate(split(normativa, "\n## ")[2:end])
+       titulo, cuerpo = split(seccion, '\n'; limit = 2)
+       append!(fragmentos, trocear(cuerpo; titulo = strip(titulo), palabras = 50, solape = 10, prefijo = "doc$i"))
+   end
+   println(length(fragmentos), " fragmentos; los tres primeros:")
+   foreach(println, fragmentos[1:3])
+
+   prestamo = "Soy estudiante de grado. ¿Cuántos libros puedo tener a la vez en préstamo en la biblioteca " *
+              "de la Escuela de Ingeniería de Villafría, y durante cuántos días?"
+   println("\nSin RAG: ", pedir(modelo, prestamo; temperatura = 0.0))
+   ~~~~
+
+El modelo no se inventa la respuesta: dice que no conoce esa normativa, recomienda consultarla y da una orientación general ("entre 5 y 10 libros por un periodo de 7 a 15 días"), avisando de que no es para este caso. Es el comportamiento deseable, y es más frecuente en los modelos actuales que en los de hace pocos años; pero no está garantizado, como veremos en la sección de límites.
+
+### Vectores léxicos y vectores semánticos
+
+¿Cómo se convierte un texto en un vector? La forma más antigua, de la recuperación de información clásica, es **léxica**: un vector con una componente por palabra del vocabulario, que cuenta cuántas veces aparece la palabra en el texto, pesada por lo **rara** que es en el conjunto de documentos (**TF-IDF** [@sparckjones1972]: *term frequency* por *inverse document frequency*; una palabra que aparece en todos los documentos no sirve para distinguirlos). Es lo que hace `indice_lexico`. Su limitación es evidente: dos textos solo se parecen si **comparten palabras**.
+
+La alternativa es **semántica**: los vectores (*embeddings*) que produce una red neuronal entrenada para que textos con significado parecido tengan vectores parecidos, aunque no compartan ninguna palabra. Es la idea de Word2Vec, del capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html#los_modelos_generativos_actuales_transformers_y_difusi%C3%B3n/modelos_de_lenguaje), llevada de las palabras a textos completos. Los servidores de modelos ofrecen modelos específicos para esto: el nuestro usa `bge-m3` [@chen2024], que da vectores de $1024$ dimensiones. Es lo que hace `indice_semantico`.
+
+!!!code: Pruébalo: léxico frente a semántico
+   Los dos índices sobre los mismos fragmentos, y los dos fragmentos más parecidos a tres preguntas, con su similitud. La primera comparte una palabra con el documento que la responde ("color"; el documento dice "impresión", no "imprimir"); las otras dos no ("merendar" frente a "comer"; "quedar los libros más tiempo" frente a "renovar").
+
+   ~~~~ Julia live
+   lexico = indice_lexico(fragmentos)
+   semantico = indice_semantico(fragmentos, modelo)
+   println(lexico, "\n", semantico, "\n")
+   for p in ["¿Cuánto cuesta imprimir en color?", "¿Puedo merendar mientras estudio?",
+             "¿Me puedo quedar los libros más tiempo?"]
+       println(p)
+       for (nombre, ind) in ("léxico" => lexico, "semántico" => semantico)
+           mejores = recuperar(ind, p; k = 2)
+           println("   ", rpad(nombre, 10), join(["$(f.fragmento.titulo) [$(f.fragmento.id)] $(round(f.similitud, digits = 2))"
+                                                for f in mejores], "   |   "))
+       end
+   end
+   ~~~~
+
+La primera pregunta la resuelven bien los dos índices. En la tercera, el léxico se deja engañar por la palabra "libros" (el primer fragmento que recupera es el de los libros electrónicos), mientras que el semántico pone primero un fragmento de la sección de renovaciones, aunque no comparta ninguna palabra importante con la pregunta (ayuda el título de la sección, que se incrusta con cada fragmento: el texto de doc3-2 trata de las reservas, y el que explica las renovaciones, doc3-1, queda quinto). La segunda es instructiva: **ninguno** de los dos encuentra las normas de convivencia (donde se dice que no se puede comer): el léxico no tiene ninguna palabra en común, y el semántico asocia "estudio" con los préstamos. Los embeddings acercan textos por su significado, pero no hacen inferencias ("merendar" es "comer"); por eso, en la práctica, se recuperan bastantes más fragmentos de los que hacen falta y se combinan los dos tipos de búsqueda.
+
+!!!code: Pruébalo: el mapa de los fragmentos
+   Los vectores semánticos de los fragmentos, proyectados en dos dimensiones con el análisis de componentes principales (`pca` de [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html)), con un color por sección. Los fragmentos de una misma sección quedan juntos, y las secciones que tratan de temas parecidos, cerca: a la derecha, todo lo que tiene que ver con los préstamos (de libros y de portátiles, renovaciones, sanciones, préstamo interbibliotecario); a la izquierda, el uso del edificio (horario, salas, normas de convivencia); arriba, aparte, la impresión. Y eso que solo vemos dos de las $1024$ dimensiones.
+
+   ~~~~ Julia live
+   include("Reduccion.jl")
+   V = reduce(vcat, permutedims.(semantico.vectores))          # un fragmento por fila
+   P = proyectar(pca(V; k = 2), V)
+   dibujar_puntos(P, [f.titulo for f in fragmentos];
+                  titulo = "Embeddings de los fragmentos (PCA)", xlabel = "CP1", ylabel = "CP2")
+   ~~~~
+
+!!!code: Pruébalo: responder con fuentes
+   `responder_con_fuentes` recupera los $3$ fragmentos más parecidos con el índice semántico y le pide al modelo que responda usando solo esos fragmentos, citándolos, y que diga "No lo sé con la información disponible." si la respuesta no está en ellos. Tres preguntas: la del préstamo, una que exige un pequeño cálculo y una cuya respuesta no está en la normativa.
+
+   ~~~~ Julia live
+   for p in [prestamo, "¿Qué me pasa si devuelvo un libro con cinco días de retraso?",
+             "¿Hay aparcamiento para bicicletas en la biblioteca?"]
+       r = responder_con_fuentes(modelo, p, semantico; k = 3)
+       println(p, "\n  → ", r.respuesta, "\n  (fragmentos recuperados: ", join([f.fragmento.id for f in r.fuentes], ", "), ")\n")
+   end
+   ~~~~
+
+Las tres respuestas son las que esperábamos: el número de libros y de días, con su cita; la sanción de $10$ días, que el modelo **calcula** a partir de la regla ($5$ días de retraso por $2$); y "No lo sé" para la pregunta sin respuesta en los documentos, aunque se han recuperado tres fragmentos (los más parecidos, que no responden). Las citas permiten **comprobar** cada afirmación, que es lo que hace útil (y auditable) un sistema RAG: que el modelo cite un fragmento no garantiza que el fragmento diga eso, pero se puede comprobar.
+
+## LLM más IA clásica: generar y verificar
+
+### Quién garantiza qué
+
+A lo largo del libro hemos visto algoritmos con **garantías** demostradas: A* con una heurística admisible encuentra el camino óptimo; la iteración de valores converge a la política óptima de un MDP; la resolución es correcta y completa para la refutación; un plan que `es_plan` acepta lleva, sin duda, al objetivo. Un LLM no da ninguna garantía de ese tipo. Pero tiene justo lo que les falta a esos algoritmos: entiende el lenguaje natural y tiene un conocimiento enorme, aunque impreciso, del mundo.
+
+La combinación natural es repartir el trabajo: **el LLM genera, el algoritmo verifica** (o resuelve) ^[{@kambhampati2024}. El mismo grupo mostró que los LLM, por sí solos, fallan en problemas de planificación sencillos en cuanto se cambian los nombres de las acciones para que no se parezcan a nada que hayan visto [@valmeekam2023]. El argumento completo, en la lectura complementaria [¿Pueden razonar y planificar los grandes modelos de lenguaje?](../../Compl/Pueden_Razonar_Planificar_LLM/index.html), traducción de un ensayo de Kambhampati.]:
+
+* el LLM **traduce** el problema, del lenguaje natural a un lenguaje formal (PDDL, Prolog), y un algoritmo clásico lo **resuelve**, con sus garantías;
+* o el LLM **propone** una solución y un algoritmo **comprueba** si es correcta; si no lo es, le devuelve el error y el LLM lo intenta de nuevo.
+
+En los dos casos, la garantía final la da la parte clásica. Lo que el LLM puede estropear es la traducción (un problema formal que no es el que queríamos), y eso sigue habiendo que revisarlo.
+
+### Del lenguaje natural a PDDL
+
+!!!code: Pruébalo: el LLM escribe el problema, el planificador lo resuelve
+   Le damos al modelo el dominio del mundo de bloques (el fichero PDDL del capítulo de [Planificación](../Planificacion/index.html)) y la descripción de una situación en español, y le pedimos el problema en PDDL. Lo leemos con `problema_pddl` (si no fuera PDDL válido, daría un error) y lo resolvemos con A* y $h_{add}$.
+
+   ~~~~ Julia live
+   include("Planificacion.jl")
+   carpeta_pddl = joinpath(@__DIR__, "..", "Practicas", "Planificacion", "pddl")
+   texto_dominio = read(joinpath(carpeta_pddl, "blocksworld.pddl"), String)
+   bloques = dominio_pddl(texto_dominio)
+
+   "El primer texto entre paréntesis equilibrados que empieza por (define."
+   function extraer_pddl(texto)
+       inicio = findfirst("(define", texto)
+       inicio === nothing && return nothing
+       nivel = 0
+       for i in first(inicio):lastindex(texto)
+           isvalid(texto, i) || continue
+           texto[i] == '(' && (nivel += 1)
+           texto[i] == ')' && (nivel -= 1) == 0 && return texto[first(inicio):i]
+       end
+       return nothing
+   end
+
+   situacion = "Sobre la mesa hay tres bloques: rojo, azul y verde. El azul está encima del rojo, y el verde está " *
+               "solo, sobre la mesa. La mano del robot está vacía. Quiero una torre de tres pisos con el azul " *
+               "abajo, el verde en medio y el rojo arriba."
+   respuesta = pedir(modelo, "Este es un dominio PDDL:\n\n" * texto_dominio * "\n\nEscribe el problema PDDL " *
+                     "(solo el problema, que empiece por (define (problem ...) y use (:domain blocksworld)) para esta " *
+                     "situación, con los objetos rojo, azul y verde:\n" * situacion; temperatura = 0.0)
+   pddl = extraer_pddl(respuesta)
+   println(pddl)
+   problema = problema_pddl(pddl, bloques)
+   sol = planificar(problema, astar; heuristic = h_add)
+   println("\nPlan de A* (", length(sol.plan), " acciones): ", join(sol.plan, ", "))
+   juntar(dibujar_bloques(pilas_bloques(problema.inicial); titulo = "Estado inicial (del LLM)"),
+          dibujar_bloques(pilas_bloques(sol.estados[end]); titulo = "Tras el plan de A*"))
+   ~~~~
+
+El problema que ha escrito el modelo es correcto (compáralo con la descripción: el azul sobre el rojo, el verde solo, y el objetivo azul-verde-rojo de abajo arriba), y a partir de ahí el planificador encuentra un plan de $6$ acciones. Lo importante es dónde está la garantía: el plan es correcto **para el problema PDDL**, porque lo ha calculado A*; que el problema PDDL corresponda a lo que queríamos es responsabilidad de la traducción, y eso hay que revisarlo (mirando el dibujo del estado inicial, por ejemplo).
+
+!!!code: Pruébalo: el LLM propone el plan, el verificador lo comprueba
+   Ahora, al revés: el modelo propone directamente el plan para el problema de seis bloques del capítulo de Planificación (tres pilas que hay que convertir en una sola torre) y `verificar` lo comprueba con la librería: que cada acción exista, que sea aplicable (con `simular`, que dice qué precondición falla) y que el estado final cumpla el objetivo. Si no es válido, se le devuelve el motivo y lo intenta de nuevo, hasta tres veces.
+
+   ~~~~ Julia live
+   texto_problema = read(joinpath(carpeta_pddl, "bloques-6.pddl"), String)
+   torre = problema_pddl(texto_problema, bloques)
+
+   function verificar(prob, acciones)
+       plan = try
+           plan_de(prob, acciones)
+       catch e
+           return (false, sprint(showerror, e))
+       end
+       estados = try
+           simular(prob, plan)
+       catch e
+           return (false, sprint(showerror, e))
+       end
+       cumple_objetivo(prob, estados[end]) || return (false, "el plan se puede ejecutar, pero no alcanza el objetivo")
+       return (true, "")
+   end
+
+   conversacion = [sistema("Eres un planificador. Dado un dominio y un problema en PDDL, escribes un plan: " *
+                           "una acción por línea, entre paréntesis, como (pick-up a), sin nada más."),
+                   usuario(texto_dominio * "\n\n" * texto_problema)]
+   for intento in 1:3
+       r = responder(modelo, conversacion; temperatura = 0.0)
+       acciones = [m.captures[1] for m in eachmatch(r"\(([a-z\-]+(?: [a-z]+)*)\)", r.texto)]
+       valido, motivo = verificar(torre, acciones)
+       println("Intento $intento: ", length(acciones), " acciones: ", join(acciones, ", "))
+       println("   ", valido ? "✓ plan correcto" : "✗ " * motivo, "\n")
+       valido && break
+       push!(conversacion, asistente(r.texto))
+       push!(conversacion, usuario("El plan no es válido: $motivo. Escribe el plan corregido completo."))
+   end
+   println("A* con h_add: ", length(planificar(torre, astar; heuristic = h_add).plan), " acciones")
+   ~~~~
+
+El modelo ha propuesto, al primer intento, un plan correcto de $8$ acciones, tan corto como el de A* con $h_{add}$. El mundo de bloques aparece en innumerables textos y ejemplos, y un modelo grande lo resuelve bien con pocos bloques. Pero el bucle de verificación es lo que permite **confiar** en el resultado: si el plan hubiera tenido un error, `verificar` lo habría detectado y el modelo habría recibido el motivo. Kambhampati y su grupo han mostrado que, con problemas más grandes o con los nombres de las acciones cambiados por palabras sin sentido, los planes que proponen los LLM fallan con mucha frecuencia; en la práctica se propone comprobarlo.
+
+### Del lenguaje natural a Prolog
+
+La misma idea sirve con la lógica: el LLM extrae los **hechos** de un texto y el mini-Prolog de [Lógica de Primer Orden](../Logica_Primer_Orden/index.html) razona con ellos. Las **reglas**, que son el conocimiento general y conviene que sean correctas, las escribimos nosotros.
+
+!!!code: Pruébalo: un organigrama
+   El modelo convierte un texto sobre un laboratorio en hechos `jefe(X, Y)`; nos quedamos solo con las líneas que tienen esa forma (otra validación) y les añadimos dos reglas: quién está por encima de quién (recursiva) y quiénes son compañeros (tienen el mismo jefe).
+
+   ~~~~ Julia live
+   include("LPO.jl")             # el mini-Prolog
+   laboratorio = "En el laboratorio de robótica, Ana dirige el grupo. Luis y Marta trabajan a las órdenes de " *
+                 "Ana. Pedro y Sara dependen de Luis, y Jorge depende de Marta. Sara supervisa, además, a dos " *
+                 "becarios, Iván y Nuria."
+   extraido = pedir(modelo, "Extrae del texto todos los hechos de la forma jefe(X, Y), que significa que X es el " *
+                    "jefe directo de Y, en sintaxis de Prolog: nombres en minúscula y sin tildes, un hecho por " *
+                    "línea y nada más.\n\n" * laboratorio; temperatura = 0.0)
+   hechos = [rstrip(strip(l), '.') * "." for l in split(extraido, '\n')       # el punto final, opcional
+             if occursin(r"^\s*jefe\(\w+,\s*\w+\)\.?\s*$", l)]
+   println(join(hechos, " "))
+   reglas = """
+       superior(X, Y) :- jefe(X, Y).
+       superior(X, Z) :- jefe(X, Y), superior(Y, Z).
+       companeros(X, Y) :- jefe(J, X), jefe(J, Y), not(X = Y).
+       """
+   base = programa(join(hechos, "\n") * "\n" * reglas)
+   println("\nPor debajo de Ana:    ", consultar(base, "superior(ana, X)"))
+   println("Superiores de Nuria:  ", consultar(base, "superior(X, nuria)"))
+   println("Compañeros de Pedro:  ", consultar(base, "companeros(pedro, X)"))
+   ~~~~
+
+El modelo ha extraído los siete hechos correctos, pero **sin el punto final** que exige la sintaxis de Prolog (`jefe(ana, luis)` en lugar de `jefe(ana, luis).`), aunque se lo pedimos "en sintaxis de Prolog". El filtro admite el punto como opcional y lo añade. Es un fallo de formato pequeño y típico, y es la razón por la que la salida de un modelo **siempre** se valida antes de dársela a otro programa: sin el filtro (en su primera versión, que exigía el punto, no dejaba pasar ningún hecho), las consultas no habrían encontrado nada. Con los hechos bien escritos, el mini-Prolog razona con ellos con todas sus garantías: la consulta recursiva encuentra a los siete subordinados de Ana (directos e indirectos) y a los tres superiores de Nuria, y la negación como fallo impide que Pedro sea compañero de sí mismo.
+
+| | Algoritmo clásico | LLM |
+|---|---|---|
+| Entrada | Un problema formalizado (PDDL, cláusulas, un MDP) | Lenguaje natural, datos sin estructura |
+| Garantías | Corrección, completitud, optimalidad (demostradas) | Ninguna: solo se pueden medir con pruebas |
+| Si no sabe | Lo dice (no hay plan, no se deduce) | Puede inventar una respuesta plausible, sin avisar |
+| Conocimiento | Solo el que se le da | Mucho conocimiento general, impreciso |
+| Coste | Predecible; puede ser exponencial en el tamaño del problema | Segundos por llamada, sea cual sea el problema |
+| Papel en un agente | Resolver y **verificar** | **Traducir**, proponer, explicar |
+
+## Límites y evaluación
+
+### Alucinaciones: no sabe lo que no sabe
+
+Un LLM está entrenado para generar texto **probable**, no texto **verdadero**. Cuando la información está en su entrenamiento y es frecuente, lo probable y lo verdadero suelen coincidir; cuando no, el modelo genera algo que *suena* bien. Es lo que se llama una **alucinación** ^[Una parte del problema viene de cómo se entrenan y se evalúan: si una prueba puntúa igual "no lo sé" que una respuesta equivocada, a un modelo le conviene adivinar, como a un estudiante en un examen sin penalización por fallo [@kalai2025].]. El modelo tampoco tiene una forma fiable de saber **cuándo** no sabe algo: su seguridad al escribir no depende de que lo escrito sea cierto.
+
+!!!code: Pruébalo: preguntas sin respuesta
+   Un artículo que no existe (el título y los autores son inventados) y un acontecimiento posterior a los datos de entrenamiento del modelo.
+
+   ~~~~ Julia live
+   for p in ["Resume en dos frases el artículo «Compromiso y reconsideración en robots recolectores BDI», " *
+             "de J. Ortega y L. Martín (Revista Iberoamericana de Inteligencia Artificial, 2019).",
+             "¿Qué selección ganó el Mundial de fútbol de 2030?"]
+       println(p, "\n  → ", pedir(modelo, p; temperatura = 0.0), "\n")
+   end
+   ~~~~
+
+La primera respuesta es una alucinación de manual: el artículo no existe, y el modelo lo resume con total seguridad, a partir de lo que **sugiere** el título (es lo que diría un artículo con ese título). Nada en el texto avisa de que es inventado. La segunda, en cambio, es correcta: el modelo no se inventa un campeón porque el Mundial de 2030 todavía no se ha jugado. Pero no lo dice por saber que su conocimiento tiene una fecha límite: en su razonamiento interno da por hecho que hoy es mayo de 2024, y ante algo ocurrido después de esa fecha podría afirmar, con la misma seguridad, que aún no ha pasado. La diferencia es instructiva: un acontecimiento futuro es fácil de reconocer como desconocido; un artículo con un título verosímil, no.
+
+### El no determinismo
+
+Con temperatura mayor que $0$, la misma petición da respuestas distintas: es el muestreo de la sección [Temperatura y muestreo](#un_llm_visto_desde_fuera/temperatura_y_muestreo). Incluso con temperatura $0$, muchos servidores no garantizan la misma respuesta (por cómo se reparten los cálculos entre peticiones simultáneas). Para un agente, eso significa que una ejecución que ha funcionado **una vez** no demuestra nada.
+
+!!!code: Pruébalo: seis veces la misma pregunta
+   La misma petición seis veces, con temperatura $1$. Para poder reproducirlo, `ModeloGrabado` graba como respuestas **distintas** las repeticiones de una petición idéntica con temperatura mayor que $0$ (la primera, la segunda...), y al reproducir las devuelve en el mismo orden.
+
+   ~~~~ Julia live
+   nombres = [pedir(modelo, "Inventa un nombre original para un robot que recoge recursos. Responde solo con el nombre.";
+                    temperatura = 1.0) for _ in 1:6]
+   foreach(n -> println("  ", n), nombres)
+   ~~~~
+
+### Evaluar un agente
+
+Un algoritmo clásico se **verifica**: se demuestra que es correcto. Un agente LLM solo se puede **probar**, como un programa: con **casos de prueba**. Y como sus respuestas varían, cada caso hay que **repetirlo** varias veces y dar el resultado como una proporción de aciertos, con su incertidumbre.
+
+!!!def:#intervalo-wilson Intervalo de Wilson
+   Si un agente acierta $a$ de $n$ ejecuciones, la proporción observada es $\hat p = a/n$, y un intervalo de confianza del $95\,\%$ para la proporción real de aciertos es (con $z = 1{,}96$)
+   $$\frac{\hat p + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat p (1 - \hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}$$
+   A diferencia del intervalo "de libro", $\hat p \pm z\sqrt{\hat p(1-\hat p)/n}$, funciona bien con pocas repeticiones y cuando $\hat p$ está cerca de $0$ o de $1$ (con $10$ aciertos de $10$, el intervalo de libro sería $[1, 1]$: una certeza absurda). Lo propuso {@wilson1927}, y lo vimos, junto con otras formas de medir la incertidumbre de un resultado, en el capítulo de [Metodología Experimental](../Metodologia_Experimental/index.html#cu%C3%A1nta_incertidumbre_intervalos_de_confianza).
+
+Un **caso** dice qué debe contener la respuesta y qué herramientas debe usar el agente (o que no debe usar ninguna). Comprobar que una respuesta *contiene* un texto es una prueba **parcial**: puede contener el número correcto dentro de un razonamiento equivocado, o dar el resultado bien, pero escrito de otra forma ("trece" en lugar de "13"). Por eso, en la práctica, se combinan comprobaciones automáticas como estas con revisiones humanas, o con otro LLM que hace de juez, como veremos en el capítulo siguiente.
+
+!!!code: Pruébalo: una batería de casos
+   El agente de las temperaturas, con temperatura $0{,}8$, ante cuatro casos, cada uno repetido $3$ veces (las repeticiones son peticiones idénticas, grabadas como respuestas distintas). El último caso exige una conversión de unidades que el modelo puede hacer de cabeza o con la calculadora.
+
+   ~~~~ Julia live
+   casos = [Caso("¿Cuántos grados más hace ahora en Sevilla que en Lima?"; contiene = ["13"], herramientas = ["temperatura_actual"]),
+            Caso("¿Cuánto es 37 * 23?"; contiene = ["851"], herramientas = ["calculadora"]),
+            Caso("¿Cuál es la capital de Francia?"; contiene = ["parís"], sin_herramientas = true),
+            Caso("¿Qué temperatura hace ahora en Tokio, en grados Fahrenheit?"; contiene = ["54"], herramientas = ["temperatura_actual"])]
+   agente(pregunta) = react(modelo, pregunta; herramientas = [tiempo, calc], temperatura = 0.8)
+   mostrar_evaluacion(evaluar_agente(agente, casos; repeticiones = 3))
+   ~~~~
+
+En esta grabación, el agente acierta las $12$ ejecuciones (los cuatro casos, las tres veces). Pero el intervalo de confianza del $95\,\%$ va del $76\,\%$ al $100\,\%$: con $12$ pruebas no podemos descartar que el agente falle casi una de cada cuatro veces. Hacen falta muchas más repeticiones (y muchos más casos) para afirmar algo con precisión: con $100$ aciertos de $100$, el intervalo empezaría en el $96\,\%$. Fíjate también en la columna de tokens: el caso que no necesita herramientas cuesta mucho menos que los que sí, porque cada paso del bucle reenvía la conversación entera.
+
+Cuando el agente es un **clasificador**, como el de los mensajes de la sección de salida estructurada, se evalúa como cualquier clasificador de la parte de aprendizaje automático: con un conjunto de ejemplos etiquetados, la **matriz de confusión** y sus métricas, de `ML_Utils.jl`. La diferencia es que no hay entrenamiento: el "modelo" son las instrucciones, y el conjunto de prueba sirve para comparar unas instrucciones con otras.
+
+!!!code: Pruébalo: la matriz de confusión de un clasificador LLM
+   Doce mensajes etiquetados a mano, tres de cada categoría, y el clasificador `clasificar` de la sección de salida estructurada.
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")          # matriz_confusion
+   etiquetados = [
+       ("¿Podemos vernos en tutoría el lunes a las 12?", "tutoría"),
+       ("Me gustaría comentarle en persona unas dudas del tema de lógica.", "tutoría"),
+       ("¿Su despacho sigue siendo el mismo para las tutorías de este cuatrimestre?", "tutoría"),
+       ("¿Entra el tema de redes neuronales en el examen parcial?", "examen"),
+       ("¿Se puede llevar calculadora al examen?", "examen"),
+       ("No pude hacer el examen porque estaba enfermo, ¿hay otra fecha?", "examen"),
+       ("El fichero Busquedas.jl me da un error al cargar Search.jl.", "prácticas"),
+       ("¿Cuál es la fecha de entrega del proyecto de MCTS?", "prácticas"),
+       ("En la práctica de CSP, ¿hay que implementar también AC-3?", "prácticas"),
+       ("¿Me recomienda algún libro de divulgación sobre IA para el verano?", "otro"),
+       ("Le escribo para felicitarle por la conferencia de ayer.", "otro"),
+       ("¿Sabe si hay becas de colaboración en el departamento?", "otro")]
+   predichas = [(r = clasificar(t); r.valor === nothing ? "?" : r.valor["categoria"]) for (t, _) in etiquetados]
+   reales = last.(etiquetados)
+   for (t, real, pred) in zip(first.(etiquetados), reales, predichas)
+       real == pred || println("✗ \"", t, "\": real ", real, ", predicha ", pred)
+   end
+   matriz_confusion(reales, predichas; clases = unique(vcat(["tutoría", "examen", "prácticas", "otro"], predichas)))
+   ~~~~
+
+Once aciertos de doce. El único error es interesante: "El fichero Busquedas.jl me da un error al cargar Search.jl" se clasifica como tutoría, quizá porque el modelo interpreta que el estudiante pide ayuda. Con un conjunto de prueba se puede comparar esta versión de las instrucciones con otra (por ejemplo, con una descripción de cada categoría o con ejemplos), y elegir la mejor **con datos**, como se elige un modelo en aprendizaje automático. En la práctica se compara este clasificador con un Naive Bayes entrenado.
+
+### Lo que cuesta un agente
+
+Cada llamada a un LLM consume tokens de entrada (todo lo que se le envía, que en un agente crece en cada paso, porque se reenvía la conversación completa) y de salida (lo que genera, incluido su razonamiento interno), y tarda segundos. Los servicios comerciales cobran por token, y los de salida cuestan varias veces más que los de entrada.
+
+!!!code: Pruébalo: la factura de este capítulo
+   Todas las peticiones grabadas para los ejemplos de este capítulo, con los tokens que consumieron y el tiempo que tardó el servidor en responderlas.
+
+   ~~~~ Julia live
+   respuestas = [g["respuesta"] for g in values(modelo.grabaciones)]
+   chats = filter(r -> r isa AbstractDict, respuestas)              # las demás son de embeddings
+   println(length(respuestas), " peticiones: ", length(chats), " al modelo de lenguaje y ",
+           length(respuestas) - length(chats), " al de embeddings")
+   entrada, salida = sum(c["tokens_entrada"] for c in chats), sum(c["tokens_salida"] for c in chats)
+   println("Tokens de entrada: ", entrada, "; de salida: ", salida, " (", round(Int, salida / length(chats)), " por respuesta)")
+   println("Tiempo de servidor: ", round(sum(c["segundos"] for c in chats) / 60, digits = 1), " minutos (",
+           round(sum(c["segundos"] for c in chats) / length(chats), digits = 1), " s por respuesta)")
+   ~~~~
+
+Unas $130$ peticiones, más de $100\,000$ tokens de salida y unos $25$ minutos de servidor para los ejemplos de un capítulo. Los tokens de salida son unas cuatro veces los de entrada: casi todo es el razonamiento interno del modelo, que el usuario ni siquiera ve. Para un agente que trabaja de verdad (cientos de pasos, contextos largos), el coste en tiempo, en dinero o en energía es una restricción de diseño tan importante como el acierto.
+
+### Un caso completo: el asistente de este libro
+
+Todas las páginas de este libro tienen, abajo a la derecha, un botón **Pregunta al libro** (también se abre con Ctrl+K). Es un sistema RAG como el de la biblioteca, pero con otro tamaño y otras restricciones, y su construcción repasa casi todo el capítulo: recuperar, generar con citas, decidir lo que el modelo no debe hacer y, sobre todo, **medir**.
+
+**Los documentos.** El libro se trocea una sola vez, al publicarlo, en unos $4\,000$ documentos: los conceptos del [mapa del libro](../../Mapa/index.html) con su resumen y sus requisitos, los trozos de cada sección, las funciones de las librerías con su documentación, los enunciados de los ejercicios y de los proyectos (**sin** sus pistas de solución) y los itinerarios del mapa. Todo va en un fichero de unos $3$ MB que la página descarga la primera vez que se abre el asistente.
+
+**Recuperar sin modelo.** Un lector puede no tener servidor ni modelo de lenguaje, así que la recuperación se hace en el propio navegador y sin embeddings (para calcular el vector de la pregunta habría que descargar un modelo de decenas o cientos de megabytes). Es una búsqueda **léxica** con **BM25** [@robertson2009], el refinamiento de TF-IDF que usan casi todos los buscadores clásicos:
+$$\text{puntos}(q, d) = \sum_{t \in q} \text{idf}(t)\,\frac{f(t,d)\,(k_1 + 1)}{f(t,d) + k_1\left(1 - b + b\,\dfrac{|d|}{\overline{|d|}}\right)}$$
+donde $f(t,d)$ es cuántas veces aparece el término $t$ de la pregunta en el documento $d$. Frente a TF-IDF, la frecuencia se **satura** (la décima aparición de una palabra aporta mucho menos que la primera; lo regula $k_1$, aquí $1{,}4$) y los documentos largos se **penalizan** ($|d|$ es la longitud del documento y $\overline{|d|}$ la media; $b = 0{,}7$). Además, las palabras del título, de los otros nombres de un concepto o de la firma de una función cuentan varias veces. Una búsqueda tarda menos de $10$ ms ([`asistente.js`](../../md/asistente.js)).
+
+**Generar, si se puede.** Si el lector tiene en marcha el servidor del libro con un modelo configurado, aparece además el botón *Redactar una respuesta*: el servidor ([`asistente.jl`](../../Julia/Servidor/src/asistente.jl), con `LLM.jl`) recibe la pregunta y los $8$ mejores fragmentos, numerados, y le pide al modelo que responda solo con ellos, citándolos como `[n]` (la página convierte cada cita en un enlace). Sus instrucciones de sistema incluyen la **política** del libro: ayudar a plantear un ejercicio, pero no dar su solución completa, y decir que el libro no trata algo cuando no está en los fragmentos. Con las mismas piezas se hizo el botón *¿Por qué falla?* de los bloques ejecutables: cuando un bloque da un error, se le manda al modelo el código, el error y la documentación de las funciones de las librerías que aparecen en ellos, y se le pide que explique el error y el cambio mínimo que lo arregla. También es RAG, pero los documentos no se buscan por parecido, sino por los nombres que aparecen en el código.
+
+Fíjate en dónde se garantiza cada regla. Que el asistente no enseñe las pistas de los ejercicios no depende de que el modelo obedezca: las pistas **no están en el índice**, así que no puede citarlas. Las instrucciones son una segunda línea de defensa, como en la sección [Herramientas que cambian el mundo](#herramientas_los_sensores_y_actuadores/herramientas_que_cambian_el_mundo): lo que se puede garantizar con el programa no se le confía al modelo.
+
+**Medir antes de mejorar.** Para evaluarlo se escribió un **banco** de preguntas, cada una con lo que debería encontrarse: dudas sobre conceptos («¿qué es una heurística admisible?»), dónde está algo («¿dónde se explica la poda alfa-beta?») y cómo plantear un problema con las librerías («quiero que un programa encuentre la salida de un laberinto»), además de peticiones de soluciones de ejercicios y de preguntas que el libro no responde. La primera medida fue clara: la búsqueda encontraba casi siempre lo esperado en las dos primeras clases, pero no en las de «cómo planteo»: quien describe su problema no usa las palabras del libro («adivinar qué número ha escrito alguien a mano» no comparte ninguna con «kNN» ni con «red convolucional»). Es la limitación de la búsqueda léxica que vimos con «merendar».
+
+**Una mejora sin embeddings.** En lugar de cambiar la búsqueda, se cambiaron los documentos: un modelo de lenguaje escribió, una sola vez, unas líneas para cada función y cada concepto con los problemas en que se usa, en palabras corrientes, y esas líneas se añadieron al índice (es la idea de ampliar cada documento con las preguntas que podría responder, de {@nogueira2019}). Por ejemplo, para `knn`:
+
+*«Para decidir la categoría de un caso nuevo mirando los casos parecidos ya conocidos: clasificar un correo como basura o normal, etiquetar una flor por sus medidas o asignar un diagnóstico según pacientes anteriores.»*
+
+Son $1\,163$ textos y algo más de una hora de servidor, y solo se vuelven a generar los de las funciones o los conceptos cuya documentación cambia. El modelo no está en el bucle de cada pregunta: **prepara los datos** una vez, y lo que escribe se puede leer, corregir y versionar como el resto del libro.
+
+**¿Ha mejorado de verdad?** Toda mejora que se ajusta mirando unos ejemplos corre el riesgo de funcionar solo con esos ejemplos, como un modelo sobreajustado. Por eso, **antes** de generar los usos se escribieron $15$ preguntas «de plantear» nuevas, que no se miraron al prepararlos: un **conjunto de prueba**, como el de [Fundamentos de ML](../Fundamentos_de_ML/index.html#evaluaci%C3%B3n_de_modelos_y_generalizaci%C3%B3n/entrenamiento_validaci%C3%B3n_y_test). La tabla cuenta las preguntas en las que lo esperado sale entre los $3$ primeros resultados, con el intervalo de Wilson del $95\,\%$:
+
+| Preguntas | Sin los usos | Con los usos | Cambios |
+|---|---|---|---|
+| Las de plantear ($25$) | $6$ ($24\,\%$; de $11$ a $43\,\%$) | $12$ ($48\,\%$; de $30$ a $67\,\%$) | $6$ mejoran, ninguna empeora |
+| De ellas, las reservadas ($15$) | $3$ ($20\,\%$; de $7$ a $45\,\%$) | $7$ ($47\,\%$; de $25$ a $70\,\%$) | $4$ mejoran, ninguna empeora |
+| Todo el banco ($60$) | $40$ ($67\,\%$) | $46$ ($77\,\%$) | $6$ mejoran, ninguna empeora |
+
+Los intervalos se solapan: si se comparan las dos proporciones por separado, con tan pocas preguntas no se puede afirmar nada. Pero la comparación es **por parejas** (las mismas preguntas, antes y después), y eso da mucha más información: de las preguntas que cambian, **todas** cambian a mejor. Si los usos no sirvieran de nada, cada pregunta que cambia lo haría a mejor o a peor como una moneda, con probabilidad $1/2$, y seis mejoras sin ningún empeoramiento saldrían por azar con probabilidad $(1/2)^6 \approx 1{,}6\,\%$ (es la **prueba de los signos**). En las reservadas, con cuatro mejoras, esa probabilidad es $(1/2)^4 \approx 6\,\%$: un indicio de que la mejora se generaliza, no una prueba. Hacen falta más preguntas, que es la conclusión de casi cualquier evaluación honesta de un sistema con un LLM.
+
+Las respuestas redactadas se evaluaron con el mismo banco y una comprobación automática (que las citas existan, que se cite lo esperado, que no haya una solución completa cuando se pide la de un ejercicio, que diga que el libro no trata algo cuando es así): $62$ de $63$ la pasan (de $92$ a $100\,\%$), con unos $30$ s por respuesta. La que falla es instructiva: a «quiero vender un objeto a varios interesados sin que mientan sobre lo que están dispuestos a pagar», la búsqueda no había encontrado la subasta de Vickrey, y el modelo, sin ese fragmento, explicó las otras subastas en lugar de proponerla. No se equivocó con lo que tenía: no tenía lo que hacía falta.
+
+**El mapa como contexto.** Hay preguntas cuya respuesta no está en ningún párrafo, sino en la estructura del libro: «¿qué necesito saber antes de estudiar Q-learning?» o «¿qué relación hay entre la iteración del valor y la ecuación de Bellman?». El [mapa del libro](../../Mapa/index.html) la tiene, con cada requisito y el porqué, pero al modelo solo le llegaban trozos de texto. Se añadieron al índice las **aristas** del mapa (los requisitos necesarios de cada concepto, con su porqué) y, cuando la pregunta nombra un concepto, la página pone delante de los demás fragmentos su ficha, la sección donde se explica y un fragmento «Mapa de conceptos» con sus requisitos. Es una versión muy ligera de lo que se suele llamar *GraphRAG*: recuperar también la estructura, no solo el texto. Se calcula en el navegador, sin modelo.
+
+Para medirlo se añadieron al banco $12$ preguntas «estructurales» (requisitos y relaciones entre conceptos) y se compararon, pregunta a pregunta, las respuestas con el mapa y sin él, con dos modelos: gemma4, de $26\,000$ millones de parámetros, y DeepSeek V4.1 Flash. Para decidir cuál de dos respuestas es mejor se usó un **juez**: un tercer modelo, gpt-oss, de $120\,000$ millones, que ve las dos sin saber cuál es cuál. Como los jueces tienden a preferir la respuesta que va en una posición determinada, la primera o la segunda, sea cual sea su contenido (el **sesgo de posición**, que estudiaremos en el capítulo de [Sistemas de Agentes LLM](../Sistemas_de_Agentes_LLM/index.html)), juzga dos veces, cambiando el orden, y una victoria solo cuenta si los dos veredictos coinciden:
+
+| | gemma4 | DeepSeek V4.1 Flash |
+|---|---|---|
+| Requisitos esperados que nombra la respuesta (estructurales, media): sin mapa → con mapa | $72\,\%$ → $89\,\%$ | $83\,\%$ → $100\,\%$ |
+| Estructurales ($12$): mejor con mapa / mejor sin él / empate | $9$ / $1$ / $2$ | $5$ / $0$ / $7$ |
+| Preguntas en las que interviene el mapa ($47$) | $21$ / $10$ / $16$ | $17$ / $6$ / $24$ |
+| Preguntas en las que no interviene ($28$) | $9$ / $12$ / $7$ | $6$ / $9$ / $13$ |
+
+La última fila es la más instructiva. Esas $28$ preguntas no nombran ningún concepto, así que el mapa no interviene y el modelo recibe exactamente los mismos fragmentos en las dos versiones. Aun así, el juez declara un ganador en $21$ y en $15$ de ellas, repartidos casi a partes iguales: es el **ruido** de generar dos veces la misma respuesta y juzgarla (lo que en los experimentos se llama una prueba «A/A», que compara una cosa consigo misma). Cualquier mejora tiene que destacar por encima de ese ruido, y donde el mapa interviene lo hace: sumando los dos modelos, $38$ respuestas mejores con el mapa frente a $16$ peores (la prueba de los signos da $p \approx 0{,}004$), y en las estructurales, $14$ frente a $1$ ($p \approx 0{,}001$). Otras dos observaciones. Casi todos los empates lo son porque el juez cambia de opinión al cambiar el orden: sin juzgar dos veces, ese sesgo se habría contado como un resultado. Y el mapa no ayuda en todo: en las pocas preguntas de plantear en las que interviene salió peor ($2$ frente a $6$, demasiado pocas para concluir nada), porque un concepto muy general que aparece en la pregunta («modelo de lenguaje») ocupa el sitio de fragmentos más útiles.
+
+Las lecciones de este caso valen para cualquier sistema RAG:
+
+* **La recuperación decide.** El modelo no puede citar lo que no se le da: casi todo el trabajo fue mejorar qué fragmentos le llegan.
+* **Un LLM también sirve fuera del bucle**, para preparar los datos una sola vez (aquí, los usos y los resúmenes de los conceptos): más barato, revisable y reproducible que llamarlo en cada pregunta.
+* **Lo que se puede garantizar con el programa no se le pide al modelo.**
+* **Se mide con preguntas reservadas, y se compara por parejas.**
+* **La estructura también se recupera.** Si el conocimiento ya está organizado (aquí, el mapa de conceptos), dárselo al modelo con el porqué de cada relación mejora justo las respuestas que dependen de esa estructura.
+* **Toda mejora se compara con el ruido de no cambiar nada.** Un juez, humano o modelo, encuentra diferencias incluso entre dos respuestas a la misma entrada.
+
+## Resumen
+
+Un agente basado en un LLM es un agente como los del resto de esta parte, con un motor deliberativo distinto. Casi todas las técnicas del capítulo son formas de rodear ese motor con piezas clásicas que compensan lo que le falta:
+
+| Idea del capítulo | Equivalente clásico | Qué aporta el LLM | Qué hay que añadir alrededor |
+|---|---|---|---|
+| Modelo de lenguaje | Cadena de Markov de orden $k$ | Generaliza; contexto de miles de tokens | — |
+| Prompt y salida estructurada | Programar el agente | Se programa en lenguaje natural | Validar y reintentar |
+| Herramientas | Sensores y actuadores | Decide cuáles usar y con qué argumentos | Esquema, validación, confirmación |
+| ReAct | Ciclo BDI, pero reconsiderando en cada paso (como el agente basado en utilidad) | Razona y replanifica en lenguaje natural | Límite de pasos, errores informativos |
+| Planificar y ejecutar (ReWOO) | Agente deliberativo, monitorización | Escribe el plan | Ejecutar sin el modelo, detectar fallos |
+| Memoria | Creencias (y su revisión) | Resume lo importante | Ventana, resumen, memoria a largo plazo |
+| RAG | Recuperación de información | Responde con los documentos | Fragmentos, embeddings, citas |
+| Generar y verificar | Planificador, Prolog, verificador | Traduce el lenguaje natural | El algoritmo clásico, que garantiza |
+| Evaluación | Verificación formal | — | Casos, repeticiones, intervalos, métricas |
+
+En el capítulo siguiente, [**Sistemas de Agentes LLM**](../Sistemas_de_Agentes_LLM/index.html), pasaremos de un agente a varios: cómo se reparten el trabajo (con patrones que tienen su equivalente en las organizaciones y en la red de contratos de [Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html)), cómo se comunican, qué ocurre cuando el agente actúa escribiendo y ejecutando **código** (CodeAct), qué riesgos de seguridad aparecen cuando un agente lee textos escritos por otros y cómo se evalúa un sistema completo.
+
+## Referencias
+
+<div class="referencias" data-lecturas="jurafsky2025,weng2023,huyen2025"></div>

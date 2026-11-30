@@ -1,0 +1,861 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Redes Neuronales Generativas
+
+
+## Del reconocimiento a la generación
+
+Hasta ahora, todas las redes neuronales que hemos estudiado comparten una característica esencial: son **modelos discriminativos**. Su objetivo es aprender la función $f: \mathcal{X} \to \mathcal{Y}$ que, dada una entrada $\mathbf{x}$, produce una salida $\mathbf{y}$. 
+
+Para ello, el entrenamiento consiste en buscar el conjunto de parámetros que minimicen una función de coste que mide la discrepancia entre la salida actual de la red y la salida correcta:
+
+$$C(W, \mathbf{b}) = \frac{1}{|\mathcal{T}|} \sum_{\mathbf{x} \in \mathcal{T}} \ell(f(\mathbf{x}),\, y(\mathbf{x}))$$
+
+!!!side:#
+    Recordemos que en el [capítulo de Fundamentos de ML](../Fundamentos_de_ML) distinguimos entre aprendizaje supervisado y no supervisado. Los modelos generativos de este capítulo pertenecen a este último, aunque pueden usar datos etiquetados en ciertas variantes (semi-supervisados o condicionados).
+El paradigma es claramente **supervisado**$^#$: necesitamos datos etiquetados, y la red aprende a mapear entradas a salidas correctas.
+
+!!!att
+    La pregunta que motivó el aprendizaje **no supervisado**, y que da origen a los modelos **generativos** basados en redes neuronales, es diametralmente opuesta: *¿puede una red neuronal aprender la estructura interna de un conjunto de datos y, a partir de ella, producir nuevos ejemplos que se parezcan a los originales?*
+
+No se trata de clasificar, ni de predecir una etiqueta, sino de **aprender la distribución de los datos** $p(\mathbf{x})$ para poder **muestrear** de esa distribución y producir nuevos ejemplos.
+
+!!!note
+    En la práctica, los modelos generativos han encontrado aplicaciones en:
+    * **Generación de imágenes sintéticas**: para creación artística, o para conseguir más ejemplos con los que entrenar modelos supervisados.
+    * **Compresión y denoising**: si una red puede reconstruir una imagen a partir de una versión comprimida o ruidosa, ha aprendido las características esenciales.
+    * **Detección de anomalías**: un generador entrenado con datos normales reconstruirá mal un ejemplo anómalo, lo que permite su detección.
+    * **Modelos fundacionales** (*LLMs*, *diffusion models*): generan texto, imágenes o sonido a partir de ruido o un prompt.
+
+La conexión con el **Clustering** es directa, ya que ambos se engloban bajo el paradigma de aprendizaje no supervisado, pero mientras el clustering tiene como objetivo agrupar puntos en el espacio de datos, el modelo generativo aprende una representación latente y una forma de reconstruir puntos en él.
+
+
+## La idea del Autoencoder
+
+La red neuronal **generativa** más simple y didáctica proviene del **Autoencoder** (*Auto-Encoder*, AE) [@hinton2006], que tiene una arquitectura sorprendentemente simple
+
+!!!def:# Autoencoder
+   ![](img/autoencoder_esquema.png width=50% align=right)Un **autoencoder** es una red neuronal que aprende a **reconstruir** su entrada. La arquitectura consta de dos partes (dos subredes), que se denominan **encoder** y **decoder**:
+
+   $$\mathbf{x} \xrightarrow{\text{Encoder}} \mathbf{z} \xrightarrow{\text{Decoder}} \hat{\mathbf{x}}$$
+
+   con el objetivo de hacer que $\hat{\mathbf{x}} \approx \mathbf{x}$.
+
+   
+
+   Donde:
+   - $\mathbf{x} \in \mathbb{R}^d$ es el vector de entrada.
+   - $\mathbf{z} \in \mathbb{R}^k$ (normalmente, con $k \ll d$) es la **representación latente** (*latent representation*), también llamada **código** (*code*) o **codificación**.
+   - $\hat{\mathbf{x}} \in \mathbb{R}^d$ es la **reconstrucción** de la entrada.
+
+Si la red logra reconstruir bien los ejemplos de entrenamiento, entonces el espacio latente $\mathbb{R}^k$ ha capturado la estructura esencial de los datos, y las capas intermedias han aprendido una representación compacta e informativa: 
+   
+!!!att
+   Si el Autoencoder realiza bien su tarea, observa que, a partir de $\mathbf{z}$, el decodificador es capaz de reconstruir (aproximadamente) la entrada original $\mathbf{x}$, lo que implica que $\mathbf{z}$ contiene la información más relevante de $\mathbf{x}$.
+
+La intuición es la siguiente: si forzamos a una red a comprimir un vector de 784 dimensiones a uno de 32 dimensiones (el *bottleneck* o *cuello de botella*) y luego a reconstruirlo, la red **debe** aprender a extraer las características más relevantes del input para no perder información crítica.
+
+!!!side:#
+    La analogía con la compresión de datos es directa: un autoencoder es un codificador-compresor y un decodificador-descompresor. La novedad que introducen las redes neuronales es que los parámetros de ambos se aprenden **de forma conjunta**, minimizando el error de reconstrucción, en lugar de diseñarse a mano.
+!!!def:# Arquitectura del Autoencoder
+   La arquitectura tiene tres partes $^#$:
+
+   1. **Encoder**: una red neuronal que mapea $\mathbf{x} \in \mathbb{R}^d$ a $\mathbf{z} \in \mathbb{R}^k$.
+
+   2. **Decoder**: una red neuronal que mapea $\mathbf{z} \in \mathbb{R}^k$ a $\hat{\mathbf{x}} \in \mathbb{R}^d$.
+
+   3. **Capa de salida**: la función de activación de la última capa del decodificador se elige según el tipo de datos:
+      - Para valores continuos en $[0, 1]$: **sigmoide**.
+      - Para valores continuos no acotados: **lineal**, $\sigma(x) = x$.
+      - Para datos categóricos: **softmax** (una sola neurona por clase).
+
+!!!def:# Softmax
+   La función softmax convierte un vector de valores reales en una distribución de probabilidad:
+
+   $$\text{softmax}(\mathbf{z})_i = \frac{e^{z_i}}{\sum_{j=1}^{d} e^{z_j}}, \quad i = 1, \dots, d$$
+
+   donde $d$ es el número de clases. La salida es un vector de probabilidades que suman 1.
+### Función de coste
+
+Como en cualquier problema de regresión, la función de coste más natural es el **error cuadrático medio** (MSE) entre la entrada y su reconstrucción:
+
+!!!side:#
+   El factor $\frac{1}{2}$ tiene como objetivo simplificar la derivada del coste, tal y como se explica en el capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html).
+!!!def:# Coste de Reconstrucción
+    Dado un conjunto de entrenamiento $\mathcal{T} = \{\mathbf{x}^{(1)}, \dots, \mathbf{x}^{(N)}\}$, la función de coste del autoencoder es $^#$:
+
+    $$C(W, \mathbf{b}) \;=\; \frac{1}{N} \sum_{i=1}^{N} \frac{1}{2} \left\| \mathbf{x}^{(i)} - \hat{\mathbf{x}}^{(i)} \right\|_2^2$$
+
+    donde $\hat{\mathbf{x}}^{(i)} = \text{Decoder}(\text{Encoder}(\mathbf{x}^{(i)}))$.
+
+Como en cualquier red neuronal, el entrenamiento se realiza mediante **descenso de gradiente estocástico** (SGD) y retropropagación, ajustando los pesos y sesgos para minimizar el error de reconstrucción.
+
+La única diferencia conceptual es que la _etiqueta_ de cada muestra es la entrada misma. Por lo que técnicamente es un caso particular de las redes que ya hemos visto y no las extenderemos aquí.
+
+!!!note: ⏮ Ahora puedes volver a...
+   ... la sección [De PCA a los autoencoders](../Reduccion_Dimensionalidad/index.html#de_pca_los_autoencoders) del capítulo de Reducción de Dimensionalidad: un autoencoder sin activaciones no lineales aprende lo mismo que PCA, y el autoencoder es su generalización no lineal.
+
+## El espacio latente y su interpretación
+
+Una vez entrenado, el autoencoder define un **codificador** $g: \mathbb{R}^d \to \mathbb{R}^k$ (las primeras $L_e$ capas) y un **decodificador** $h: \mathbb{R}^k \to \mathbb{R}^d$ (las $L_d$ capas restantes).
+
+!!!def:# Representación Latente
+    La **representación latente** de un dato $\mathbf{x}$ es su codificado $\mathbf{z} = g(\mathbf{x}) \in \mathbb{R}^k$. La **reconstrucción** es $\hat{\mathbf{x}} = h(\mathbf{z})$.
+
+![](img/espacio_latente.png width=60%)
+
+Si $k \ll d$, la representación latente es una **proyección no lineal** a un espacio de menor dimensión. Si $k = 2$ o $k = 3$, podemos visualizar directamente los codificados de miles de imágenes en un scatter plot, y la distribución de los puntos revela la estructura de los datos.
+
+!!!att
+    El objetivo de un autoencoder **no es minimizar el error de reconstrucción a cero**. Si $k = d$, el autoencoder puede aprender la identidad y no aprender nada interesante. La condición $k \ll d$ fuerza la **compresión** y hace que la representación latente sea **informativa**: debe contener la información mínima necesaria para reconstruir bien los datos.
+
+En otras palabras, el autoencoder aprende una **descripción compacta y suficiente** de los datos.
+
+## Autoencoders y generación de datos
+
+Un autoencoder tradicional no está diseñado originalmente para generar datos nuevos, sino para reconstruirlos. Sin embargo, puedes usar su parte interna (el decodificador) como un generador siguiendo una estrategia adecuada.
+
+Para ello, debes aislar el decodificador e introducir vectores de características aleatorios en su capa de entrada (el espacio latente) siguiendo estos pasos:
+1. **Entrena el autoencoder completo**: Introduce tus datos en el codificador (encoder), reduce la dimensión en el cuello de botella (espacio latente) y reconstruye con el decodificador (decoder).
+2. **Separa el decodificador**: Una vez entrenado, descarta el codificador. Solo necesitas el decodificador para generar.
+3. **Muestrea el espacio latente**: Crea un vector de números aleatorios con la misma dimensión que el cuello de botella.
+4. **Genera el dato**: Pasa ese vector aleatorio por el decodificador. La salida será un dato nuevo (una imagen, un texto, etc.).
+
+!!!att:El gran problema del Autoencoder tradicional
+   Si usas un autoencoder normal, notarás que al meter vectores aleatorios, la mayoría de los datos generados serán ruido o imágenes distorsionadas. Esto ocurre por dos razones:
+   - **Espacio latente discontinuo**: El modelo deja "huecos" vacíos entre las clases de datos entrenadas.
+   - **Falta de regularización**: No hay garantía de que los vectores se agrupen en una zona conocida y compacta (por ejemplo, alrededor del origen, como hará el VAE). Si muestras un número fuera de las zonas conocidas, el decodificador se confunde.
+
+![Espacio latente 2D de un autoencoder entrenado con MNIST. Los puntos de una línea recta entre el código de un $1$ y el de un $0$ cruzan zonas de otros dígitos y zonas vacías, y lo que el decodificador produce en ellos no es una transición gradual de un dígito a otro.](img/ae_latente_huecos.png width=40% align=right) El principal problema que se ha constatado es que, en la mayoría de los casos, las representaciones latentes que se obtienen con un autoencoder tradicional forman un espacio que no es continuo, sino formado por diversas bolsas aisladas que agrupan en su interior representaciones de datos de entrada similares (clases). Por ejemplo, si las entradas fuesen letras manuscritas de un alfabeto, podríamos encontrar representaciones internas similares para las a's, que forman un conjunto de representaciones relativamente compacto, otra bolsa completamente distinta para las b's, etc. Entre estas bolsas encontramos un espacio de posibles representaciones (que realmente no son imagen de ningún dato de entrenamiento) y que, esperamos, reflejasen objetos con propiedades intermedias a las de las entradas de las bolsas más cercanas. Pero la realidad experimental indica que no es así, y que una interpolación en el espacio de representaciones no se corresponde con una interpolación similar en el espacio original de datos. Formalmente, el espacio de representación intermedio en general no proporciona buenas propiedades de interpolación y conectividad debido a que su topología es mucho más compleja y no es convexa.
+
+!!!note
+   Si el objetivo principal es la generación de datos, debes usar un **Autoencoder Variacional** (**VAE**). Es la evolución diseñada específicamente para este propósito y que veremos más adelante en este capítulo.
+
+## Implementación en Julia
+
+Vamos a extender el módulo `NN` del capítulo de Redes Neuronales Feed-Forward para que contenga las funcionalidades necesarias para implementar un Autoencoder tradicional (AE).
+
+!!!note
+    Todo el código de este capítulo está en [NN_Generativas.jl](../../Julia/IALib/NN_Generativas.jl), que se carga automáticamente con la librería [NN.jl](../../Julia/IALib/NN.jl) (`include("NN.jl"); using .NN`). Contiene el autoencoder (también con eliminación de ruido), el VAE, la GAN y, además, Word2Vec. Los ejemplos completos (con iris, MNIST, una distribución 2D y un pequeño corpus de texto) están en [Ejemplos_Generativas.jl](../../Julia/Practicas/Redes_Generativas/Ejemplos_Generativas.jl).
+
+El módulo `NN` ya define `Activation`, `Cost`, las capas (`Dense`), `Network` (una lista de capas), `forward!`, `backward!`, los optimizadores (`SGD`, `Momentum`, `Adam`) y `fit!`. Un AE es, desde el punto de vista de la implementación, **una red neuronal convencional** con una arquitectura específica y una función de coste de reconstrucción. No necesitamos nuevas estructuras de datos fundamentales ni una retropropagación nueva: basta un **constructor de red** que imponga la forma del autoencoder y recuerde dónde está el cuello de botella.
+
+La función de coste de reconstrucción es justamente el **coste cuadrático** que ya tiene el módulo `NN` (cada columna de `A` e `Y` es un ejemplo, y `F = Float32`):
+
+!!!code:# Función de coste de reconstrucción
+   <details><summary>Código</summary>
+   ```julia
+   # Coste cuadrático: C = (1/2m) Σ ‖a - y‖²  ⇒  ∂C/∂z = (a - y) ⊙ σ'(z)
+   # En un autoencoder, la "etiqueta" y es la propia entrada x.
+   const quadratic_cost = Cost("cuadrático",
+       (A, Y) -> F(0.5) * sum((A .- Y) .^ 2) / size(Y, 2),
+       (Z, A, Y, act) -> (A .- Y) .* act.d(Z))
+   ```
+   </details>
+
+!!!side:#
+    En un autoencoder **simétrico**, las capas del decoder son espejo de las del encoder, pero **no necesariamente con los mismos pesos** (eso sería un *tied-weight autoencoder*). En esta implementación cada capa tiene sus propios pesos, y la simetría, si se quiere, se consigue al elegir los tamaños de las capas: el constructor no la exige (solo comprueba que la salida tenga el tamaño de la entrada y toma como cuello la capa más estrecha).
+La arquitectura del autoencoder se especifica por la secuencia de tamaños de capas $^#$. 
+
+!!!ejemplo:#
+   Si `dims = [784, 256, 64, 32, 64, 256, 784]` (los tamaños de las sucesivas capas de neuronas, empezando por la entrada), la red tiene $6$ capas de pesos y:
+   - Las capas $1–3$ son el **encoder** ($784 → 256 → 64 → 32$).
+   - La capa $3$, cuya salida tiene $32$ valores, es el **bottleneck** (el cuello).
+   - Las capas $4–6$ son el **decoder** ($32 → 64 → 256 → 784$).
+
+!!!code:# Constructor de Autoencoder
+   <details><summary>Código</summary>
+   ```julia
+   """
+       Autoencoder(dims; activacion = relu, salida = sigmoid, cost = quadratic_cost, init = "he")
+       Autoencoder(red, cuello)
+
+   Un autoencoder es una red normal  x → [codificador] → z → [decodificador] → x̂
+   que se entrena para que x̂ ≈ x. Se guarda la red completa y el índice `cuello`
+   de la capa cuya salida es el código z (la última capa del codificador).
+   """
+   struct Autoencoder
+       red::Network
+       cuello::Int      # capa cuya salida es el código z (última del codificador)
+   end
+
+   function Autoencoder(dims::Vector{Int}; activacion::Activation = relu, salida::Activation = sigmoid,
+                        cost::Cost = quadratic_cost, init::String = "he")
+       dims[1] == dims[end] || error("En un autoencoder la salida debe tener el tamaño de la entrada")
+       L = length(dims) - 1                    # número de capas
+       cuello = argmin(dims[2:end-1])          # capa con la salida más pequeña
+       capas = Capa[]
+       for l in 1:L
+           act = l == L ? salida : (l == cuello ? lineal : activacion)
+           push!(capas, Dense(dims[l], dims[l+1], act; init = init))
+       end
+       return Autoencoder(Network(capas; cost = cost), cuello)
+   end
+   ```
+   </details>
+
+!!!note
+   En el módulo `NN` cada capa `Dense` tiene **su propia función de activación**, así que no hace falta nada especial para usar activaciones distintas en distintas partes del autoencoder: el constructor usa `activacion` (ReLU por defecto) en las capas ocultas, `lineal` en la capa del cuello (el código puede tomar cualquier valor real, lo que facilita dibujar el espacio latente) y `salida` en la última capa: **sigmoide** para datos en $[0, 1]$ (imágenes) o **lineal** para datos no acotados (por ejemplo, normalizados).
+
+Para codificar y decodificar no necesitamos redes nuevas: el encoder y el decoder son **rangos de capas** de la misma red, y `forward!(red, X, rango)` propaga solo por ellas. Fuera de la red los datos se manejan con un ejemplo por fila (como en el resto de prácticas), y dentro con un ejemplo por columna (como en las fórmulas); `a_columnas` y `a_filas` hacen el cambio:
+
+!!!code:# Codificar, decodificar y reconstruir
+   <details><summary>Código</summary>
+   ```julia
+   capas_codificador(ae::Autoencoder) = 1:ae.cuello
+   capas_decodificador(ae::Autoencoder) = ae.cuello+1:length(ae.red.capas)
+
+   # Código z = g(x) de cada ejemplo (fila) de X: la salida de la capa del cuello
+   codificar(ae::Autoencoder, X) = a_filas(forward!(ae.red, a_columnas(X), capas_codificador(ae)))
+
+   # x̂ = h(z) para cada código (fila) de Z
+   decodificar(ae::Autoencoder, Z) = a_filas(forward!(ae.red, a_columnas(Z), capas_decodificador(ae)))
+
+   # Reconstrucción x̂ = h(g(x)): la red completa
+   reconstruir(ae::Autoencoder, X) = a_filas(forward!(ae.red, a_columnas(X)))
+   ```
+   </details>
+
+La retropropagación es idéntica a la del capítulo de Redes Neuronales Feed-Forward.La única diferencia es que la **etiqueta** de cada muestra es la **entrada**, así que el entrenamiento es el `fit!` de siempre con `Y = X` (se llama época a época solo para mostrar el coste de reconstrucción, ya que el *acierto* que mide `fit!` no tiene sentido aquí):
+
+!!!code:# Entrenamiento
+   <details><summary>Código</summary>
+   ```julia
+   function entrenar_autoencoder!(ae::Autoencoder, X; epochs::Int = 20, batch_size::Int = 32,
+                                  optimizer::Optimizer = Adam(eta = 0.001),
+                                  verbose::Bool = true, cada::Int = 1)
+       perdidas = F[]
+       for epoca in 1:epochs
+           h = fit!(ae.red, X, X; epochs = 1, batch_size = batch_size,
+                    optimizer = optimizer, verbose = false)        # ← la etiqueta es X
+           push!(perdidas, h["loss"][1])
+           (verbose && (epoca % cada == 0 || epoca == epochs)) &&
+               @printf("Época %d/%d - coste de reconstrucción: %.4f\n", epoca, epochs, perdidas[end])
+       end
+       return perdidas
+   end
+   ```
+   </details>
+
+Una variante muy útil es el **autoencoder con eliminación de ruido** (*denoising autoencoder*) [@vincent2008]: la entrada es una versión ruidosa $\tilde{\mathbf{x}} = \mathbf{x} + \text{ruido}$ y la etiqueta es el dato limpio $\mathbf{x}$. Así la red no puede limitarse a copiar la entrada, sino que tiene que aprender cómo son los datos *de verdad* para quitar el ruido:
+
+!!!code:# Denoising
+   <details><summary>Código</summary>
+   ```julia
+   # x̃ = x + nivel·ε, ε ~ N(0, 1)  (con `limites = (0, 1)` se recorta, útil con imágenes)
+   function añadir_ruido(X, nivel::Real; limites = nothing)
+       Xr = X .+ nivel .* randn(size(X))
+       return limites === nothing ? Xr : clamp.(Xr, limites[1], limites[2])
+   end
+
+   # En cada época, un ruido NUEVO en la entrada; la etiqueta es siempre X limpia
+   function entrenar_denoising!(ae::Autoencoder, X; nivel::Real = 0.3, limites = nothing,
+                                epochs::Int = 20, batch_size::Int = 32,
+                                optimizer::Optimizer = Adam(eta = 0.001),
+                                verbose::Bool = true, cada::Int = 1)
+       perdidas = F[]
+       for epoca in 1:epochs
+           X_ruido = añadir_ruido(X, nivel; limites = limites)     # entrada con ruido...
+           h = fit!(ae.red, X_ruido, X; epochs = 1, batch_size = batch_size,
+                    optimizer = optimizer, verbose = false)        # ...etiqueta limpia
+           push!(perdidas, h["loss"][1])
+           (verbose && (epoca % cada == 0 || epoca == epochs)) &&
+               @printf("Época %d/%d - coste de reconstrucción (desde la entrada con ruido): %.4f\n",
+                       epoca, epochs, perdidas[end])
+       end
+       return perdidas
+   end
+   ```
+   </details>
+
+El módulo `NN` ya incluye las activaciones que necesitamos: **ReLU** (para las capas ocultas del encoder y decoder), **sigmoide** (para la capa de salida con datos en $[0, 1]$), `tanh_act` y `lineal`. Cada una guarda la función y su derivada, aplicadas a la matriz de preactivaciones completa:
+
+!!!code:# Julia
+   <details><summary>Código</summary>
+   ```julia
+   struct Activation
+       nombre::String
+       f::Function   # Z ↦ A = σ(Z)
+       d::Function   # Z ↦ σ'(Z), elemento a elemento
+   end
+
+   reluf(x) = max(x, zero(x))
+   relud(x) = x > zero(x) ? one(x) : zero(x)
+   const relu = Activation("ReLU", Z -> reluf.(Z), Z -> relud.(Z))
+
+   tanhd(x) = one(x) - tanh(x)^2
+   const tanh_act = Activation("tanh", Z -> tanh.(Z), Z -> tanhd.(Z))
+
+   const lineal = Activation("lineal", Z -> Z, Z -> one.(Z))
+   ```
+   </details>
+
+
+!!!side:#
+    Observa que las etiquetas `y` (el dígito de cada imagen) **no se usan** en el autoencoder: es un modelo no supervisado. Se conservan solo para la visualización posterior (por ejemplo, para colorear el espacio latente por dígito).
+!!!ejemplo:# Reconstrucción de dígitos con Autoencoder
+   Cargamos el dataset MNIST con `cargar_mnist` (de `ML_Utils.jl`): una matriz con una imagen por fila, de $784$ componentes con valores en $[0, 1]$. Queremos construir un autoencoder que comprima cada dígito a un código de 32 dimensiones y lo reconstruya $^#$. Para que los bloques tarden solo unos segundos, entrenamos con $3\,000$ imágenes (con las $9\,000$ imágenes que no son de test y más épocas, las reconstrucciones son más nítidas, pero el entrenamiento tarda bastante más; hay un ejemplo así, con una red algo más pequeña, en [`Ejemplos_Generativas.jl`](../../Julia/Practicas/Redes_Generativas/Ejemplos_Generativas.jl)).
+
+   ~~~~ Julia live
+   include("ML_Utils.jl")     # cargar_mnist, ...
+   include("Vis.jl")         # dibujar_imagenes, dibujar_puntos, ...
+   include("NN.jl")
+   using .NN
+   using Random, Statistics
+   Random.seed!(2026)
+
+   X, y = cargar_mnist()                          # 10 000 imágenes (una por fila)
+   Xtrain, ytrain = X[1:3000, :], y[1:3000]       # para entrenar
+   Xtest, ytest = X[9001:end, :], y[9001:end]     # imágenes que la red no verá
+   size(Xtrain), size(Xtest)
+   ~~~~
+
+   Construimos y entrenamos el autoencoder:
+
+   ~~~~ Julia live
+   # Arquitectura: 784 → 256 → 64 → 32 → 64 → 256 → 784
+   #               ───── encoder ─────  ───── decoder ─────
+   # Bottleneck: 32 dimensiones (salida sigmoide: píxeles en [0, 1])
+
+   AE = Autoencoder([784, 256, 64, 32, 64, 256, 784])
+   resumen(AE.red)
+   println("Capa del cuello: ", AE.cuello)          # 3: la capa 64 → 32
+
+   # Entrenar (la etiqueta de cada imagen es ella misma)
+   perdidas_AE = entrenar_autoencoder!(AE, Xtrain; epochs = 8, batch_size = 64,
+                                       optimizer = Adam(eta = 0.002), cada = 2)
+   println("Coste de reconstrucción tras 8 épocas: ", perdidas_AE[end])
+   ~~~~
+
+   Para visualizar los resultados, mostramos varias imágenes de test (arriba) junto a sus reconstrucciones (abajo), y obtenemos sus códigos:
+
+   ~~~~ Julia live
+   R = reconstruir(AE, Xtest[1:10, :])
+   display(dibujar_imagenes(vcat(Xtest[1:10, :], R); columnas = 10))   # arriba: originales; abajo: reconstruidas
+
+   Z = codificar(AE, Xtest[1:10, :])     # 10 × 32: el código de cada imagen
+   println("Código de la primera imagen (32 números): ", round.(Z[1, :], digits = 1))
+   ~~~~
+
+Podemos evaluar la calidad del autoencoder calculando el coste de reconstrucción medio, $\frac{1}{N}\sum \frac{1}{2}\|\mathbf{x} - \hat{\mathbf{x}}\|^2$, en entrenamiento y en test (la función `perdida` del módulo `NN` calcula el coste de la red con `Y = X`):
+
+!!!code:# Julia
+   ~~~~ Julia live
+   mse_train = perdida(AE.red, Xtrain, Xtrain)
+   mse_test  = perdida(AE.red, Xtest, Xtest)
+
+   println("Coste de reconstrucción en entrenamiento: $mse_train")
+   println("Coste de reconstrucción en test:          $mse_test")
+   ~~~~
+
+Si $k = 32$ es demasiado pequeño, el MSE será alto y las reconstrucciones serán borrosas. Si aumentamos a $k = 64$ o $k = 128$, las reconstrucciones serán más nítidas pero la compresión será menor. Este **trade-off** entre fidelidad de reconstrucción y dimensión del código es el eje central del diseño de un autoencoder.
+
+!!!code: Pruébalo: ¿sirve el decodificador para generar?
+   Como explicamos en la sección *Autoencoders y generación de datos*, podemos intentar generar dígitos nuevos inventando códigos al azar y pasándolos por el decodificador. Para que los códigos inventados se parezcan a los reales, cada una de sus $32$ componentes se toma al azar con la media y la desviación de esa componente en los códigos de los datos de entrenamiento. El resultado ilustra el **gran problema del autoencoder tradicional**: el espacio latente tiene huecos, y la mayoría de las imágenes no parecen dígitos.
+
+   ~~~~ Julia live
+   Z_train = codificar(AE, Xtrain)                    # 3000 × 32: los códigos reales
+   media_z = mean(Z_train, dims = 1)                  # media de cada componente
+   desv_z = std(Z_train, dims = 1)                    # y su desviación
+   Z_azar = media_z .+ desv_z .* randn(16, 32)        # 16 códigos inventados
+   dibujar_imagenes(decodificar(AE, Z_azar); columnas = 8)
+   ~~~~
+
+!!!code: Pruébalo: un autoencoder que elimina el ruido
+   Entrenamos un autoencoder con la misma arquitectura como *denoising autoencoder* (`entrenar_denoising!`): en cada época, la entrada es cada imagen con un ruido nuevo, $\tilde{\mathbf{x}} = \mathbf{x} + 0{,}4\,\varepsilon$ (recortada a $[0, 1]$), y la etiqueta, la imagen limpia. En la figura, arriba, imágenes de test con ruido; en medio, lo que devuelve el *denoising autoencoder*; abajo, lo que devuelve el autoencoder normal de antes, que nunca vio ruido y lo reproduce en parte. Con solo $3\,000$ imágenes y $8$ épocas el resultado no es perfecto: los unos, trazos finos que el ruido casi tapa, salen convertidos en otra forma (la red devuelve «un dígito típico» cuando la entrada no le da bastante información). Prueba con más ruido al limpiar (por ejemplo, `0.6`) sin volver a entrenar.
+
+   ~~~~ Julia live
+   Random.seed!(2026)
+   AE_ruido = Autoencoder([784, 256, 64, 32, 64, 256, 784])
+   entrenar_denoising!(AE_ruido, Xtrain; nivel = 0.4, limites = (0, 1), epochs = 8, batch_size = 64,
+                       optimizer = Adam(eta = 0.002), cada = 4)
+
+   X_sucias = añadir_ruido(Xtest[1:10, :], 0.4; limites = (0, 1))
+   dibujar_imagenes(vcat(X_sucias, reconstruir(AE_ruido, X_sucias), reconstruir(AE, X_sucias)); columnas = 10)
+   ~~~~
+
+#### Visualización del espacio latente
+
+Una de las aplicaciones más interesantes del autoencoder es la **visualización**. Si entrenamos un autoencoder con $k = 2$, podemos proyectar todo el dataset en el plano y observar la estructura del espacio latente.
+
+!!!ejemplo:#
+   En un autoencoder bien entrenado para MNIST, las representaciones correspondientes a ejemplos del mismo dígito se agruparán en regiones contiguas del espacio latente. Por ejemplo, las representaciones de los dígitos 4 y 9 (que se parecen visualmente) tienden a estar cercanas, mientras que las de 0 y 1 (que son muy diferentes) estarán en regiones separadas.
+   El siguiente bloque entrena un autoencoder con un cuello de **$2$ neuronas** con las $3\,000$ imágenes de entrenamiento (con más imágenes y épocas los grupos quedan mejor definidos, como en la figura de debajo, obtenida con $9\,000$ imágenes y $30$ épocas) y dibuja el código de cada imagen de test, coloreado por su dígito: La figura es **interactiva**: pulsa en un dígito de la leyenda para ocultarlo (doble clic: solo ese) y acerca con la rueda.
+
+   ~~~~ Julia live interactivo
+   # Autoencoder con bottleneck 2D para visualización
+   Random.seed!(2026)
+   AE_2d = Autoencoder([784, 128, 64, 2, 64, 128, 784])
+
+   entrenar_autoencoder!(AE_2d, Xtrain; epochs = 15, batch_size = 64,
+                         optimizer = Adam(eta = 0.002), cada = 5)
+
+   # Codificar todo el test: una fila (z₁, z₂) por imagen
+   Z_2d = codificar(AE_2d, Xtest)
+
+   # Puntos del plano latente coloreados por dígito
+   dibujar_puntos(Z_2d, string.(ytest); titulo = "Espacio latente 2D de MNIST",
+                  xlabel = "z₁", ylabel = "z₂")
+   ~~~~
+
+   ![](img/ae_latente_mnist.png width=55%)
+
+   Este fenómeno conecta con el **Clustering**: sin ver las etiquetas, el autoencoder ha aprendido una representación de solo $2$ números en la que varios dígitos (el 0, el 1, el 2) ocupan zonas propias, aunque los que se parecen (4, 7 y 9; 3, 5 y 8) se solapan: dos números no bastan para separarlos todos. En el espacio original de $784$ dimensiones los dígitos están mejor separados (kNN acierta cerca del $90\,\%$ con los píxeles, como vimos en [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html)), pero ese espacio no lo podemos dibujar.
+
+!!!code: Pruébalo: el espacio latente de un autoencoder con iris
+   La misma idea se ve también con un autoencoder diminuto sobre iris, que se entrena en un momento: cada flor (sus $4$ medidas, normalizadas) pasa por un cuello de botella de **$2$ neuronas**, $4 \to 8 \to 2 \to 8 \to 4$, y la red aprende a reconstruirla a partir de esos $2$ números. Las especies **no se usan** para entrenar (es aprendizaje no supervisado), solo para colorear los puntos del espacio latente: aun así, setosa queda en una zona propia, muy separada, y versicolor y virginica (que también se confunden en las medidas originales) quedan juntas, aunque cada una tiende a su lado. Compara con dos medidas originales (`dibujar_puntos(X_iris_n[:, 3:4], y_iris)`), cambia el tamaño del cuello (con $1$ neurona, ¿cuánto sube el coste?) o la activación de las capas ocultas. Este bloque y los demás bloques ejecutables de la página se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html).
+   ~~~~ Julia live
+   include("ML_Utils.jl")     # cargar_datos, normalizar
+   include("Vis.jl")         # dibujar_curvas, dibujar_puntos, juntar
+   include("NN.jl")                 # redes neuronales (incluye NN_Generativas.jl)
+   using .NN
+   using Random
+   Random.seed!(2026)
+
+   X_iris, y_iris, _ = cargar_datos("iris")
+   X_iris_n, _ = normalizar(X_iris, :z_score)       # cada medida con media 0 y desviación 1
+
+   # 4 → 8 → 2 → 8 → 4. Salida lineal: los datos normalizados pueden ser negativos
+   ae_iris = Autoencoder([4, 8, 2, 8, 4]; activacion = tanh_act, salida = lineal)
+   perdidas_iris = entrenar_autoencoder!(ae_iris, X_iris_n; epochs = 300, batch_size = 16,
+                                         optimizer = Adam(eta = 0.005), cada = 100)
+
+   Z_iris = codificar(ae_iris, X_iris_n)             # el código z = (z₁, z₂) de cada flor
+   println("Flor 1:        ", round.(X_iris_n[1, :], digits = 2))
+   println("Código z:      ", round.(Z_iris[1, :], digits = 2))
+   println("Reconstruida:  ", round.(reconstruir(ae_iris, X_iris_n[1:1, :])[1, :], digits = 2))
+
+   juntar(dibujar_curvas(perdidas_iris; titulo = "Coste de reconstrucción", xlabel = "Época",
+                         ylabel = "Coste (escala log)", escala_log = true),
+          dibujar_puntos(Z_iris, y_iris; titulo = "Espacio latente (iris)", xlabel = "z₁", ylabel = "z₂"))
+   ~~~~
+
+## Hacia modelos generativos más complejos
+
+Como hemos comentado, el autoencoder tradicional (a veces llamado **Vanilla AE**) es un **reconstructor**, no un **generador** en sentido estricto: puede reconstruir datos vistos durante el entrenamiento, pero no produce fácilmente datos nuevos. Para generar datos, necesitamos **muestrear** el espacio latente, y esa es la labor de la variante que introduce el **Variational Autoencoder** (VAE).
+
+### Variational Autoencoder (VAE)
+
+El **Variational Autoencoder** (VAE) [@kingma2014] extiende el autoencoder tradicional introduciendo la idea de calcular una **distribución probabilística** en el espacio latente en lugar de un punto. En concreto, va a suponer que el codificado $\mathbf{z}$ sigue una distribución gaussiana multivariante con media y varianza dependientes de la entrada $\mathbf{x}$:
+
+$$q_\phi(\mathbf{z}|\mathbf{x}) = \mathcal{N}(\boldsymbol{\mu}_\phi(\mathbf{x}),\; \boldsymbol{\sigma}^2_\phi(\mathbf{x}))$$
+
+Es decir, el encoder no produce un vector latente $\mathbf{z}$, sino **dos vectores**: la media $\boldsymbol{\mu}$ y la varianza $\boldsymbol{\sigma}^2$. Y un codificado concreto se obtiene por **muestreo** (reparametrización):
+
+$$\mathbf{z} = \boldsymbol{\mu}_\phi(\mathbf{x}) + \boldsymbol{\sigma}_\phi(\mathbf{x}) \odot \boldsymbol{\epsilon}, \quad \boldsymbol{\epsilon} \sim \mathcal{N}(0, I)$$
+
+La siguiente imagen muestra una comparación entre un autoencoder tradicional y un VAE:
+
+![](img/ae_frente_vae.png width=70%)
+
+Para poder hacer esto, la función de coste debe ser distinta:
+
+!!!def:# ELBO (Evidence Lower BOund)
+    El VAE se entrena **maximizando** el **ELBO**, una cota inferior de la log-verosimilitud (equivalentemente, la función de coste que se minimiza es $-\mathcal{L}$):
+
+    $$\mathcal{L}(\theta, \phi;\, \mathbf{x}) = \mathbb{E}_{q_\phi(\mathbf{z}|\mathbf{x})} \left[ \log p_\theta(\mathbf{x}|\mathbf{z}) \right] - D_{\mathrm{KL}}\!\left(q_\phi(\mathbf{z}|\mathbf{x}) \,\|\, p(\mathbf{z})\right)$$
+
+    donde $p(\mathbf{z}) = \mathcal{N}(0, I)$ es la distribución a priori.
+
+    El primer término es la **verosimilitud de la reconstrucción** (mayor cuanto mejor se reconstruye $\mathbf{x}$ a partir de $\mathbf{z}$); su opuesto, $-\mathbb{E}[\log p_\theta(\mathbf{x}|\mathbf{z})]$, es el error de reconstrucción, como en el autoencoder. El segundo término, la **KL divergencia**, penaliza que la distribución latente aprendida se aleje de la distribución gaussiana estándar, garantizando que el espacio latente sea **muestreable**.
+
+!!!teorema:# Divergencia KL entre gaussianas
+   La KL divergencia entre dos gaussianas diagonales $\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\sigma}^2 I)$ y $\mathcal{N}(0, I)$ se puede calcular explícitamente:
+
+   $$D_{\mathrm{KL}} = -\frac{1}{2} \sum_{i=1}^{k} \left(1 + \log \sigma_i^2 - \mu_i^2 - \sigma_i^2\right)$$
+
+En la implementación, el codificador devuelve $\boldsymbol{\mu}$ y $\log \boldsymbol{\sigma}^2$ (así la red no tiene que obligar a que la varianza sea positiva), y el coste que se minimiza es $-\mathcal{L}$ = reconstrucción + KL. Para retropropagar a través del muestreo se usa precisamente la **reparametrización**: el azar está en $\boldsymbol{\epsilon}$, que no depende de ningún parámetro, y $\mathbf{z} = \boldsymbol{\mu} + \boldsymbol{\sigma} \odot \boldsymbol{\epsilon}$ (con $\boldsymbol{\sigma} = e^{\frac{1}{2}\log \boldsymbol{\sigma}^2}$) es derivable:
+
+$$\frac{\partial \mathbf{z}}{\partial \boldsymbol{\mu}} = 1, \qquad \frac{\partial \mathbf{z}}{\partial \log \boldsymbol{\sigma}^2} = \frac{1}{2}\, \boldsymbol{\sigma} \odot \boldsymbol{\epsilon}, \qquad \frac{\partial D_{\mathrm{KL}}}{\partial \boldsymbol{\mu}} = \boldsymbol{\mu}, \qquad \frac{\partial D_{\mathrm{KL}}}{\partial \log \boldsymbol{\sigma}^2} = \frac{1}{2}\left(\boldsymbol{\sigma}^2 - 1\right)$$
+
+El codificador y el decodificador son dos redes `Network` normales. El coste del decodificador es el término de reconstrucción, $-\log p_\theta(\mathbf{x}|\mathbf{z})$: por defecto la entropía cruzada (píxeles en $[0, 1]$ vistos como probabilidades), o el error cuadrático $\frac{1}{2}\|\mathbf{x} - \hat{\mathbf{x}}\|^2$ del autoencoder con `reconstruccion = quadratic_cost`. El decodificador se retropropaga con ese coste y devuelve $\partial C / \partial \mathbf{z}$; con las fórmulas anteriores se obtiene el gradiente respecto a la salida del codificador, que se retropropaga con `backward_desde_salida!`.
+
+!!!code:# VAE
+   <details><summary>Código</summary>
+   ```julia
+   struct VAE
+       codificador::Network      # x → [μ; log σ²]  (última capa lineal)
+       decodificador::Network    # z → x̂            (su coste es el de reconstrucción)
+       dim_latente::Int
+   end
+
+   function VAE(n_entrada::Int, ocultas::Vector{Int}, k::Int; activacion::Activation = relu,
+                reconstruccion::Cost = cross_entropy)
+       dims_cod = vcat(n_entrada, ocultas, 2k)
+       dims_dec = vcat(k, reverse(ocultas), n_entrada)
+       cod = Network(dims_cod, vcat(fill(activacion, length(ocultas)), lineal); init = "he")
+       dec = Network(dims_dec, vcat(fill(activacion, length(ocultas)), sigmoid); init = "he",
+                     cost = reconstruccion)
+       return VAE(cod, dec, k)
+   end
+
+   # μ y log σ² (cada uno k × m) a partir de la salida del codificador (2k × m)
+   function separar_mu_logvar(vae::VAE, H::AbstractMatrix)
+       k = vae.dim_latente
+       return H[1:k, :], H[k+1:2k, :]
+   end
+
+   # Un paso de entrenamiento con el lote X (un ejemplo por columna).
+   # coste = -ELBO = reconstrucción + β·KL   (β = 1: VAE estándar)
+   # Hacia delante: 1. [μ; log σ²] = codificador(x)   2. z = μ + σ⊙ε, ε ~ N(0, I)
+   #                3. x̂ = decodificador(z)           4. coste = reconstrucción + β·KL
+   # Hacia atrás:   5. backward! del decodificador (etiqueta x) → ∂rec/∂z
+   #                6. reparametrización: ∂rec/∂μ = ∂rec/∂z,  ∂rec/∂log σ² = ∂rec/∂z ⊙ ½σ⊙ε
+   #                7. KL: ∂KL/∂μ = μ,  ∂KL/∂log σ² = ½(σ² - 1)
+   #                8. se suman y se retropropagan por el codificador
+   #                9. se actualizan las dos redes, cada una con su optimizador
+   # (gradientes por ejemplo, sin dividir por m: las capas ya hacen la media del lote)
+   function paso_vae!(vae::VAE, X::AbstractMatrix, opt_cod::Optimizer, opt_dec::Optimizer;
+                      beta::Real = 1, ε = nothing)
+       β = F(beta)
+       m = size(X, 2)
+       # --- Hacia delante ---
+       μ, logσ² = separar_mu_logvar(vae, forward!(vae.codificador, X))   # 1.
+       ε = ε === nothing ? randn(F, size(μ)) : ε                          # 2. (o el ε dado)
+       σ = exp.(logσ² ./ 2)
+       Z = μ .+ σ .* ε
+       X̂ = forward!(vae.decodificador, Z)                                 # 3.
+       reconstruccion = vae.decodificador.cost.f(X̂, X)                   # 4.
+       kl = -F(0.5) * sum(1 .+ logσ² .- μ .^ 2 .- σ .^ 2) / m
+       # --- Hacia atrás ---
+       dZ = backward!(vae.decodificador, X)                               # 5. ∂rec/∂z
+       dμ = dZ                                                            # 6.
+       dlogσ² = dZ .* (F(0.5) .* σ .* ε)
+       dμ = dμ .+ β .* μ                                                  # 7-8. + β ∂KL
+       dlogσ² = dlogσ² .+ β .* F(0.5) .* (σ .^ 2 .- 1)
+       backward_desde_salida!(vae.codificador, vcat(dμ, dlogσ²))          # 8.
+       step!(opt_cod, vae.codificador)                                    # 9.
+       step!(opt_dec, vae.decodificador)
+       return reconstruccion + β * kl, reconstruccion, kl
+   end
+   ```
+   </details>
+
+Con el VAE entrenado (`entrenar_vae!` repite `paso_vae!` por mini-lotes), generar es tan sencillo como muestrear $\mathbf{z} \sim \mathcal{N}(0, I)$ y decodificarlo. En el bloque siguiente se entrena un VAE con espacio latente de $2$ dimensiones, con las mismas $3\,000$ imágenes que el autoencoder (unos $25$ segundos: es el bloque más lento de la página). A la izquierda, el espacio latente: el código ($\boldsymbol{\mu}$) de cada imagen de test. Compáralo con el del autoencoder con cuello $2$: la KL ha concentrado todos los códigos alrededor del origen, sin huecos. A la derecha, $16$ dígitos **nuevos**, decodificados a partir de $\mathbf{z} \sim \mathcal{N}(0, I)$:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   Random.seed!(2026)
+   vae = VAE(784, [256], 2)                   # espacio latente de 2 dimensiones
+   hist_vae = entrenar_vae!(vae, Xtrain; epochs = 25, batch_size = 64, optimizer = Adam(eta = 0.002), cada = 5)
+
+   juntar(dibujar_puntos(codificar(vae, Xtest), string.(ytest); titulo = "Espacio latente del VAE",
+                         xlabel = "z₁", ylabel = "z₂"),                   # μ de cada imagen de test
+          dibujar_imagenes(generar(vae, 16); columnas = 4))                # z ~ N(0, I) → decodificador
+   ~~~~
+
+!!!ejemplo:#
+   La aplicación de VAE a MNIST da resultados espectaculares: 
+
+   1. El espacio latente es **continuo y muestreable**, 
+
+   ![A la izquierda, la media $\boldsymbol{\mu}$ de cada imagen de test en el espacio latente de un VAE con $2$ dimensiones; a la derecha, lo que genera el decodificador en una rejilla de puntos de ese espacio: al movernos por él, los dígitos cambian poco a poco.](img/vae_latente_mnist.png width=90%)
+   
+   2. Podemos generar dígitos nuevos interpolando entre puntos en el espacio latente. Por ejemplo, si tomamos dos codificados de dígitos distintos y hacemos una interpolación lineal entre ellos, el decodificador produce una secuencia de imágenes que muestran la transformación gradual de un dígito a otro.
+
+   ![](img/vae_interpolacion.gif width=60%)
+
+   $\quad$
+
+
+### Redes Generativas Antagónicas (GAN)
+
+!!!side:#
+    La conexión con los **juegos de suma nula** que vimos (en el capítulo de Adversarios e Incertidumbre) es directa: la GAN es un equilibrio entre dos agentes que compiten. El _generador_ intenta _engañar_ al _discriminador_ creando ejemplos que parecen reales; el discriminador intenta _distinguir_ los reales de los generados. En el equilibrio teórico, el generador produce ejemplos indistinguibles de los reales y el discriminador ya no puede distinguirlos: responde $D(\mathbf{x}) = 1/2$ en todas partes.
+Los autoencoders no son la única aproximación a la generación de datos. Por ejemplo, las **Redes Generativas Antagónicas** (*Generative Adversarial Network*, GAN) aportan un enfoque radicalmente distinto y que debe recordarnos a algo que ya conocemos. Introducidas por Ian Goodfellow y sus colaboradores en 2014 [@goodfellow2014], en lugar de reconstruir datos, su objetivo es entrenar simultáneamente dos redes distintas (con parámetros separados, aunque conectadas en el grafo de cómputo a través de $D(G(\mathbf{z}))$) por medio de un **juego de minimax** (como el que vimos en el capítulo de Adversarios e Incertidumbre).
+
+![](img/gan_esquema.png width=50% align=left)Los dos jugadores de este juego minimax serán dos redes neuronales con objetivos opuestos $^#$:
+
+- **Generador** $G$: Su objetivo es estimar la distribución de los datos reales. Toma un vector de ruido aleatorio ($\mathbf{z}$) como entrada y lo transforma en una muestra sintética $G(\mathbf{z})$ con la intención de replicar el espacio de características del conjunto de datos original. Formalmente, mapea ruido $\mathbf{z} \sim p(\mathbf{z})$ a datos $\hat{\mathbf{x}} = G(\mathbf{z})$.
+
+- **Discriminador** $D$: Es un clasificador binario estándar. Recibe una muestra (ya sea real x del conjunto de datos, o sintética $G(\mathbf{z})$) y calcula la probabilidad D(x) de que dicha muestra provenga de los datos de entrenamiento reales en lugar de ser generada. Formalmente, mapea datos $\mathbf{x}$ a una probabilidad, $D: \mathbb{R}^d \to [0,1]$ (real vs. generado).
+
+
+
+El entrenamiento de una GAN se formula matemáticamente como un juego minimax entre dos jugadores con la siguiente función de valor $V(D, G)$:
+
+$$\min_G \max_D \; V(D, G) = \mathbb{E}_{\mathbf{x} \sim p_{\text{data}}} [\log D(\mathbf{x})] + \mathbb{E}_{\mathbf{z} \sim p_{\mathbf{z}}} [\log(1 - D(G(\mathbf{z})))]$$
+
+* **Maximización de $D$**: $D$ busca maximizar la probabilidad de asignar la etiqueta correcta tanto a los ejemplos reales como a los falsos.
+
+* **Minimización de $G$**: $G$ busca minimizar la probabilidad de que el Discriminador detecte sus errores, lo que equivale a maximizar la probabilidad de que D falle.
+
+El equilibrio óptimo se alcanza en el punto en el que $G$ produce muestras perfectas y $D$ tiene una precisión de acierto del $50\%$ ($D(x) = 0{,}5$), lo que significa que no puede distinguir entre ambos tipos de datos.
+
+![La GAN del anillo (el bloque de más abajo) durante el entrenamiento: los puntos que genera $G$ se van colocando sobre el anillo y la salida media de $D$ sobre los reales y sobre los generados se acerca a $1/2$.](img/gan_anillo.gif width=70%)
+
+A pesar de sus ventajas, las GANs presentan algunas limitaciones técnicas:
+
+* **Colapso de Modo** (**Mode Collapse**): $G$ descubre un número limitado de salidas que engañan con éxito a $D$ y se especializa en producirlas exclusivamente, perdiendo la diversidad de la distribución original.
+* **Inestabilidad de Gradiente**: Si $D$ se vuelve óptimo demasiado rápido, los gradientes de $G$ se desvanecen, deteniendo por completo el aprendizaje de la red.
+
+
+La implementación alterna el entrenamiento de las dos redes, pero no introduce ideas matemáticas nuevas: $G$ y $D$ son dos redes `Network` normales y se entrenan con las mismas funciones `forward!`, `backward!` y `step!` ya vistas. Para $G$ se usa la versión *no saturante* del juego (minimizar $-\log D(G(\mathbf{z}))$ en lugar de $\log(1 - D(G(\mathbf{z})))$, cuyo gradiente es casi nulo al principio), y su gradiente llega **atravesando** $D$: `backward!` del discriminador devuelve $\partial C / \partial \hat{\mathbf{x}}$, el gradiente respecto a su entrada, que es la salida de $G$.
+
+!!!code:# GAN
+   <details><summary>Código</summary>
+   ```julia
+   struct GAN
+       generador::Network
+       discriminador::Network    # termina en una neurona sigmoide, coste cross_entropy
+       dim_latente::Int
+   end
+
+   ruido_latente(gan::GAN, m::Int) = randn(F, gan.dim_latente, m)
+
+   # D: clasificador binario normal, reales con etiqueta 1 y falsos con etiqueta 0
+   function paso_discriminador!(gan::GAN, X_real::AbstractMatrix, opt_D::Optimizer)
+       m = size(X_real, 2)
+       X_falso = forward!(gan.generador, ruido_latente(gan, m))
+       X = hcat(X_real, X_falso)                          # un lote con los dos tipos
+       Y = hcat(ones(F, 1, m), zeros(F, 1, m))            # 1 = real, 0 = falso
+       A = forward!(gan.discriminador, X)
+       backward!(gan.discriminador, Y)                    # gradientes de D (su coste)
+       step!(opt_D, gan.discriminador)
+       return sum(A[1:m]) / m, sum(A[m+1:end]) / m
+   end
+
+   # G: quiere que D diga "real" (1) a sus muestras; solo se actualiza G
+   function paso_generador!(gan::GAN, m::Int, opt_G::Optimizer)
+       X_falso = forward!(gan.generador, ruido_latente(gan, m))      # 1. x̂ = G(z)
+       A = forward!(gan.discriminador, X_falso)                      #    D(x̂)
+       dX = backward!(gan.discriminador, ones(F, 1, m))              # 2. ∂C/∂x̂ (etiqueta "real")
+       backward_desde_salida!(gan.generador, dX)                     # 3. gradientes de G
+       step!(opt_G, gan.generador)                                   # 4. solo se mueve G
+       return sum(A) / m
+   end
+   ```
+   </details>
+
+`entrenar_gan!(gan, X; iteraciones, batch_size, k)` da en cada iteración `k` pasos de $D$ y uno de $G$, y `generar(gan, n)` produce $n$ muestras nuevas.
+
+!!!code: Pruébalo: una GAN aprende a dibujar un anillo
+   Los datos reales son $2\,000$ puntos de un anillo de radio $1$ en el plano. El generador $G$ transforma ruido $\mathbf{z} \sim \mathcal{N}(0, I)$ de $2$ dimensiones en puntos del plano, y el discriminador $D$ intenta distinguir los puntos del anillo de los de $G$: nadie le dice a $G$ cómo es un anillo, lo descubre intentando engañar a $D$. A la izquierda, lo que genera $G$ antes de entrenar; en el centro, después de $4\,000$ iteraciones; a la derecha, la salida media de $D$ sobre los puntos reales y sobre los generados (media de cada $50$ iteraciones; fíjate en la escala): como $G$ aprende a la vez que $D$, $D$ nunca llega a distinguirlos con claridad; al principio da algo más a los reales que a los generados y, a medida que $G$ mejora, las dos curvas se juntan en $1/2$, el equilibrio del juego.
+
+   ~~~~ Julia live
+   include("NN.jl")
+   using .NN
+   include("Vis.jl")
+   using Random, Statistics
+   Random.seed!(2026)
+
+   angulos = 2π .* rand(2000)
+   radios = 1 .+ 0.05 .* randn(2000)
+   X_anillo = hcat(radios .* cos.(angulos), radios .* sin.(angulos))   # los datos reales
+
+   G = Network([Dense(2, 32, relu; init = "he"), Dense(32, 32, relu; init = "he"),
+                Dense(32, 2, lineal)])                                  # ruido → punto del plano
+   D = Network([Dense(2, 32, relu; init = "he"), Dense(32, 32, relu; init = "he"),
+                Dense(32, 1, sigmoid)]; cost = cross_entropy)           # punto → P(real)
+   gan = GAN(G, D, 2)
+   etiquetas = vcat(fill("real", 500), fill("generado", 500))
+   antes = dibujar_puntos(vcat(X_anillo[1:500, :], generar(gan, 500)), etiquetas; titulo = "Antes de entrenar")
+
+   hist_gan = entrenar_gan!(gan, X_anillo; iteraciones = 4000, batch_size = 64, cada = 1000)
+   despues = dibujar_puntos(vcat(X_anillo[1:500, :], generar(gan, 500)), etiquetas; titulo = "Después")
+
+   # Salida media de D cada 50 iteraciones
+   D_real  = [mean(hist_gan["D_real"][i:i+49])  for i in 1:50:3951]
+   D_falso = [mean(hist_gan["D_falso"][i:i+49]) for i in 1:50:3951]
+   juntar(antes, despues,
+          dibujar_curvas(["D(real)" => (1:50:3951, D_real), "D(falso)" => (1:50:3951, D_falso)];
+                         xlabel = "Iteración", titulo = "Salida media de D", umbral = 0.5))
+   ~~~~
+
+!!!ejercicio:#
+   Cambia el anillo del ejemplo por una mezcla de varias gaussianas separadas y observa si el generador cubre todas o se especializa en algunas (**colapso de modo**). Prueba también a dar varios pasos del discriminador por cada paso del generador (`k > 1`).
+
+
+## Los modelos generativos actuales: Transformers y Difusión
+
+Los autoencoders, los VAE y las GAN que hemos visto son los antecesores directos de la **IA generativa** actual, que se apoya, sobre todo, en dos ideas: los **modelos de lenguaje basados en Transformers**, que generan texto (y, en general, secuencias), y los **modelos de difusión**, que generan imágenes, vídeo o sonido. Ninguna de las dos necesita piezas fundamentalmente nuevas: capas densas, funciones de activación, softmax, entropía cruzada, descenso por gradiente y retropropagación. Lo que cambia es **cómo** se combinan esas piezas y la **escala** a la que se entrenan.
+
+### Modelos de lenguaje
+
+Un **modelo de lenguaje** [@bengio2003] aprende la distribución de probabilidad de los textos. El texto se divide en **tokens** (palabras o trozos de palabra, de un vocabulario de decenas a cientos de miles), y la probabilidad de una secuencia se descompone, aplicando la regla de la cadena de la probabilidad, como un producto de probabilidades condicionadas:
+
+$$p(x_1, x_2, \dots, x_n) = \prod_{t=1}^{n} p(x_t \mid x_1, \dots, x_{t-1})$$
+
+Así, aprender a generar texto se reduce a un problema de **clasificación**: dado el contexto (los tokens anteriores), predecir el **siguiente token**. La red termina en una capa softmax con tantas salidas como tokens tiene el vocabulario y se entrena con la entropía cruzada, igual que el clasificador de dígitos del capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html). Los datos de entrenamiento no necesitan etiquetas: cualquier texto proporciona, en cada posición, un ejemplo (contexto, siguiente token). Para **generar**, se elige un token según las probabilidades predichas, se añade al contexto, y se repite (un modelo **autorregresivo**). Un parámetro de **temperatura** controla lo arriesgada que es esa elección: con temperatura baja se elige casi siempre el token más probable; con temperatura alta, las elecciones son más variadas (y más propensas a errores).
+
+Cada token se representa por un vector, su **embedding**, que se aprende junto con el resto de la red. Es la misma idea de Word2Vec [@mikolov2013; @mikolov2013b] (que está implementado en `NN_Generativas.jl`): tokens que aparecen en contextos parecidos acaban con vectores parecidos.
+
+!!!code: Pruébalo: Word2Vec sobre un corpus mínimo
+   Generamos al azar $600$ frases muy simples sobre personas de la realeza y del pueblo, de los dos géneros, y sobre animales y su comida, y entrenamos con ellas embeddings de $20$ dimensiones con `Word2Vec` (*skip-gram* con muestreo negativo: cada palabra aprende a predecir las palabras de su contexto, hasta $2$ a cada lado). Después buscamos las palabras más parecidas (similitud coseno), resolvemos analogías $b - a + c$ ("hombre es a rey como mujer es a ...") y proyectamos los vectores en el plano con sus dos componentes principales. Nadie le ha dicho a la red qué es la realeza o el género: lo deduce de los contextos. Prueba con `ventana = 1` (¿por qué "perro" y "gato" acaban casi con el mismo vector?), con menos dimensiones o añadiendo frases sobre "duque" y "duquesa".
+   ~~~~ Julia live
+   using Statistics, LinearAlgebra     # mean, svd (para la proyección)
+   Random.seed!(2026)
+   # (artículo, persona, ¿realeza?, ¿joven?)
+   personas = [("el", "rey", true, false), ("la", "reina", true, false),
+               ("el", "príncipe", true, true), ("la", "princesa", true, true),
+               ("el", "hombre", false, false), ("la", "mujer", false, false),
+               ("el", "niño", false, true), ("la", "niña", false, true)]
+   lugar = Dict(true => ["vive en el palacio", "lleva una corona"],      # realeza
+                false => ["vive en la aldea", "va al mercado"])         # pueblo
+   actividad = Dict((true, false) => ["gobierna el reino", "recibe a los nobles"],
+                    (true, true) => ["estudia con su tutor", "aprende a bailar"],
+                    (false, false) => ["trabaja en el campo", "vende pan"],
+                    (false, true) => ["juega en la plaza", "va a la escuela"])
+   animales = ["el perro come carne", "el gato come pescado", "el perro bebe agua",
+               "el gato bebe leche", "el caballo come hierba", "el caballo bebe agua"]
+
+   lineas = String[]
+   for _ in 1:300
+       art, quien, realeza, joven = rand(personas)
+       adjetivo = (joven ? "pequeñ" : "alt") * (art == "el" ? "o" : "a")   # concordancia de género
+       push!(lineas, rand(["$art $quien $(rand(lugar[realeza]))",
+                           "$art $quien $(rand(actividad[(realeza, joven)]))",
+                           "$art $quien es muy $adjetivo"]))
+       push!(lineas, rand(animales))
+   end
+   frases = tokenizar.(lineas)
+   println(length(frases), " frases. Ejemplos: ", join(lineas[1:4], " | "))
+
+   w2v = Word2Vec(frases; dim = 20, ventana = 2, negativas = 5)
+   perdidas_w2v = entrenar_skipgram!(w2v, frases; epochs = 100, eta = 0.05, cada = 50)
+
+   for palabra in ["rey", "niña", "perro", "carne"]
+       println(rpad(palabra, 8), " → ", join(["$w ($(round(s, digits = 2)))"
+                                            for (w, s) in mas_parecidas(w2v, palabra; n = 3)], ", "))
+   end
+   for (a, b, c) in [("hombre", "rey", "mujer"), ("niño", "príncipe", "niña"), ("perro", "carne", "gato")]
+       candidatas = ["$w ($(round(s, digits = 2)))" for (w, s) in analogia(w2v, a, b, c; n = 2)]
+       println("$a es a $b como $c es a ... ", join(candidatas, ", "))
+   end
+
+   # Proyección en 2D (PCA, con la descomposición en valores singulares)
+   palabras = ["rey", "reina", "príncipe", "princesa", "hombre", "mujer", "niño", "niña",
+               "perro", "gato", "caballo", "carne", "pescado", "hierba"]
+   V_emb = reduce(vcat, [permutedims(vector_palabra(w2v, p)) for p in palabras])
+   V_emb = V_emb .- mean(V_emb, dims = 1)
+   P = V_emb * svd(V_emb).V[:, 1:2]
+   grupo = vcat(fill("realeza", 4), fill("pueblo", 4), fill("animal", 3), fill("comida", 3))
+   fig = dibujar_puntos(P, grupo; titulo = "Embeddings de Word2Vec (PCA)", xlabel = "PC1", ylabel = "PC2")
+   annotate!(fig, [(P[i, 1], P[i, 2] + 0.04 * (maximum(P[:, 2]) - minimum(P[:, 2])),
+                    text(palabras[i], 8)) for i in eachindex(palabras)])   # nombres (Plots)
+   fig
+   ~~~~
+
+!!!note: ⏮ Ahora puedes volver a...
+   ... el ejemplo de Word2Vec del capítulo de [Reducción de Dimensionalidad](../Reduccion_Dimensionalidad/index.html), que proyecta estos mismos embeddings con PCA y con t-SNE y compara lo que muestra cada uno.
+
+### El mecanismo de atención
+
+El problema es que el contexto tiene una longitud variable, y que la información relevante para predecir el siguiente token puede estar muy lejos (el sujeto de una frase, un nombre que apareció hace tres párrafos...). Las redes recurrentes, que procesaban el texto token a token con una memoria interna, tenían muchas dificultades para conservar esa información a larga distancia, y eran lentas de entrenar porque no se pueden paralelizar. El artículo *Attention Is All You Need* [@vaswani2017] propuso la arquitectura **Transformer**, basada en un único mecanismo, la **atención**, que permite que cada token consulte directamente a todos los demás.
+
+!!!def:# Autoatención (atención de producto escalar)
+   Si las filas de la matriz $X$ son los embeddings de los $n$ tokens del contexto, se calculan tres proyecciones lineales con matrices de pesos que se aprenden:
+   $$Q = X W_Q \quad \text{(consultas: qué busca cada token)}, \qquad K = X W_K \quad \text{(claves: qué ofrece)}, \qquad V = X W_V \quad \text{(valores: qué aporta)}$$
+   y la salida es:
+   $$\text{Atención}(Q, K, V) = \text{softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right) V$$
+   donde el softmax se aplica a cada fila y $d_k$ es la dimensión de las claves.
+
+El elemento $(i, j)$ de $QK^T$ es el producto escalar de la consulta del token $i$ con la clave del token $j$: mide lo **relevante** que es el token $j$ para el token $i$. El softmax convierte cada fila en unos **pesos de atención** que suman $1$, y la salida para el token $i$ es la **media ponderada** de los valores de todos los tokens según esos pesos. Dividir por $\sqrt{d_k}$ evita que los productos escalares crezcan con la dimensión y saturen el softmax. En un modelo de lenguaje se usa una **máscara causal**: el token $i$ solo puede atender a los tokens $j \leq i$ (no puede "ver el futuro" que tiene que predecir).
+
+!!!code:# Julia
+   <details><summary>Código</summary>
+   La autoatención se programa en pocas líneas (con los tokens por filas, como los ejemplos en toda la parte de ML). Este código no forma parte de la librería `NN.jl`, es solo para ver el cálculo:
+   
+   ~~~~ Julia live
+   # Softmax de cada FILA de una matriz (restamos el máximo para no desbordar exp)
+   function softmax_filas(S)
+       E = exp.(S .- maximum(S, dims = 2))
+       return E ./ sum(E, dims = 2)
+   end
+   
+   # Autoatención con máscara causal. X: n×d, una FILA por token.
+   # WQ, WK, WV: matrices d×dₖ que se aprenden durante el entrenamiento.
+   function autoatencion(X, WQ, WK, WV; causal = true)
+       Q = X * WQ                      # consultas: qué busca cada token
+       K = X * WK                      # claves:    qué ofrece cada token
+       V = X * WV                      # valores:   qué información aporta
+       dk = size(K, 2)
+       S = Q * K' ./ sqrt(dk)          # S[i, j]: relevancia del token j para el token i
+       if causal                       # el token i solo puede mirar a los tokens j ≤ i
+           n = size(S, 1)
+           for i in 1:n, j in (i+1):n
+               S[i, j] = -Inf
+           end
+       end
+       A = softmax_filas(S)            # pesos de atención: cada fila suma 1
+       return A * V, A                 # cada salida es una media ponderada de los valores
+   end
+   
+   using Random
+   Random.seed!(1)
+   n, d, dk = 4, 8, 4                  # 4 tokens, embeddings de dimensión 8
+   X  = randn(n, d)
+   WQ, WK, WV = (randn(d, dk) ./ sqrt(d) for _ in 1:3)   # pesos pequeños, como al inicializar
+   salida, A = autoatencion(X, WQ, WK, WV)
+   round.(A, digits = 2)
+   ~~~~
+   
+   La matriz de atención es triangular inferior por la máscara causal (el primer token solo puede atenderse a sí mismo) y cada fila suma $1$. Con los pesos aleatorios de partida no hay nada aprendido todavía: el entrenamiento ajusta $W_Q$, $W_K$ y $W_V$ para que cada token atienda a los tokens que le resultan útiles.
+   </details>
+
+En el capítulo siguiente, [Transformers](../Transformers/index.html), programaremos la atención dentro de la librería, con su retropropagación, construiremos con ella un Transformer completo y lo entrenaremos como modelo de lenguaje, con el texto de este libro.
+
+Un **bloque Transformer** combina una capa de atención con una pequeña red feed-forward (capas densas, como las de estos capítulos) que se aplica a cada token por separado, y añade dos técnicas para poder apilar muchos bloques: las **conexiones residuales** (la entrada de cada capa se suma a su salida, lo que facilita que el gradiente llegue a las primeras capas) y la **normalización** de las activaciones. Además:
+
+* Se usan varias atenciones en paralelo (**atención multicabeza**), cada una con sus propias $W_Q$, $W_K$, $W_V$, para que cada "cabeza" pueda fijarse en un tipo de relación distinto (sintáctica, de significado, de posición...).
+* Como la atención no tiene en cuenta el orden de los tokens (es una media ponderada), se suma a cada embedding una **codificación de su posición** en la secuencia.
+* Todos los tokens se procesan a la vez con productos de matrices, lo que permite aprovechar las GPU y entrenar con cantidades enormes de datos.
+
+### Los grandes modelos de lenguaje (LLM)
+
+Un **LLM** (*Large Language Model*) [@brown2020] es un Transformer con decenas o cientos de bloques y miles de millones de parámetros, entrenado para predecir el siguiente token sobre billones de tokens de texto. Su construcción tiene, habitualmente, varias fases:
+
+1. **Preentrenamiento**: la predicción del siguiente token sobre enormes cantidades de texto. Es la fase más costosa, y en ella el modelo adquiere el conocimiento del idioma y del mundo que está contenido en los textos.
+2. **Ajuste fino con instrucciones**: se continúa el entrenamiento con ejemplos de preguntas y respuestas de buena calidad, para que el modelo aprenda a seguir instrucciones y a mantener una conversación.
+3. **Aprendizaje a partir de preferencias humanas** (por ejemplo, **RLHF**, *Reinforcement Learning from Human Feedback*) [@christiano2017; @ouyang2022]: personas comparan varias respuestas del modelo, y se ajusta el modelo para que produzca las preferidas.
+
+Al aumentar la escala (datos, parámetros y cómputo), estos modelos han mostrado capacidades que no se programaron explícitamente: traducir, resumir, programar, razonar paso a paso... Pero conviene no olvidar qué son: modelos que generan texto **probable** dado el contexto, lo que explica que puedan producir respuestas convincentes pero falsas (las llamadas **alucinaciones**). Para ampliar estas ideas, consulta la lectura complementaria sobre [Modelos Fundacionales](https://www.cs.us.es/~fsancho/Blog/posts/Modelos_Fundacionales/).
+
+### Modelos de difusión
+
+Los **modelos de difusión** [@sohldickstein2015; @ho2020] (la base de sistemas como Stable Diffusion [@rombach2022] o DALL·E 2) son hoy los generadores de imágenes de más calidad. Su idea es convertir un problema difícil (generar una imagen de la nada) en muchos problemas fáciles (quitar un poco de ruido a una imagen):
+
+* **Proceso hacia delante** (fijo, no se aprende): a una imagen real $x_0$ se le añade ruido gaussiano en $T$ pequeños pasos (por ejemplo, $T = 1000$), hasta que, al final, $x_T$ es ruido puro, sin rastro de la imagen original. Una propiedad muy útil de este proceso es que se puede saltar directamente al paso $t$:
+  $$x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \varepsilon, \qquad \varepsilon \sim \mathcal{N}(0, I)$$
+  donde $\bar\alpha_t$ es un número que va de casi $1$ (en $t = 1$, apenas hay ruido) a casi $0$ (en $t = T$, solo hay ruido), y que se fija de antemano.
+
+![Un dígito de MNIST tras $1$, $100$, $250$, $500$ y $1000$ pasos del proceso hacia delante (sección 7 de `Ejemplos_Generativas.jl`)](img/difusion_mnist.png width=80%)
+
+* **Proceso inverso** (el que se aprende): una red neuronal $\varepsilon_\theta(x_t, t)$ recibe una imagen con ruido y el paso $t$, y **predice el ruido** $\varepsilon$ que se le añadió. Se entrena tomando imágenes reales, un paso $t$ y un ruido $\varepsilon$ al azar, y minimizando el error cuadrático
+  $$\| \varepsilon - \varepsilon_\theta(x_t, t) \|^2$$
+  Es la misma idea que el **autoencoder de eliminación de ruido** de este capítulo, con dos diferencias: la red recibe también el paso $t$ (así sirve para cualquier nivel de ruido) y predice el ruido $\varepsilon$ en lugar de la imagen limpia, lo que es equivalente, porque $x_0 = (x_t - \sqrt{1-\bar\alpha_t}\,\varepsilon)/\sqrt{\bar\alpha_t}$.
+* **Generación**: se parte de ruido puro, $x_T \sim \mathcal{N}(0, I)$, y se le va quitando ruido paso a paso con la red, desde $t = T$ hasta $t = 1$. Al final del proceso queda una imagen nueva, que no estaba en los datos de entrenamiento.
+
+!!!code:# Julia
+   <details><summary>Código</summary>
+   El proceso hacia delante se programa directamente a partir de la fórmula. Con el calendario de ruido lineal de {@ho2020}, $\beta_t$ (la varianza del ruido que se añade en el paso $t$) crece de $10^{-4}$ a $0{,}02$, y $\bar\alpha_t = \prod_{s \le t}(1-\beta_s)$:
+
+   ~~~~ Julia live
+   T = 1000
+   β = range(1e-4, 0.02, length = T)          # varianza del ruido añadido en cada paso
+   ᾱ = cumprod(1 .- β)                        # ᾱ_t = ∏ (1 - β_s)
+   difundir(x0, t) = sqrt(ᾱ[t]) .* x0 .+ sqrt(1 - ᾱ[t]) .* randn(size(x0)...)
+
+   println("ᾱ en t = 1, 250, 500, 1000: ", round.([ᾱ[1], ᾱ[250], ᾱ[500], ᾱ[1000]], digits = 4))
+
+   # Un dígito de MNIST tras t pasos de ruido (como en la figura de arriba)
+   X_dig, _ = cargar_mnist(1)
+   pasos_ruido = [1, 100, 250, 500, 1000]
+   dibujar_imagenes(reduce(vcat, [permutedims(clamp.(difundir(X_dig[1, :], t), 0, 1)) for t in pasos_ruido]);
+                    columnas = 5, titulos = ["t = $t" for t in pasos_ruido])
+   ~~~~
+
+   A mitad del proceso ($t = 500$) solo queda en torno a un $28\,\%$ de la señal original ($\sqrt{0{,}0786} \approx 0{,}28$), y al final, nada. Entrenar la red $\varepsilon_\theta$ es mucho más costoso: para imágenes se usa una red convolucional (una *U-Net*) con decenas de millones de parámetros.
+   </details>
+
+Comparados con las GAN, los modelos de difusión son mucho más **estables** de entrenar (su coste es un simple error cuadrático, sin un adversario) y cubren mejor toda la variedad de los datos (no sufren el colapso de modo), pero generar es más **lento**, porque hay que aplicar la red muchas veces. Para reducir ese coste, los modelos de **difusión latente** (como Stable Diffusion) no trabajan sobre los píxeles, sino en el **espacio latente** de un autoencoder, mucho más pequeño. Y para generar una imagen a partir de un texto (un *prompt*), la red que elimina el ruido recibe también una representación del texto, calculada por un Transformer, a la que atiende mediante el mecanismo de atención.
+
+| Modelo | Cómo genera | Ventajas | Inconvenientes |
+|---|---|---|---|
+| **VAE** | decodifica un punto del espacio latente | espacio latente continuo e interpretable; entrenamiento estable | muestras algo borrosas |
+| **GAN** | transforma ruido con el generador | muestras muy nítidas y generación rápida | entrenamiento inestable; colapso de modo |
+| **Difusión** | elimina ruido paso a paso | máxima calidad y diversidad; entrenamiento estable | generación lenta (muchos pasos) |
+| **Autorregresivo (Transformer)** | un token tras otro | ideal para secuencias (texto, código); escala muy bien | generación secuencial; puede alucinar |
+
+## Referencias
+
+<div class="referencias" data-lecturas="prince2023,bishop2024,foster2023,goodfellow2016"></div>

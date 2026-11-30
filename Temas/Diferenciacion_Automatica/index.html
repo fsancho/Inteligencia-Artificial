@@ -1,0 +1,383 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Diferenciación Automática
+
+Casi todo el aprendizaje automático consiste en **minimizar una función**: el error de un modelo sobre los datos, que depende de sus parámetros. En el capítulo de [Búsqueda por Optimización](../Optimizacion/index.html#descenso_del_gradiente) vimos la herramienta para hacerlo cuando la función es derivable: el **descenso del gradiente**, que en cada paso se mueve en la dirección contraria al gradiente. Allí calculábamos los gradientes a mano, derivando cada función. Con una regresión logística todavía se puede; con una red neuronal de millones de parámetros, compuesta de decenas de capas, ya no.
+
+Este capítulo trata de cómo calcula un ordenador las derivadas de una función que solo conoce como **código**. Veremos tres formas de hacerlo y nos quedaremos con la tercera, la **diferenciación automática** [@baydin2018; @griewank2008], que da la derivada **exacta** de lo que calcula el programa, con un coste del mismo orden que calcular la función. La programaremos desde cero en sus dos variantes, el **modo directo** y el **modo inverso**, con la librería [`Diferenciacion.jl`](../../Julia/IALib/Diferenciacion.jl). El modo inverso es, con otro nombre, la **retropropagación** con la que se entrenan todas las redes neuronales.
+
+## Tres formas de derivar
+
+Tomemos una función sencilla, $f(x) = x \sin x$, escrita en Julia como `f(x) = x * sin(x)`. Hay tres maneras de que el ordenador calcule $f'(1)$.
+
+### Derivación simbólica
+
+La primera es la que hacemos con lápiz y papel: aplicar las reglas de derivación a la **expresión** de la función, $f'(x) = \sin x + x \cos x$, y después evaluarla. Es lo que hacen los programas de cálculo simbólico. Tiene dos problemas cuando la función es un programa:
+
+* **Las expresiones crecen.** Al derivar un producto de $n$ factores aparecen $n$ sumandos, cada uno con $n - 1$ factores, y al componer funciones la expresión de la derivada repite una y otra vez trozos de la original. La expresión derivada de un cálculo largo puede ser muchísimo mayor que el cálculo.
+* **Un programa no es una fórmula.** Tiene variables intermedias, `if`, bucles que se repiten un número de veces que depende de los datos, llamadas a otras funciones... Para derivarlo simbólicamente habría que convertirlo antes en una única expresión, si es que se puede.
+
+### Diferencias finitas
+
+![](img/derivada_secante.gif align=right width=40%) La segunda es usar la definición de derivada, sin el límite: se elige un $h$ pequeño y se calcula la pendiente de la secante,
+$$f'(x) \approx \frac{f(x + h) - f(x)}{h} \quad\text{(hacia adelante)}, \qquad f'(x) \approx \frac{f(x + h) - f(x - h)}{2h} \quad\text{(centrada)}.$$
+Solo hace falta poder **evaluar** $f$, así que sirve para cualquier programa. Pero tiene dos fuentes de error que tiran en sentidos opuestos:
+
+* El **error de truncamiento**: la secante no es la tangente. Desarrollando $f$ en serie de Taylor, el error de la fórmula hacia adelante es del orden de $h$, y el de la centrada, del orden de $h^2$ (los términos de orden $h$ se cancelan). Pide un $h$ pequeño.
+* El **error de redondeo**: con $h$ muy pequeño, $f(x + h)$ y $f(x)$ son casi iguales, y al restarlos se pierden casi todas las cifras significativas, que después se dividen por un número diminuto. Pide un $h$ grande.
+
+Además, para un gradiente de $n$ variables hay que repetirlo para cada una: $n + 1$ evaluaciones de $f$ (o $2n$ con la fórmula centrada).
+
+!!!code: Pruébalo: el error de las diferencias finitas
+   Calculamos $f'(1)$ para $f(x) = x \sin x$ con $h = 10^{-1}, 10^{-2}, \ldots, 10^{-15}$ y lo comparamos con el valor exacto, $\sin 1 + \cos 1$. Las dos escalas son logarítmicas.
+
+   ~~~~ Julia live
+   include("Diferenciacion.jl")       # incluye Vis.jl
+   f(x) = x * sin(x)
+   exacta = sin(1.0) + cos(1.0)
+   hs = [10.0^(-k) for k in 1:15]
+   # (el error se acota por debajo en 1e-17 para poder usar la escala logarítmica)
+   error_adelante = [max(abs(derivada_numerica(f, 1.0; h, metodo = :adelante) - exacta), 1e-17) for h in hs]
+   error_centrada = [max(abs(derivada_numerica(f, 1.0; h) - exacta), 1e-17) for h in hs]
+   println("Menor error, hacia adelante: ", minimum(error_adelante), " (h = ", hs[argmin(error_adelante)], ")")
+   println("Menor error, centrada:       ", minimum(error_centrada), " (h = ", hs[argmin(error_centrada)], ")")
+   println("Error de la diferenciación automática: ", abs(derivada(f, 1.0) - exacta))
+   dibujar_curvas(["hacia adelante" => (hs, error_adelante), "centrada" => (hs, error_centrada)];
+                  escala_log = true, escala_log_x = true, marcadores = true,
+                  xlabel = "h", ylabel = "error", titulo = "Error de f′(1) con diferencias finitas")
+   ~~~~
+
+   De derecha a izquierda, el error baja mientras domina el truncamiento (una década por década con la fórmula hacia adelante, dos con la centrada) y vuelve a subir cuando domina el redondeo. Lo mejor que se consigue son unas $8$ cifras correctas hacia adelante (con $h \approx 10^{-8}$) y unas $12$ o $13$ con la centrada (con $h$ entre $10^{-6}$ y $10^{-5}$), de las $16$ que tiene un `Float64`. La última línea es lo que conseguiremos en este capítulo: error $0$.
+
+Las diferencias finitas no sirven para entrenar, pero son muy útiles para **comprobar** que un gradiente calculado de otra forma está bien: lo hace `gradient_check` en la librería de redes neuronales, y lo haremos aquí con `gradiente_numerico`.
+
+### Derivar el programa
+
+La tercera forma, la **diferenciación automática**, no deriva una expresión ni aproxima: **deriva cada operación del programa a medida que se ejecuta** y combina esas derivadas con la regla de la cadena. Se apoya en dos ideas:
+
+* Un programa que calcula un número, por complicado que sea, acaba haciendo una **secuencia de operaciones elementales** (sumas, productos, `sin`, `exp`...), cada una con una derivada conocida. Esa secuencia, con las flechas que dicen qué resultado se usa en qué operación, es el **grafo de computación** de ese cálculo concreto.
+* La **regla de la cadena** dice cómo combinar las derivadas de las operaciones: la derivada de la salida respecto de una entrada es la **suma, sobre todos los caminos** del grafo que van de la entrada a la salida, del **producto** de las derivadas locales de las flechas del camino.
+
+![El grafo de computación de $f(x, y) = \sin x + x y$ en $(2, 3)$, dibujado con `dibujar_grafo_computacion`. Cada caja es una operación, con su valor; en rojo, la derivada de $f$ respecto de esa caja. A $x$ le llegan dos caminos: $\cos 2 \cdot 1 + 3 \cdot 1 = 2{,}584$.](img/grafo_sin_x_mas_xy.png width=70%)
+
+El resultado es exacto, salvo el redondeo de cada operación, que es el mismo que al calcular la función: no hay ningún $h$. Y como sigue lo que el programa hace de verdad, funciona igual con variables intermedias, `if` y bucles. Hay dos formas de recorrer el grafo: hacia atrás, de la salida a las entradas (el **modo inverso**), y hacia adelante, a la vez que se calcula la función (el **modo directo**).
+
+## El modo inverso
+
+### Dos pasadas por el grafo
+
+En el modo inverso, el cálculo se divide en dos pasos consecutivos:
+
+1. **Paso hacia adelante**: se calcula la función, operación a operación, y se **guarda** el grafo: cada resultado intermedio, de qué valores sale y qué operación se le aplicó.
+
+![Paso hacia adelante en el grafo de $f(x_1, x_2, x_3) = 3\,(x_1^2 + x_2 x_3)$: cada nodo calcula su valor a partir de los anteriores.](img/grafo_hacia_adelante.png width=70%)
+
+2. **Paso hacia atrás**: se empieza en la salida, cuya derivada respecto de sí misma es $1$, y se recorre el grafo en sentido inverso a las flechas. Cada nodo recibe la derivada de la salida respecto de él, la multiplica por la **derivada local** de cada flecha que le llega y se la pasa al nodo del que sale la flecha. Un nodo que se usa en varios sitios recibe una contribución por cada uno, y las **suma**. Al llegar a las entradas, se tiene la derivada de la salida respecto de **todas** ellas.
+
+![Paso hacia atrás en el mismo grafo: la derivada de $f$ respecto de cada nodo es el producto de las derivadas locales del camino que lo une con la salida (por ejemplo, $\frac{\partial f}{\partial x_3} = 3 \cdot 1 \cdot x_2 = 9$).](img/grafo_hacia_atras.png width=75%)
+
+Veámoslo con todo detalle en una función más pequeña,
+$$f(x, y) = x \cdot (x + y),$$
+en el punto $x = 2$, $y = 3$. Para que el ordenador pueda procesarla, la dividimos en operaciones elementales, con una variable intermedia para cada resultado:
+
+   1. $a = x + y$
+   2. $z = x \cdot a$
+
+![El grafo de $f(x, y) = x\cdot(x + y)$: en negro, los valores del paso hacia adelante; en rojo, las derivadas locales y las del paso hacia atrás.](img/grafo_x_por_x_mas_y.png width=80%)
+
+!!!alg:# Paso hacia adelante
+   Calculamos los valores de los nodos de izquierda a derecha, siguiendo las flechas negras del grafo, con $x = 2$ e $y = 3$:
+
+      1. Nodo de la suma: $$a = x + y = 2 + 3 = \mathbf{5}$$
+      2. Nodo del producto: $$z = x \cdot a = 2 \cdot 5 = \mathbf{10}$$
+
+   El resultado es $10$. Mientras tanto, se ha guardado el valor intermedio $a = 5$, que hará falta al volver.
+
+!!!alg:# Paso hacia atrás
+   Ahora calculamos las derivadas de derecha a izquierda (las flechas rojas). El objetivo es saber cómo afecta cada variable al resultado $z$:
+
+   * Punto de partida: la derivada de la salida respecto de sí misma es $1$. $$\frac{\partial z}{\partial z} = \mathbf{1}$$
+   * Nodo $z = x \cdot a$: sus derivadas locales, multiplicadas por la derivada que llega desde la derecha ($1$):
+      * respecto de $a$: $\frac{\partial z}{\partial a} = x = 2$, así que le pasa $2 \cdot 1 = \mathbf{2}$;
+      * respecto de $x$ (primer camino): $\frac{\partial z}{\partial x} = a = 5$, así que le pasa $5 \cdot 1 = \mathbf{5}$.
+   * Nodo $a = x + y$: le ha llegado $\frac{\partial z}{\partial a} = 2$. Sus derivadas locales valen $1$, así que pasa:
+      * a $y$: $1 \cdot 2 = \mathbf{2}$;
+      * a $x$ (segundo camino): $1 \cdot 2 = \mathbf{2}$.
+   * Acumulación en las entradas: a $y$ le llega un solo camino, $\frac{\partial z}{\partial y} = 2$; a $x$, que se usa en dos sitios, le llegan dos, que se suman: $$\frac{\partial z}{\partial x} = 5 + 2 = \mathbf{7}$$
+
+!!!note: Para comprobarlo
+   Derivando a mano, $f(x, y) = x^2 + xy$, de modo que $\frac{\partial f}{\partial x} = 2x + y = 7$ y $\frac{\partial f}{\partial y} = x = 2$.
+
+Lo importante del modo inverso es su **coste**: una pasada hacia adelante y otra hacia atrás, en la que cada flecha del grafo se recorre una vez, dan las derivadas respecto de **todas** las entradas. Si la función tiene un millón de parámetros, su gradiente completo cuesta un pequeño múltiplo de lo que cuesta calcular la función, y no un millón de veces más. El precio es la **memoria**: hay que guardar todo el grafo hasta el paso hacia atrás.
+
+### La cinta en Julia
+
+Para programarlo necesitamos que cada número **recuerde de dónde sale**. En `Diferenciacion.jl` es el tipo `Valor`:
+
+```julia
+mutable struct Valor
+    valor::Float64                          # el número
+    grad::Float64                           # ∂salida/∂este nodo (lo rellena el paso hacia atrás)
+    padres::Vector{Tuple{Valor, Float64}}   # (nodo del que sale, derivada local respecto de él)
+    operacion::String                       # "entrada", "+", "*", "sin"...
+    nombre::String
+end
+```
+
+Cada operación entre valores crea un `Valor` nuevo que apunta a sus operandos con su derivada local. Gracias al despacho múltiple de Julia, basta con enseñar a cada operación qué hacer con un `Valor`:
+
+```julia
+Base.:+(u::Valor, v::Valor) = _nodo_cinta(u.valor + v.valor, [(u, 1.0), (v, 1.0)], "+")
+Base.:*(u::Valor, v::Valor) = _nodo_cinta(u.valor * v.valor, [(u, v.valor), (v, u.valor)], "*")
+Base.sin(u::Valor)          = _nodo_cinta(sin(u.valor), [(u, cos(u.valor))], "sin")
+```
+
+Así, cualquier función escrita con esas operaciones, **sin cambiar su código**, construye su grafo mientras se calcula. A ese registro de todo lo calculado se le suele llamar la **cinta** (*tape*), y la idea de grabar el cálculo para derivarlo viene de los primeros trabajos sobre el tema [@wengert1964; @linnainmaa1976].
+
+El paso hacia atrás, `retropropagar!`, necesita recorrer los nodos de modo que cada uno se procese **después** de todos los que lo usan: es decir, en el **orden topológico** inverso del grafo, el orden en que se calcularon, al revés. Así, cuando le llega el turno a un nodo, ya tiene acumulada la derivada completa, con todos sus caminos:
+
+```julia
+function retropropagar!(salida::Valor)
+    orden = orden_topologico(salida)
+    for v in orden
+        v.grad = 0.0
+    end
+    salida.grad = 1.0
+    for v in reverse(orden)                  # de la salida hacia las entradas
+        for (padre, local_) in v.padres
+            padre.grad += local_ * v.grad    # regla de la cadena, acumulando caminos
+        end
+    end
+    return salida
+end
+```
+
+!!!code: Pruébalo: la cinta de x·(x + y)
+   `entrada(valor, nombre)` crea una entrada de la cinta. Calculamos $f$, la recorremos hacia atrás y la mostramos en el orden en que se calculó: cada nodo con su operación, su valor y la derivada de la salida respecto de él. `gradiente(f, x)` hace todo eso de una vez, para una función de un vector.
+
+   ~~~~ Julia live
+   x = entrada(2.0, "x")
+   y = entrada(3.0, "y")
+   z = x * (x + y)
+   retropropagar!(z)
+   mostrar_cinta(z)
+
+   g(x, y) = x * (x + y)
+   gradiente(v -> g(v[1], v[2]), [2.0, 3.0])
+   ~~~~
+
+!!!code: Pruébalo: el grafo de una función
+   El grafo de las figuras anteriores, $f(x_1, x_2, x_3) = 3\,(x_1^2 + x_2 x_3)$ en $(2, 3, 4)$, construido por la propia función y dibujado con `dibujar_grafo_computacion`. La constante $3$ también es un nodo (en gris), aunque su derivada no interesa. Prueba a cambiar la función.
+
+   ~~~~ Julia live
+   x1, x2, x3 = entrada(2.0, "x1"), entrada(3.0, "x2"), entrada(4.0, "x3")
+   f3 = 3 * (x1^2 + x2 * x3)
+   retropropagar!(f3)
+   dibujar_grafo_computacion(f3; titulo = "f = 3·(x1² + x2·x3)")
+   ~~~~
+
+## El modo directo: números duales
+
+El modo inverso no es la única forma de aplicar la regla de la cadena sobre el grafo. En el **modo directo** las derivadas no se calculan en un paso hacia atrás, sino **a la vez que los valores**, en el mismo paso hacia adelante: cada nodo guarda su valor y también su derivada respecto de **una** entrada elegida. No hay que guardar el grafo. La forma más elegante de hacerlo son los números duales.
+
+!!!def:# Números duales
+   Un **número dual** es una expresión de la forma $a + b\,ε$, donde $a, b ∈ \mathbb{R}$ y $ε$ es un símbolo que cumple $ε^2 = 0$ (sin ser $ε = 0$). Se suman y multiplican como polinomios en $ε$, descartando $ε^2$:
+   $$(a + b\,ε) + (c + d\,ε) = (a + c) + (b + d)\,ε$$
+   $$(a + b\,ε)\cdot(c + d\,ε) = ac + (ad + bc)\,ε$$
+
+La parte en $ε$ se comporta exactamente como una derivada: la segunda regla es la **regla del producto**, $(uv)' = u'v + uv'$. En general, si $f$ es derivable,
+$$f(a + b\,ε) = f(a) + f'(a)\,b\,ε$$
+(basta desarrollar $f$ en serie de Taylor alrededor de $a$: todos los términos con $ε^2$ o potencias mayores desaparecen). Para las funciones elementales esto da reglas como $\sin(a + b\,ε) = \sin a + b\cos a\,ε$, que no son más que la **regla de la cadena**.
+
+Por tanto, si evaluamos una función sobre $x + 1\,ε$, el resultado es $f(x) + f'(x)\,ε$: obtenemos **a la vez el valor y la derivada exacta**. Al $1$ que se pone en la entrada se le llama la **semilla**.
+
+!!!ejemplo:# El mismo ejemplo, en modo directo
+   Volvamos a $f(x, y) = x\cdot(x + y)$ en $x = 2,\ y = 3$. Para calcular $\frac{\partial f}{\partial x}$, la entrada $x$ lleva la semilla $1$ e $y$ lleva $0$, porque no varía:
+   * $x = 2 + 1\,ε$, $\quad y = 3 + 0\,ε$
+   * $a = x + y = 5 + 1\,ε$
+   * $z = x \cdot a = (2 + ε)(5 + ε) = 10 + (2 + 5)\,ε = 10 + \mathbf{7}\,ε$
+
+   Para $\frac{\partial f}{\partial y}$ repetimos el cálculo cambiando la semilla: $x = 2 + 0\,ε$, $y = 3 + 1\,ε$, con lo que $a = 5 + ε$ y $z = 2(5 + ε) = 10 + \mathbf{2}\,ε$.
+
+   Los mismos resultados ($7$ y $2$) que en el modo inverso, pero calculados de izquierda a derecha, con una pasada por cada variable de entrada.
+
+En `Diferenciacion.jl` un dual es un tipo con dos campos, y cada regla de derivación es una línea de aritmética de duales:
+
+```julia
+struct Dual
+    valor::Float64
+    derivada::Float64
+end
+Base.:+(u::Dual, v::Dual) = Dual(u.valor + v.valor, u.derivada + v.derivada)
+Base.:*(u::Dual, v::Dual) = Dual(u.valor * v.valor, u.derivada * v.valor + u.valor * v.derivada)
+Base.sin(u::Dual)         = Dual(sin(u.valor), cos(u.valor) * u.derivada)
+```
+
+`derivada(f, x)` evalúa `f(Dual(x, 1.0))` y se queda con la parte en $ε$, y `gradiente_directo(f, x)` repite la evaluación con la semilla en cada una de las entradas.
+
+!!!code: Pruébalo: derivar con duales
+   Las dos semillas del ejemplo, y la derivada de $g(x) = x \sin x + 3x$ en $x = 1$, que es $\sin 1 + \cos 1 + 3$.
+
+   ~~~~ Julia live
+   h(x, y) = x * (x + y)
+   println(h(Dual(2, 1), Dual(3, 0)))     # Dual(10.0, 7.0): h = 10 y ∂h/∂x = 7
+   println(h(Dual(2, 0), Dual(3, 1)))     # Dual(10.0, 2.0): h = 10 y ∂h/∂y = 2
+
+   gx(x) = x * sin(x) + 3x
+   println(derivada(gx, 1.0), " = ", sin(1) + cos(1) + 3)
+   ~~~~
+
+## ¿Qué modo conviene?
+
+Los dos modos dan la misma derivada exacta. Lo que cambia es el coste, que depende de cuántas **entradas** y cuántas **salidas** tiene la función:
+
+* El **modo directo** necesita **una pasada por cada entrada** (cada una con su semilla), y cada pasada da la derivada de **todas** las salidas respecto de esa entrada. No guarda nada: su memoria es la misma que la de la función.
+* El **modo inverso** necesita **una pasada hacia atrás por cada salida**, y cada una da la derivada de esa salida respecto de **todas** las entradas. Necesita guardar el grafo.
+
+Para una función $f: \mathbb{R}^n \to \mathbb{R}^m$, la matriz de todas las derivadas (la **jacobiana**, $m \times n$) se obtiene por columnas con $n$ pasadas del modo directo o por filas con $m$ pasadas del modo inverso. En aprendizaje automático, la función es el **error** del modelo: una única salida ($m = 1$) que depende de miles o millones de parámetros ($n$ enorme). Por eso se usa el modo inverso. El directo conviene cuando hay **pocas entradas**, como en los problemas de optimización con unas pocas variables.
+
+!!!code: Pruébalo: el coste de los dos modos
+   El gradiente de una función de $n$ variables, en los dos modos, para $n = 10$, $100$ y $1000$. Se mide el tiempo (tras una primera llamada que compila el código) y el número de nodos de la cinta del modo inverso.
+
+   ~~~~ Julia live
+   using Random
+   prueba(x) = sum((x[i] - i)^2 for i in eachindex(x)) + x[1] * x[end]
+   for n in (10, 100, 1000)
+       x = randn(MersenneTwister(1), n)
+       gradiente_directo(prueba, x); gradiente(prueba, x)        # compilar
+       t_directo = @elapsed gradiente_directo(prueba, x)
+       t_inverso = @elapsed gradiente(prueba, x)
+       iguales = gradiente_directo(prueba, x)[2] ≈ gradiente(prueba, x)[2]
+       nodos = numero_nodos(prueba([entrada(v) for v in x]))
+       println("n = ", rpad(n, 5), "  directo: ", rpad(round(t_directo * 1000; digits = 3), 8), " ms",
+               "   inverso: ", rpad(round(t_inverso * 1000; digits = 3), 8), " ms",
+               "   iguales: ", iguales, "   nodos de la cinta: ", nodos)
+   end
+   ~~~~
+
+   Con $10$ variables, el modo directo gana: sus duales son números sencillos, mientras que la cinta tiene que crear un objeto por operación y recorrerlo después. Pero el directo repite la función $n$ veces, y la función tiene unas $5n$ operaciones, así que su coste crece como $n^2$; el inverso hace una sola pasada de ida y otra de vuelta, y crece como $n$. Con $1000$ variables, el inverso ya es mucho más rápido. La cinta, en cambio, crece con el cálculo: unos $5n$ nodos, que hay que tener en memoria a la vez.
+
+## Derivar algoritmos
+
+Como la diferenciación automática sigue lo que el programa hace en cada ejecución, puede derivar cosas que no parecen fórmulas. Un ejemplo: la raíz cuadrada por el **método de Newton**, $x_{k+1} = \frac{1}{2}\left(x_k + \frac{a}{x_k}\right)$, empezando en $x_0 = 1$. La función `raiz_newton(a; pasos)` es un bucle, pero cada paso está hecho de sumas y divisiones, así que la cinta la deriva respecto de $a$.
+
+!!!code: Pruébalo: la derivada de un bucle
+   La derivada de $\sqrt{a}$ es $\frac{1}{2\sqrt{a}}$. Veamos qué da la derivada del algoritmo con $a = 2$ según el número de pasos.
+
+   ~~~~ Julia live
+   for pasos in 1:6
+       valor, g = gradiente(v -> raiz_newton(v[1]; pasos), [2.0])
+       println(pasos, " pasos:  raíz ≈ ", rpad(valor, 20), "  derivada ≈ ", g[1])
+   end
+   println("Exactas:  raíz = ", sqrt(2), "   derivada = ", 1 / (2 * sqrt(2)))
+   ~~~~
+
+   Con un paso, el algoritmo calcula $(1 + a)/2$, cuya derivada es exactamente $0{,}5$: la cinta deriva **lo que se ha calculado**, no lo que se pretendía calcular. A medida que el algoritmo converge a $\sqrt 2$, su derivada converge a la de $\sqrt a$: con cinco pasos coinciden todas las cifras.
+
+Esa es la idea de fondo: **si un programa calcula algo a partir de unos parámetros, podemos optimizar esos parámetros por descenso del gradiente**, aunque el programa sea una simulación. Por ejemplo, ¿con qué ángulo hay que lanzar un proyectil para que llegue lo más lejos posible, si hay rozamiento con el aire? Sin rozamiento, la respuesta es $45°$; con rozamiento no hay una fórmula sencilla, pero podemos **simular** el vuelo con pasos de tiempo pequeños, como un videojuego, y derivar la simulación.
+
+!!!code: Pruébalo: optimizar una simulación
+   `alcance(θ)` simula el vuelo con una velocidad inicial de $30$ m/s y un rozamiento proporcional al cuadrado de la velocidad, en pasos de $0{,}01$ s, hasta que el proyectil cae. El último paso se interpola para saber dónde corta el suelo (sin eso, el alcance daría saltos cada vez que la caída pasa de un paso al siguiente, y su derivada no tendría sentido). Con `derivada` (modo directo: hay una sola entrada) subimos por el gradiente hasta el ángulo de máximo alcance.
+
+   ~~~~ Julia live
+   function alcance(θ; v0 = 30.0, k = 0.02, dt = 0.01, g = 9.8)
+       x, y = 0.0, 0.0
+       vx, vy = v0 * cos(θ), v0 * sin(θ)
+       while true
+           v = sqrt(vx^2 + vy^2)
+           x_nuevo, y_nuevo = x + vx * dt, y + vy * dt
+           vx = vx - k * v * vx * dt                 # el rozamiento frena
+           vy = vy - (g + k * v * vy) * dt           # la gravedad tira hacia abajo
+           if y_nuevo < 0                            # ha llegado al suelo: interpolamos
+               return x + (x_nuevo - x) * y / (y - y_nuevo)
+           end
+           x, y = x_nuevo, y_nuevo
+       end
+   end
+
+   println("A 45°: alcance = ", round(alcance(π / 4); digits = 2), " m, derivada = ",
+           round(derivada(alcance, π / 4); digits = 3), " (numérica: ",
+           round(derivada_numerica(alcance, π / 4); digits = 3), ")")
+   θ = π / 4
+   for paso in 1:40
+       global θ += 0.002 * derivada(alcance, θ)       # ascenso por el gradiente
+   end
+   println("Mejor ángulo: ", round(rad2deg(θ); digits = 1), "°, alcance = ", round(alcance(θ); digits = 2), " m")
+   println("Nodos de la cinta de una simulación: ", numero_nodos(alcance(entrada(π / 4))))
+   ángulos = range(0.2, 1.4, length = 100)
+   dibujar_curvas(["alcance" => (rad2deg.(ángulos), alcance.(ángulos))]; umbral = alcance(θ),
+                  xlabel = "ángulo (grados)", ylabel = "alcance (m)", titulo = "Alcance con rozamiento")
+   ~~~~
+
+   A $45°$ la derivada es negativa: conviene lanzar más bajo. El ascenso llega a unos $39°$, que alcanzan $42{,}3$ m frente a los $41{,}6$ de $45°$. El rozamiento castiga más los vuelos altos y largos, así que el mejor ángulo baja. La derivada es la de la simulación y coincide con la numérica en sus primeras cifras. La última línea muestra el precio del modo inverso: más de $8000$ nodos para una sola simulación de unos cientos de pasos.
+
+!!!warn: Lo que la diferenciación automática no arregla
+   * **Las decisiones discretas no tienen derivada.** En un `if`, se deriva la rama que se ha tomado, como si la condición fuera a seguir igual. Si un cambio pequeño del parámetro cambiaría la rama, la derivada no lo ve. Por eso el alcance interpola el último paso.
+   * **Los puntos sin derivada.** `abs(x)` en $0$ o `max(x, 0)` (la activación ReLU) no son derivables ahí; la librería toma, como casi todas, la derivada de uno de los lados. En la práctica casi nunca se cae justo en esos puntos.
+   * **Lo que no se calcula con las operaciones de la librería** (una llamada a un programa externo, un número aleatorio que no depende del parámetro...) es una constante para la cinta.
+
+## De la cinta a los modelos
+
+Volvamos al aprendizaje automático. En la **regresión logística** del capítulo de [Modelos Básicos](../Modelos_Basicos/index.html#modelos_lineales_aprender_es_optimizar/regresi%C3%B3n_log%C3%ADstica) el modelo predice $\hat{y} = σ(w_1 x_1 + w_2 x_2 + b)$, y se entrena minimizando la entropía cruzada media,
+$$J(w_1, w_2, b) = -\frac{1}{m}\sum_{i=1}^{m} \Big[ y_i \log \hat{y}_i + (1 - y_i)\log(1 - \hat{y}_i) \Big].$$
+Su gradiente tiene una forma sencilla, que se deduce a mano: $\frac{\partial J}{\partial w_j} = \frac{1}{m}\sum_i (\hat{y}_i - y_i)\,x_{ij}$ y $\frac{\partial J}{\partial b} = \frac{1}{m}\sum_i (\hat{y}_i - y_i)$. Con la cinta, basta con escribir $J$.
+
+!!!code: Pruébalo: entrenar una regresión logística con la cinta
+   $100$ puntos al azar, con etiquetas que siguen un modelo logístico con pesos $(2, -1)$ y sesgo $0{,}5$. Comparamos el gradiente de la cinta con la fórmula, y entrenamos con $300$ pasos de descenso del gradiente en los que cada gradiente lo calcula `gradiente`.
+
+   ~~~~ Julia live
+   rng = MersenneTwister(4)
+   m = 100
+   X = randn(rng, m, 2)
+   etiquetas = [rand(rng) < sigmoide(2X[i, 1] - X[i, 2] + 0.5) ? 1.0 : 0.0 for i in 1:m]
+
+   function perdida(p)                      # p = [w1, w2, b]
+       total = 0.0
+       for i in 1:m
+           ŷ = sigmoide(p[1] * X[i, 1] + p[2] * X[i, 2] + p[3])
+           total = total - (etiquetas[i] * log(ŷ) + (1 - etiquetas[i]) * log(1 - ŷ))
+       end
+       return total / m
+   end
+
+   p0 = [0.3, -0.2, 0.1]
+   J, g_cinta = gradiente(perdida, p0)
+   ŷ = [sigmoide(p0[1] * X[i, 1] + p0[2] * X[i, 2] + p0[3]) for i in 1:m]
+   g_formula = [sum((ŷ .- etiquetas) .* X[:, 1]), sum((ŷ .- etiquetas) .* X[:, 2]), sum(ŷ .- etiquetas)] ./ m
+   println("Gradiente con la cinta:  ", g_cinta)
+   println("Gradiente con la fórmula: ", g_formula)
+
+   p = zeros(3)
+   historial = Float64[]
+   for paso in 1:300
+       Jp, gp = gradiente(perdida, p)
+       push!(historial, Jp)
+       p .-= 0.5 .* gp                      # un paso de descenso del gradiente
+   end
+   println("Parámetros aprendidos: ", round.(p; digits = 2))
+   dibujar_curvas(historial; ylabel = "entropía cruzada", titulo = "Entrenamiento con gradientes de la cinta")
+   ~~~~
+
+   Los dos gradientes coinciden en todas sus cifras, salvo la última. Los parámetros aprendidos se parecen a los que generaron los datos ($2$, $-1$ y $0{,}5$), aunque no son iguales: solo hay $100$ ejemplos, y sus etiquetas tienen ruido.
+
+Una **red neuronal** no es más que esto mismo con muchas más piezas: cada neurona hace una suma ponderada de sus entradas y le aplica una función como la sigmoide, y las neuronas se organizan en capas que se componen. El error sigue siendo un único número que depende de todos los pesos, así que su gradiente se calcula con el modo inverso. En el capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html) lo veremos con el nombre que tiene allí, **retropropagación** [@rumelhart1986], organizado por capas: en lugar de un nodo por número, cada capa hace su paso hacia atrás de una vez, con productos de matrices, y sus derivadas locales se escriben a mano. Allí comprobaremos que la retropropagación de la librería de redes da exactamente el mismo gradiente que la cinta de este capítulo.
+
+## La diferenciación automática en Julia
+
+`Diferenciacion.jl` es una librería para entender, no para trabajar: cada número es un objeto, y solo conoce las operaciones que le hemos enseñado. Para el trabajo real, Julia tiene paquetes que siguen las mismas dos ideas:
+
+* **`ForwardDiff`** [@revels2016] es el modo directo con números duales, el que usamos en las prácticas de [Búsqueda por Optimización](../Optimizacion/index.html). Sus duales llevan **varias** derivadas a la vez (un vector de partes en $ε$), así que calcula el gradiente de $n$ variables con muchas menos de $n$ pasadas, y funcionan con cualquier función de Julia escrita de forma genérica, sin enseñarle cada operación. Además, cada dual lleva una **etiqueta** que distingue unas derivaciones de otras, para que no se confundan cuando se deriva una función que, por dentro, deriva otra.
+* Para el **modo inverso** hay varios paquetes. Unos graban una cinta como la nuestra, pero con operaciones sobre matrices enteras en lugar de números sueltos (como las librerías de redes neuronales de otros lenguajes); otros transforman el código de la función para obtener directamente el código de su derivada, sin cinta.
+
+!!!code: Pruébalo: lo mismo, con ForwardDiff
+   Las funciones de los bloques anteriores, sin tocarlas, con `ForwardDiff`: los mismos valores.
+
+   ~~~~ Julia live
+   using ForwardDiff
+   println(ForwardDiff.gradient(v -> g(v[1], v[2]), [2.0, 3.0]))    # [7.0, 2.0]
+   println(ForwardDiff.derivative(gx, 1.0))                         # sin(1) + cos(1) + 3
+   println(ForwardDiff.derivative(alcance, π / 4))                  # la derivada de la simulación
+   ~~~~
+
+## Referencias
+
+<div class="referencias" data-lecturas="baydin2018,griewank2008"></div>

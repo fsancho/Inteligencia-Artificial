@@ -1,0 +1,538 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Reducción de Dimensionalidad
+
+Hasta ahora hemos representado cada ejemplo por medio de un vector de características: las $4$ medidas de una flor de *iris*, los $23$ caracteres de un animal... En este capítulo aparecerán otros, como las $13$ medidas químicas de un vino o los $784$ píxeles de la imagen de un dígito escrito a mano. Con frecuencia, ese número de características (la **dimensión** de los datos) es mucho mayor de lo que realmente necesitamos: muchas características están **correlacionadas** entre sí (miden casi lo mismo), otras apenas varían, y otras son sobre todo **ruido**. Los datos, aunque vivan en un espacio de muchas dimensiones, suelen ocupar solo una pequeña parte de él, que se puede describir con muchas menos.
+
+![Figura [vistazo]: Una nube de puntos en el espacio que es, en realidad, casi plana: describiendo cada punto con sus coordenadas en el plano principal (a la derecha) se pierde muy poca información.](img/vistazo.png width=90%)
+
+La **reducción de dimensionalidad** busca, precisamente, una nueva representación de los datos con **menos características** que conserve lo esencial de la original. Si en el capítulo de [Clusterización](../Clustering/index.html) resumíamos un dataset agrupando sus **filas** (los ejemplos parecidos acaban en el mismo grupo), aquí lo resumimos reduciendo sus **columnas** (las características).
+
+## ¿Por qué reducir la dimensión?
+
+Los motivos para hacerlo son variados, y en la práctica suelen aparecer combinados:
+
+* **Visualizar**: no podemos dibujar datos de $13$ o $784$ dimensiones, pero sí sus proyecciones en $2$ o $3$, y muchas veces basta con eso para descubrir su estructura (grupos, tendencias, valores atípicos).
+* **Comprimir**: guardar y transmitir menos números por ejemplo.
+* **Eliminar ruido y redundancia**: quedándonos con las direcciones en las que los datos varían de verdad, descartamos las que solo recogen ruido.
+* **Ayudar a otros algoritmos**: con menos características, los modelos se entrenan más rápido, necesitan menos ejemplos y, a veces, generalizan mejor, porque se reduce el riesgo de sobreajuste (como vimos en [Fundamentos de ML](../Fundamentos_de_ML/index.html)).
+* **Combatir la maldición de la dimensionalidad**, de la que hablamos a continuación.
+
+Hay dos grandes familias de métodos:
+
+* La **selección de características** se queda con un subconjunto de las características originales (por ejemplo, las que más información aportan sobre la clase, como hacen los árboles de decisión al elegir sus preguntas). El resultado es fácil de interpretar, porque se conservan las variables originales.
+* La **extracción de características** construye características nuevas combinando las originales. Es lo que haremos en este capítulo, y puede hacerse con combinaciones **lineales** (PCA, LDA) o con transformaciones **no lineales** (t-SNE, autoencoders).
+
+Además, como en el resto del aprendizaje automático, los métodos pueden ser **no supervisados**, si solo usan las características (PCA, MDS, t-SNE), o **supervisados**, si usan también la clase de cada ejemplo para buscar la representación que mejor las separa (LDA).
+
+## La maldición de la dimensionalidad
+
+!!!side:#
+   El término lo acuñó Richard Bellman, el mismo de la ecuación de Bellman de los [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html), en *Dynamic Programming* [@bellman1957], al observar que el número de estados que hay que explorar crece exponencialmente con el número de variables.
+Bajo el nombre de **maldición de la dimensionalidad** $^#$ se agrupan una serie de fenómenos, poco intuitivos, que aparecen al trabajar en espacios de muchas dimensiones, y que hacen que muchos métodos que funcionan bien en $2$ o $3$ dimensiones fallen en $100$ o en $1000$:
+
+* **Hacen falta muchísimos datos**: para cubrir el cubo $[0,1]^d$ con una rejilla de $10$ puntos por eje hacen falta $10^d$ puntos. Con un número razonable de ejemplos, en dimensión alta los datos están siempre **muy dispersos**.
+* **El volumen se escapa a las esquinas**: la proporción del cubo $[-1,1]^d$ que ocupa la bola de radio $1$ inscrita en él es $\pi^{d/2} / (2^d\, \Gamma(d/2 + 1))$, que es el $78\,\%$ en el plano, el $52\,\%$ en el espacio... y menos del $0{,}25\,\%$ en dimensión $10$. Casi todo el volumen está lejos del centro.
+* **Las distancias pierden su significado**: en dimensión alta, la distancia de un punto a su vecino más cercano y a su vecino más lejano son casi iguales.
+
+!!!side:#
+   {@beyer1999}.
+Este último fenómeno, la **concentración de las distancias**, es el más preocupante para nosotros, porque kNN, K-medias, DBSCAN o AGNES se basan en comparar distancias $^#$:
+
+!!!teorema:# Concentración de las distancias
+   Si las $d$ coordenadas de los puntos son variables aleatorias independientes e idénticamente distribuidas (con varianza finita), y $D_{min}$ y $D_{max}$ son las distancias desde un punto de consulta a su vecino más cercano y a su vecino más lejano de entre $n$ puntos, entonces, para $n$ fijo,
+   $$\frac{D_{max} - D_{min}}{D_{min}} \xrightarrow[d \to \infty]{} 0 \quad \text{(en probabilidad)}$$
+
+!!!code: Pruébalo: la concentración de las distancias
+   Generamos $500$ puntos al azar en el cubo $[0,1]^d$ y calculamos las distancias del primero a todos los demás, para distintas dimensiones $d$. En el plano, el punto más lejano está decenas de veces más lejos que el más cercano; en dimensión $1000$, todos están prácticamente a la misma distancia. Prueba con otra distribución (por ejemplo, `randn` en lugar de `rand`) o con más puntos.
+
+   ~~~~ Julia live
+   include("Reduccion.jl")     # reducción de dimensionalidad (carga también ML_Utils.jl)
+   include("Vis.jl")           # dibujos (carga también Plots)
+   using Random
+
+   Random.seed!(1)
+   dimensiones = [2, 5, 10, 50, 100, 500, 1000]
+   contraste = Float64[]
+   for d in dimensiones
+       X = rand(500, d)                                   # 500 puntos en el cubo [0,1]^d
+       dists = [eucl(X[1, :], X[i, :]) for i in 2:500]   # del primero a los demás
+       push!(contraste, (maximum(dists) - minimum(dists)) / minimum(dists))
+       println("d = ", rpad(d, 6), "más cercano: ", rpad(round(minimum(dists), digits = 2), 6),
+               "  más lejano: ", rpad(round(maximum(dists), digits = 2), 6),
+               "  (Dmax − Dmin)/Dmin = ", round(contraste[end], digits = 3))
+   end
+   dibujar_curvas(contraste; x = dimensiones, escala_log_x = true, xlabel = "dimensión d",
+                  ylabel = "(Dmax − Dmin) / Dmin", titulo = "Concentración de las distancias")
+   ~~~~
+
+Por suerte, los datos reales no se reparten al azar por todo el espacio: tienen **estructura**. Las imágenes de dígitos son una parte minúscula de todas las imágenes posibles de $28 \times 28$ píxeles (casi todas parecen ruido), y se pueden describir con muchos menos números. Encontrar esa descripción reducida es el objetivo de los métodos de este capítulo.
+
+## Análisis de Componentes Principales
+
+!!!side:#
+   Lo propuso Karl Pearson en 1901 [@pearson1901], como el problema de encontrar las rectas y planos que mejor se ajustan a una nube de puntos, y lo desarrolló Harold Hotelling en 1933 [@hotelling1933], que le dio su nombre y la formulación como búsqueda de las direcciones de máxima varianza.
+El **Análisis de Componentes Principales** (**PCA**, *Principal Component Analysis*) $^#$ es el método de reducción de dimensionalidad más antiguo y más usado. Su idea es muy sencilla: buscar las **direcciones** en las que los datos **varían más**, y describir cada ejemplo por sus coordenadas en esas direcciones, olvidando las demás.
+
+### La idea: direcciones de máxima varianza
+
+Si proyectamos una nube de puntos sobre una recta, cada punto queda descrito por un único número, su posición sobre la recta. Si los puntos proyectados quedan muy **dispersos** (con mucha varianza), la proyección conserva bien las diferencias entre ellos; si quedan amontonados, hemos perdido casi toda la información. La mejor recta es, por tanto, la de **máxima varianza**: la **primera componente principal**. La segunda componente es la dirección de máxima varianza entre las **perpendiculares** a la primera, y así sucesivamente.
+
+Hay otra forma, equivalente, de ver lo mismo: la recta de máxima varianza es también la que **mejor se ajusta** a los puntos, la que hace mínima la suma de las distancias al cuadrado de los puntos a la recta (es decir, el **error de reconstrucción**: lo que se pierde al sustituir cada punto por su proyección). Como la distancia del punto al centro es fija, por el teorema de Pitágoras, maximizar la parte que queda sobre la recta es lo mismo que minimizar la parte perpendicular.
+
+!!!code: Pruébalo: las componentes principales de una nube de puntos
+   Una nube de $300$ puntos en el plano, alargada en diagonal. `pca` calcula sus dos componentes principales, que se dibujan desde el centro de la nube con una longitud proporcional a la desviación típica de los datos en esa dirección. Casi toda la varianza está en la primera: proyectando sobre ella, describimos cada punto con un solo número y perdemos muy poco. Prueba a cambiar la forma de la nube (los factores `3` y `0.5`, o el ángulo).
+
+   ~~~~ Julia live
+   Random.seed!(2)
+   ángulo = π / 6
+   rotacion = [cos(ángulo) sin(ángulo); -sin(ángulo) cos(ángulo)]
+   X = (randn(300, 2) .* [3 0.5]) * rotacion .+ [5 2]   # nube alargada, girada y desplazada
+
+   modelo = pca(X)
+   println("Componentes (por columnas):\n", round.(modelo.W, digits = 3))
+   println("Varianza en cada dirección: ", round.(modelo.valores, digits = 3))
+   println("Proporción de la varianza:  ", round.(varianza_explicada(modelo), digits = 3))
+
+   fig = dibujar_puntos(X; titulo = "Las componentes principales")
+   μ = modelo.media
+   for (j, color) in [(1, :crimson), (2, :darkorange)]
+       extremo = μ .+ 2 * sqrt(modelo.valores[j]) .* modelo.W[:, j]     # 2 desviaciones típicas
+       plot!(fig, [μ[1], extremo[1]], [μ[2], extremo[2]], color = color, linewidth = 4, label = "PC$j")
+   end
+   plot!(fig, aspect_ratio = :equal)
+   ~~~~
+
+### Formalización
+
+Supongamos que tenemos $m$ ejemplos $x_1, \dots, x_m \in \mathbb{R}^d$, que, como siempre, colocamos por filas en una matriz $X$ de tamaño $m \times d$.
+
+!!!def:#covarianza Matriz de covarianza
+   La **media** de los datos es $\mu = \frac{1}{m}\sum_{i=1}^m x_i$, y su **matriz de covarianza** es la matriz $d \times d$:
+   $$\Sigma = \frac{1}{m - 1}\sum_{i=1}^m (x_i - \mu)(x_i - \mu)^T = \frac{1}{m-1} X_c^T X_c$$
+   donde $X_c$ es la matriz de los **datos centrados** (a cada fila se le resta $\mu$). El elemento $\Sigma_{jj}$ es la varianza de la característica $j$, y $\Sigma_{jk}$ la covarianza entre las características $j$ y $k$.
+
+La varianza de los datos proyectados sobre una dirección unitaria $w$ (es decir, de los números $w^T x_i$) es $w^T \Sigma\, w$. La primera componente principal es, por tanto, la solución de un problema de optimización con una restricción:
+
+!!!def:#componentes Componentes principales
+   La **primera componente principal** es la dirección unitaria de máxima varianza:
+   $$w_1 = \arg\max_{\|w\| = 1} w^T \Sigma\, w$$
+   y la **$j$-ésima componente principal**, $w_j$, es la dirección unitaria de máxima varianza entre las que son perpendiculares a $w_1, \dots, w_{j-1}$. Las coordenadas de un ejemplo $x$ en las $k$ primeras componentes son $z = W_k^T (x - \mu)$, donde las columnas de $W_k$ son $w_1, \dots, w_k$.
+
+!!!teorema:#teorema-pca Las componentes principales son autovectores
+   Las componentes principales son los **autovectores** de la matriz de covarianza $\Sigma$, ordenados de mayor a menor **autovalor**, y la varianza de los datos en la dirección $w_j$ es su autovalor $\lambda_j$.
+
+   *Idea de la demostración*: con un multiplicador de Lagrange, los puntos críticos de $w^T \Sigma\, w - \lambda (w^T w - 1)$ cumplen $\Sigma\, w = \lambda\, w$, es decir, $w$ es un autovector de $\Sigma$; y en ellos la varianza vale $w^T \Sigma\, w = \lambda\, w^T w = \lambda$. El máximo se alcanza en el autovector del mayor autovalor. Como $\Sigma$ es simétrica, sus autovectores son perpendiculares entre sí, así que las siguientes componentes son los siguientes autovectores.
+
+!!!teorema:#reconstruccion Mínimo error de reconstrucción
+   Entre todas las formas de proyectar los datos sobre un subespacio de dimensión $k$ (y volver al espacio original), la proyección sobre las $k$ primeras componentes principales es la que comete el menor error cuadrático medio de reconstrucción, $\frac{1}{m}\sum_i \|x_i - \hat x_i\|^2$, y ese error es proporcional a la suma de los autovalores descartados, $\lambda_{k+1} + \dots + \lambda_d$.
+
+Así que PCA es, al mismo tiempo, la proyección lineal que **más varianza conserva** y la que **mejor reconstruye** los datos. Las dos caras tendrán aplicaciones propias en el capítulo de [Recomendación y Detección de Anomalías](../Recomendacion_Anomalias/index.html): aproximar con pocos factores una matriz de valoraciones casi vacía, y usar el error de reconstrucción para detectar los datos que no se parecen a los demás. El algoritmo se deduce directamente de los teoremas anteriores:
+
+~~~~~~~~none
+PCA(X, k)  [X: m ejemplos × d características; k ≤ d]
+    μ = media de las filas de X
+    Xc = X − μ                          (centrar)
+    Σ = Xcᵀ Xc / (m − 1)                (matriz de covarianza, d × d)
+    (λ, w) = autovalores y autovectores de Σ, de mayor a menor λ
+    W = [w₁ … w_k]                      (matriz d × k)
+    Devolver Z = Xc W                   (los datos en las nuevas coordenadas, m × k)
+~~~~~~~~
+
+!!!side:#
+   Si $X_c = U S V^T$ es la descomposición en valores singulares de los datos centrados, entonces $X_c^T X_c = V S^2 V^T$: las componentes principales son las columnas de $V$, y los autovalores, $\lambda_j = s_j^2/(m-1)$. Es la forma que usa el bloque de Word2Vec del capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html), que veremos más adelante.
+En la práctica, PCA también se calcula con la **descomposición en valores singulares** (SVD) de los datos centrados, que da los mismos resultados sin necesidad de construir $\Sigma$, y es numéricamente más estable $^#$. La librería del libro, [`Reduccion.jl`](../../Julia/IALib/Reduccion.jl), sigue el algoritmo anterior paso a paso:
+
+!!!code:# PCA (Reduccion.jl, simplificado)
+   ~~~~ Julia linenumbers
+   function pca(X::AbstractMatrix; k::Int = size(X, 2))
+       m, d = size(X)
+       media = vec(mean(X, dims = 1))
+       Xc = X .- media'                            # datos centrados
+       C = (Xc' * Xc) / (m - 1)                    # matriz de covarianza (d × d)
+       valores, vectores = eigen(Symmetric(C))     # autovalores en orden creciente
+       orden = sortperm(valores, rev = true)       # de mayor a menor varianza
+       return Proyeccion(media, vectores[:, orden], valores[orden], k)
+   end
+
+   # Las coordenadas de los ejemplos en las k primeras componentes (por defecto, las del modelo)
+   proyectar(modelo, X; k = modelo.k) = (X .- modelo.media') * modelo.W[:, 1:k]
+
+   # De vuelta al espacio original: la mejor aproximación con esas k direcciones
+   reconstruir(modelo, Z) = Z * modelo.W[:, 1:size(Z, 2)]' .+ modelo.media'
+   ~~~~
+
+### La importancia de la escala
+
+PCA busca las direcciones de máxima **varianza**, y la varianza depende de las **unidades** en que se mide cada característica. Si una característica toma valores del orden de miles y las demás del orden de unidades, la primera componente será, prácticamente, esa característica, simplemente porque sus números son más grandes. Por eso, cuando las características se miden en escalas distintas, hay que **normalizarlas** antes (por ejemplo, restando su media y dividiendo por su desviación típica, como hicimos con kNN en [Modelos Básicos](../Modelos_Basicos/index.html)).
+
+!!!code: Pruébalo: los vinos, con y sin normalizar
+   El dataset de vinos tiene $178$ vinos de $3$ variedades, descritos por $13$ medidas químicas, entre ellas la **prolina**, que toma valores entre $278$ y $1680$, mientras que la mayoría de las demás no pasan de unas decenas. Sin normalizar, la primera componente recoge casi toda la varianza... y es casi exactamente la prolina; tras normalizar, las dos primeras componentes recogen algo más de la mitad de la varianza, y las tres variedades se separan bastante bien, aunque PCA no ha usado la clase para nada. Prueba a dibujar las componentes 1 y 3 (`proyectar(m_norm, Xn; k = 3)[:, [1, 3]]`).
+
+   ~~~~ Julia live
+   X_vino, y_vino, nombres_vino = cargar_datos("wine"; objetivo = :Class)
+   println(size(X_vino, 1), " vinos, ", size(X_vino, 2), " características: ", join(nombres_vino, ", "))
+
+   m_crudo = pca(X_vino; k = 2)
+   println("\nSin normalizar: la PC1 recoge el ", round(100 * varianza_explicada(m_crudo)[1], digits = 1),
+           " % de la varianza; su mayor peso es el de ", nombres_vino[argmax(abs.(m_crudo.W[:, 1]))])
+
+   Xn = normalizar(X_vino, ajustar_normalizador(X_vino))     # media 0 y desviación 1 en cada columna
+   m_norm = pca(Xn; k = 2)
+   println("Normalizados: PC1 y PC2 recogen el ", round(100 * sum(varianza_explicada(m_norm)[1:2]), digits = 1),
+           " % de la varianza")
+
+   juntar(dibujar_puntos(proyectar(m_crudo, X_vino), y_vino; titulo = "PCA sin normalizar", xlabel = "PC1", ylabel = "PC2"),
+          dibujar_puntos(proyectar(m_norm, Xn), y_vino; titulo = "PCA tras normalizar", xlabel = "PC1", ylabel = "PC2"))
+   ~~~~
+
+Las componentes, además, se pueden **interpretar**: cada una es una combinación de las características originales, y sus coeficientes (las coordenadas del autovector) dicen cuánto pesa cada una.
+
+~~~~ Julia live
+for j in 1:2
+    pesos = m_norm.W[:, j]
+    principales = sortperm(abs.(pesos), rev = true)[1:4]
+    println("PC$j ≈ ", join(["$(round(pesos[i], digits = 2))·$(nombres_vino[i])" for i in principales], " + "), " + ...")
+end
+~~~~
+
+### ¿Cuántas componentes?
+
+La proporción de la varianza total que recoge cada componente, $\lambda_j / \sum_i \lambda_i$, es la **varianza explicada** por ella, y su suma acumulada dice cuánta varianza conservan las $k$ primeras. Para elegir $k$ se suelen usar dos criterios, ambos experimentales:
+
+* Quedarse con las componentes necesarias para conservar un porcentaje de la varianza fijado de antemano (por ejemplo, el $90\,\%$ o el $95\,\%$).
+* Buscar un **codo** en la gráfica de la varianza explicada por cada componente (a menudo llamada *gráfico de sedimentación*), como hacíamos con el número de clusters en el método del codo de [Clusterización](../Clustering/index.html).
+
+!!!code: Pruébalo: la varianza explicada de los vinos
+   ~~~~ Julia live
+   m_todas = pca(Xn)                           # todas las componentes
+   ve = varianza_explicada(m_todas)
+   k90 = findfirst(>=(0.9), cumsum(ve))
+   println("Para conservar el 90 % de la varianza hacen falta ", k90, " de las 13 componentes")
+   dibujar_curvas(["por componente" => ve, "acumulada" => cumsum(ve)]; marcadores = true, umbral = 0.9,
+                  xlabel = "Componente", ylabel = "Proporción de la varianza", titulo = "Varianza explicada")
+   ~~~~
+
+### PCA sobre imágenes
+
+MNIST es una colección clásica de imágenes de dígitos escritos a mano (del $0$ al $9$), de $28 \times 28$ píxeles en escala de grises: cada imagen es un vector de $784$ números. `cargar_mnist(n)` carga $n$ imágenes, una por fila y con los píxeles entre $0$ y $1$, junto con sus dígitos. La usaremos a fondo en los capítulos de redes neuronales.
+
+En estas imágenes cada característica es un píxel, y las componentes principales son, a su vez, "imágenes" de $28 \times 28$: los patrones de píxeles que más varían entre unos dígitos y otros. Cada dígito se puede escribir como la **imagen media** más una combinación de estas imágenes, que a veces se llaman **dígitos propios** (o *caras propias*, *eigenfaces*, cuando se hace lo mismo con fotos de caras, una de las primeras técnicas de reconocimiento facial).
+
+!!!code: Pruébalo: dígitos propios
+   PCA con $2000$ imágenes de MNIST. La primera imagen es la media; las demás, las primeras componentes principales, en azul los píxeles con peso positivo y en rojo los de peso negativo. Los colores van del valor más bajo al más alto de cada imagen, así que el blanco no es exactamente el cero, y el fondo de la media, que vale $0$, sale rojo. La primera componente, por ejemplo, separa los dígitos "redondos" (como el $0$) de los "estrechos" (como el $1$). Con solo $50$ de las $784$ componentes se conserva más del $80\,\%$ de la varianza.
+
+   ~~~~ Julia live
+   X_mnist, y_mnist = cargar_mnist(2000)
+   m_mnist = pca(X_mnist; k = 150)
+   acumulada = cumsum(varianza_explicada(m_mnist))
+   for k in [10, 50, 150]
+       println(k, " componentes: ", round(100 * acumulada[k], digits = 1), " % de la varianza")
+   end
+   imagenes = permutedims(hcat(m_mnist.media, m_mnist.W[:, 1:11]))      # una imagen por fila
+   dibujar_imagenes(imagenes; columnas = 6, color = :RdBu,
+                    titulos = vcat(["media"], ["PC$j" for j in 1:11]))
+   ~~~~
+
+!!!code: Pruébalo: comprimir y reconstruir
+   Cada dígito, proyectado sobre las $k$ primeras componentes y reconstruido. Con $5$ números por imagen (en lugar de $784$) solo queda un borrón, que a veces parece otro dígito (el $7$, un $9$); con $20$ ya se reconoce, y con $50$ el dígito se lee perfectamente: una compresión de casi $16$ a $1$ (aunque, para reconstruir, hay que guardar también la media y las $k$ componentes). Prueba con otros dígitos o con otros valores de $k$.
+
+   ~~~~ Julia live
+   ejemplos = [1, 2, 3]                          # tres dígitos de MNIST
+   fila = []
+   for i in ejemplos
+       push!(fila, X_mnist[i, :])
+       for k in [5, 20, 50, 150]
+           z = proyectar(m_mnist, X_mnist[i:i, :]; k = k)          # k números
+           push!(fila, vec(reconstruir(m_mnist, z)))
+       end
+   end
+   dibujar_imagenes(permutedims(hcat(fila...)); columnas = 5,
+                    titulos = repeat(["original", "k = 5", "k = 20", "k = 50", "k = 150"], length(ejemplos)))
+   ~~~~
+
+### PCA antes de otro algoritmo
+
+Como PCA conserva lo que más varía y descarta, sobre todo, ruido, es habitual usarlo como **preprocesado** antes de otros algoritmos: menos características significa menos cálculo y, a veces, mejores resultados.
+
+!!!code: Pruébalo: kNN con menos dimensiones
+   Clasificamos $500$ dígitos de MNIST con kNN ($k = 3$, entrenando con otros $1500$), primero con sus coordenadas en las $5$, $20$ y $50$ primeras componentes principales (calculadas solo con los datos de entrenamiento, para no hacer trampa) y, al final, en las $784$, que es lo mismo que usar los píxeles: girar los datos no cambia las distancias. Con $20$ o $50$ componentes kNN es mucho más rápido... y acierta **más** que con todos los píxeles: al quitar las direcciones de poca varianza, quitamos ruido que estropeaba las distancias.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")                      # kNN
+   Xtr, ytr = X_mnist[1:1500, :], y_mnist[1:1500]
+   Xte, yte = X_mnist[1501:2000, :], y_mnist[1501:2000]
+   for k in [5, 20, 50, 784]
+       m_k = pca(Xtr; k = k)                     # solo con los datos de entrenamiento
+       segundos = @elapsed predicciones = knn(3, proyectar(m_k, Xtr), ytr, proyectar(m_k, Xte))
+       println(rpad("$k componentes:", 17), "acierto ", rpad(round(accuracy(yte, predicciones), digits = 3), 6),
+               "  (", round(segundos, digits = 2), " s)")
+   end
+   ~~~~
+
+### Limitaciones de PCA
+
+PCA es sencillo, rápido y, en muchos casos, suficiente, pero tiene dos limitaciones importantes:
+
+* **Es lineal**: solo puede encontrar la estructura de los datos si esta se parece a un subespacio (una recta, un plano...). Si los datos están sobre una superficie curvada, como en la [[#rollo]], ninguna proyección lineal la desenrolla.
+* **Varianza no es lo mismo que información**: PCA conserva las direcciones en las que los datos varían más, pero, si lo que nos interesa es distinguir unas clases de otras, la dirección que las separa puede ser una de **poca varianza**, y PCA la descartará. El siguiente método resuelve este problema.
+
+## Análisis Discriminante Lineal
+
+!!!side:#
+   {@fisher1936}. Es el mismo artículo en el que publicó el famoso dataset de iris.
+Cuando conocemos la clase de cada ejemplo, podemos buscar las direcciones que mejor **separan** las clases, en lugar de las de máxima varianza. Es la idea del **Análisis Discriminante Lineal** (**LDA**, *Linear Discriminant Analysis*), propuesto por Fisher $^#$: una buena dirección es aquella en la que las medias de las clases quedan **lejos** unas de otras y, a la vez, cada clase queda **concentrada**.
+
+!!!def:#fisher Dispersiones y criterio de Fisher
+   Sean $C_1, \dots, C_K$ las clases, $\mu_c$ la media de los ejemplos de la clase $c$, $m_c$ su número de ejemplos y $\mu$ la media global. La **dispersión dentro de las clases** y la **dispersión entre clases** son las matrices $d \times d$:
+   $$S_W = \sum_{c=1}^K \sum_{x \in C_c} (x - \mu_c)(x - \mu_c)^T, \qquad S_B = \sum_{c=1}^K m_c\, (\mu_c - \mu)(\mu_c - \mu)^T$$
+   El **criterio de Fisher** de una dirección $w$ es el cociente entre la dispersión entre clases y la dispersión dentro de ellas, una vez proyectados los datos sobre $w$:
+   $$J(w) = \frac{w^T S_B\, w}{w^T S_W\, w}$$
+
+!!!teorema:# Direcciones discriminantes
+   Las direcciones que maximizan $J(w)$ son los autovectores del **problema de autovalores generalizado** $S_B\, w = \lambda\, S_W\, w$ (es decir, de $S_W^{-1} S_B$, si $S_W$ es invertible), ordenados de mayor a menor $\lambda$, y $J(w) = \lambda$. Como $S_B$ es una suma de $K$ matrices de rango $1$ ligadas por la media global, su rango es, como mucho, $K - 1$: **con $K$ clases hay, como mucho, $K - 1$ direcciones útiles**.
+
+Así, con $3$ variedades de vino, LDA da exactamente $2$ direcciones, y la proyección en el plano no pierde nada de la información que LDA puede aprovechar. La función `lda` de la librería devuelve una proyección que se usa igual que la de PCA (con `proyectar`).
+
+!!!code: Pruébalo: cuando la varianza engaña
+   Dos clases alargadas y paralelas, muy próximas: la dirección de máxima varianza (la de PCA) es la del alargamiento, y al proyectar sobre ella las dos clases se mezclan por completo. La dirección que las separa es la perpendicular, de muy poca varianza, y es la que encuentra LDA. Debajo de los datos se dibujan sus proyecciones sobre la primera dirección de PCA y sobre la de LDA (con un pequeño desplazamiento vertical al azar, solo para que se vean).
+
+   ~~~~ Julia live
+   Random.seed!(3)
+   n = 150
+   X_par = vcat(randn(n, 2) .* [3 0.3] .+ [0 0.6],        # clase 1: alargada, un poco arriba
+                randn(n, 2) .* [3 0.3] .- [0 0.6])        # clase 2: igual, un poco abajo
+   y_par = vcat(fill("A", n), fill("B", n))
+
+   z_pca = proyectar(pca(X_par; k = 1), X_par)
+   z_lda = proyectar(lda(X_par, y_par), X_par)
+   jitter = 0.1 .* randn(2n)
+   juntar(dibujar_puntos(X_par, y_par; titulo = "Los datos"),
+          dibujar_puntos(hcat(z_pca[:, 1], jitter), y_par; titulo = "Proyectados sobre PC1", xlabel = "PC1", ylabel = ""),
+          dibujar_puntos(hcat(z_lda[:, 1], jitter), y_par; titulo = "Proyectados sobre la 1.ª dirección de LDA",
+                         xlabel = "LD1", ylabel = "");
+          columnas = 1)
+   ~~~~
+
+!!!code: Pruébalo: PCA frente a LDA con los vinos
+   Con los vinos normalizados, LDA separa las tres variedades mucho mejor que PCA: usa la clase para elegir las direcciones. Los valores $\lambda$ miden la separación que consigue cada dirección (a partir de la tercera son $0$: con $3$ clases solo hay $2$ direcciones útiles).
+
+   ~~~~ Julia live
+   m_lda = lda(Xn, y_vino)
+   println("Separación (λ) de las primeras direcciones: ", round.(m_lda.valores[1:4], digits = 3))
+   juntar(dibujar_puntos(proyectar(m_norm, Xn), y_vino; titulo = "PCA (no usa la clase)", xlabel = "PC1", ylabel = "PC2"),
+          dibujar_puntos(proyectar(m_lda, Xn), y_vino; titulo = "LDA (usa la clase)", xlabel = "LD1", ylabel = "LD2"))
+   ~~~~
+
+Hay que tener en cuenta, sin embargo, que LDA **necesita las etiquetas** (es un método supervisado), que supone que las clases se pueden separar con fronteras lineales y que, con pocos ejemplos y muchas características, puede **sobreajustar**: encontrar direcciones que separan perfectamente los ejemplos de entrenamiento, pero no los nuevos. Por eso, cuando hay muchas características, es frecuente aplicar primero PCA y después LDA.
+
+!!!note: LDA también clasifica
+   Las direcciones de LDA no solo sirven para dibujar: un ejemplo nuevo se puede clasificar asignándole la clase cuya media proyectada esté más cerca de su proyección. Con algunas hipótesis adicionales (clases gaussianas con la misma matriz de covarianza e igual de probables, y midiendo las distancias en unidades de la dispersión dentro de las clases), es el clasificador óptimo, y su frontera de decisión es lineal, como la de la regresión logística de [Modelos Básicos](../Modelos_Basicos/index.html).
+
+## Escalado Multidimensional
+
+!!!side:#
+   {@torgerson1952}. Surgió en psicología, para representar en un mapa cómo perciben las personas la semejanza entre colores, sonidos o palabras.
+A veces no tenemos las características de los objetos, sino solo las **distancias** (o las disimilitudes) entre ellos: las distancias por carretera entre ciudades, el número de caracteres en que difieren dos animales, lo distintas que una persona percibe dos palabras... El **Escalado Multidimensional** (**MDS**, *Multidimensional Scaling*) $^#$ busca puntos en el plano (o en $k$ dimensiones) cuyas distancias se parezcan lo más posible a las dadas: un **mapa** de los objetos.
+
+!!!def:# MDS clásico
+   Dada la matriz $\Delta$ de distancias entre $n$ objetos, el **MDS clásico** calcula la matriz
+   $$B = -\frac{1}{2} J\, \Delta^{(2)} J, \qquad J = I - \frac{1}{n}\mathbf{1}\mathbf{1}^T$$
+   donde $\Delta^{(2)}$ contiene las distancias al cuadrado y $J$ es la **matriz de centrado**. Si $\lambda_1 \geq \dots \geq \lambda_k$ son los $k$ mayores autovalores de $B$ y $v_1, \dots, v_k$ sus autovectores, las coordenadas de los objetos son las filas de la matriz $n \times k$:
+   $$Y = \left[\sqrt{\lambda_1}\, v_1 \ \cdots\ \sqrt{\lambda_k}\, v_k\right]$$
+
+La idea es que, si las distancias fueran euclídeas entre unos puntos centrados $y_i$, entonces $B$ sería exactamente la matriz de sus productos escalares, $B_{ij} = y_i^T y_j$, y de ella se recuperan los puntos con sus autovectores. De hecho, **si las distancias son euclídeas, MDS da lo mismo que PCA** (salvo, quizá, el signo de cada eje); su interés está en que funciona con cualquier tabla de distancias.
+
+!!!code: Pruébalo: un mapa de los animales
+   Los $13$ animales del "árbol de la vida" del capítulo de [Clusterización](../Clustering/index.html), descritos por sus $23$ caracteres y comparados por el número de caracteres en que difieren (la distancia de Hamming). Allí AGNES construía con estas distancias un árbol; aquí MDS las convierte en un mapa. Los mamíferos, las aves y los peces forman grupos (el delfín, a pesar de sus aletas, queda más cerca de los mamíferos que de los peces), la rana y el cocodrilo quedan en el centro, y los dos invertebrados, lejos de todos. Los ejes no tienen un significado fijado de antemano, pero se pueden interpretar: ¿qué separa el eje horizontal? ¿Y el vertical?
+
+   ~~~~ Julia live
+   caracteres = ["vértebras", "pelo", "plumas", "escamas", "leche", "huevos", "pulmones", "branquias",
+                 "4 extremidades", "aletas", "vuela", "acuático", "sangre caliente", "esqueleto óseo",
+                 "exoesqueleto", "6 patas", "tentáculos", "dientes", "pico", "huevo con cáscara",
+                 "placenta", "pulgar oponible", "bípedo"]
+   animales = [
+       "humano"     => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta", "pulgar oponible", "bípedo"],
+       "chimpancé"  => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta", "pulgar oponible"],
+       "perro"      => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "murciélago" => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "vuela", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "delfín"     => ["vértebras", "leche", "pulmones", "aletas", "acuático", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "paloma"     => ["vértebras", "plumas", "huevos", "pulmones", "4 extremidades", "vuela", "sangre caliente",
+                        "esqueleto óseo", "pico", "huevo con cáscara", "bípedo"],
+       "pingüino"   => ["vértebras", "plumas", "huevos", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "pico", "huevo con cáscara", "bípedo"],
+       "cocodrilo"  => ["vértebras", "escamas", "huevos", "pulmones", "4 extremidades", "esqueleto óseo",
+                        "dientes", "huevo con cáscara"],
+       "rana"       => ["vértebras", "huevos", "pulmones", "4 extremidades", "esqueleto óseo", "dientes"],
+       "salmón"     => ["vértebras", "escamas", "huevos", "branquias", "aletas", "acuático", "esqueleto óseo", "dientes"],
+       "tiburón"    => ["vértebras", "escamas", "branquias", "aletas", "acuático", "dientes"],
+       "abeja"      => ["huevos", "exoesqueleto", "6 patas", "vuela"],
+       "pulpo"      => ["huevos", "branquias", "acuático", "tentáculos", "pico"],
+   ]
+   nombres = first.(animales)
+   grupo = ["mamífero", "mamífero", "mamífero", "mamífero", "mamífero", "ave", "ave",
+            "reptil/anfibio", "reptil/anfibio", "pez", "pez", "invertebrado", "invertebrado"]
+   D_animales = [[c in rasgos ? 1 : 0 for c in caracteres] for (_, rasgos) in animales]
+
+   Δ = distancias(D_animales; dist = manh)       # caracteres distintos entre cada par
+   Y_animales = mds(Δ, 2)
+   fig = dibujar_puntos(Y_animales, grupo; titulo = "Mapa MDS de los animales", xlabel = "eje 1", ylabel = "eje 2")
+   annotate!(fig, [(Y_animales[i, 1], Y_animales[i, 2] + 0.25, text(nombres[i], 8)) for i in eachindex(nombres)])
+   fig
+   ~~~~
+
+## Métodos no lineales
+
+Los métodos anteriores son **lineales**: proyectan los datos sobre un subespacio. Pero muchas veces los datos están sobre una **variedad** (*manifold*) curvada: una superficie (o una curva, o su equivalente en más dimensiones) doblada dentro del espacio. El ejemplo clásico es el **rollo suizo** de la [[#rollo]]: los puntos están en el espacio, pero, en realidad, sobre una hoja enrollada, y su descripción natural tiene solo $2$ números (dónde están a lo largo de la espiral y a qué altura). Cualquier proyección lineal superpone las distintas vueltas de la espiral; para "desenrollarla" necesitamos métodos **no lineales**.
+
+![Figura [rollo]: El rollo suizo: puntos en tres dimensiones que, en realidad, viven sobre una superficie de dimensión $2$.](img/rollo_suizo.png width=90%)
+
+!!!code: Pruébalo: gira el rollo
+   El rollo de la [[#rollo]], ahora **interactivo**: gíralo con el ratón. Tal como aparece, mirado casi a lo largo del eje de la altura, se ve la espiral; desde arriba (el eje vertical es $z$), un rectángulo con las vueltas superpuestas. Gíralo para ver que es una hoja enrollada. El color indica la posición a lo largo de la espiral, la coordenada que debería recuperar un buen método no lineal. Ninguna proyección lineal sobre un plano (es decir, ningún punto de vista) separa las vueltas sin mezclar colores: es lo que haría PCA.
+
+   ~~~~ Julia live interactivo
+   Random.seed!(1)
+   n = 1200
+   t = 1.5π .* (1 .+ 2 .* rand(n))     # posición a lo largo de la espiral
+   h = 20 .* rand(n)                   # altura
+   scatter(t .* cos.(t), h, t .* sin.(t); marker_z = t, color = :viridis, markersize = 2,
+           markerstrokewidth = 0, legend = false, colorbar = false, title = "El rollo suizo",
+           xlabel = "x", ylabel = "altura", zlabel = "z", camera = (30, 20))
+   ~~~~
+
+!!!side:#
+   Algunos de los más conocidos son Isomap [@tenenbaum2000], que aplica MDS a las distancias medidas *a lo largo* de la variedad, y LLE (*Locally Linear Embedding*) [@roweis2000].
+La idea común a casi todos ellos es renunciar a conservar las distancias **grandes** (que, en una variedad curvada, no significan mucho: dos puntos de vueltas consecutivas del rollo están cerca en el espacio, pero lejos sobre la hoja) y conservar solo los **vecindarios**: que los puntos que están cerca en el espacio original sigan cerca en la representación reducida $^#$.
+
+### t-SNE
+
+!!!side:#
+   {@vandermaaten2008}.
+El método más usado para **visualizar** datos de muchas dimensiones es **t-SNE** (*t-distributed Stochastic Neighbor Embedding*) $^#$. Su idea es convertir las distancias en **probabilidades de ser vecinos**, y buscar puntos en el plano cuyas probabilidades de ser vecinos se parezcan a las de los datos originales.
+
+!!!def:# Afinidades de t-SNE
+   En el espacio original, la probabilidad de que $x_i$ elija a $x_j$ como vecino se define con una **gaussiana** centrada en $x_i$:
+   $$p_{j|i} = \frac{\exp\left(-\|x_i - x_j\|^2 / 2\sigma_i^2\right)}{\sum_{k \neq i} \exp\left(-\|x_i - x_k\|^2 / 2\sigma_i^2\right)}, \qquad p_{ij} = \frac{p_{j|i} + p_{i|j}}{2n}$$
+   donde la anchura $\sigma_i$ de cada gaussiana se ajusta para que cada punto tenga, aproximadamente, el mismo número efectivo de vecinos, la **perplejidad** (un parámetro del método, normalmente entre $5$ y $50$).
+
+   En el plano, con puntos $y_1, \dots, y_n$, se usa en cambio una **distribución t de Student** (con un grado de libertad):
+   $$q_{ij} = \frac{\left(1 + \|y_i - y_j\|^2\right)^{-1}}{\sum_{k \neq l}\left(1 + \|y_k - y_l\|^2\right)^{-1}}$$
+
+!!!side:#
+   Es el llamado **problema del amontonamiento** (*crowding problem*): en dimensión alta caben muchos más puntos a la misma distancia de uno dado que en el plano.
+La razón de usar distribuciones distintas es que en el plano no hay "sitio" para que todos los vecinos de un punto estén tan cerca como en el espacio original $^#$. Las colas pesadas de la t de Student permiten que los puntos moderadamente lejanos se separen mucho en el plano, lo que separa claramente los grupos.
+
+Para que las dos distribuciones se parezcan, t-SNE minimiza la **divergencia de Kullback-Leibler** entre ellas, $KL(P \| Q) = \sum_{i \neq j} p_{ij} \log (p_{ij} / q_{ij})$, que es mínima ($0$) cuando son iguales y penaliza sobre todo que dos vecinos del espacio original ($p_{ij}$ grande) queden lejos en el plano ($q_{ij}$ pequeño). La minimización se hace con **descenso por gradiente con momento**, como en el capítulo de [Búsqueda por Optimización](../Optimizacion/index.html), y el gradiente tiene una forma muy sencilla:
+$$\frac{\partial KL}{\partial y_i} = 4 \sum_{j} (p_{ij} - q_{ij})\, \frac{y_i - y_j}{1 + \|y_i - y_j\|^2}$$
+que se puede leer como un sistema de **muelles**: cada par de puntos se atrae si son más vecinos en el original que en el plano ($p_{ij} > q_{ij}$), y se repele en caso contrario.
+
+En la práctica se añade un truco del artículo original, la **exageración temprana**: en las primeras iteraciones (las $100$ primeras, en la librería) las $p_{ij}$ se multiplican por $4$, lo que ayuda a formar los grupos. Mientras dura, la divergencia, calculada con las $p_{ij}$ de verdad, no tiene por qué bajar, e incluso sube; al quitarla, cae de golpe. Lo verás en la salida del bloque siguiente.
+
+!!!code: Pruébalo: los dígitos de MNIST, con PCA y con t-SNE
+   $500$ dígitos de MNIST, proyectados en el plano con PCA y con t-SNE (sobre sus $30$ primeras componentes principales, una práctica habitual que quita ruido y acelera el cálculo). PCA separa bien el $1$ y lleva el $0$ al extremo opuesto, aunque mezclado con otros dígitos, pero amontona los demás; t-SNE, sin usar la clase, forma un grupo para casi cada dígito, y los que se confunden (el $4$ con el $9$, el $3$ con el $5$ y el $8$) quedan juntos. Tarda unos segundos: t-SNE compara todas las parejas de puntos en cada una de sus $500$ iteraciones. Las figuras son **interactivas**: pulsa en un dígito de la leyenda para ocultarlo (doble clic: solo ese) y compara dónde queda en cada proyección.
+
+   ~~~~ Julia live interactivo
+   Xs, ys = X_mnist[1:500, :], y_mnist[1:500]
+   Z30 = proyectar(pca(Xs; k = 30), Xs)                  # primero, PCA a 30 dimensiones
+   resultado = tsne(Z30; perplejidad = 30, iteraciones = 500)
+   println("Divergencia KL cada 25 iteraciones: ", round.(resultado.kl, digits = 2))
+   juntar(dibujar_puntos(proyectar(pca(Xs; k = 2), Xs), ys; titulo = "PCA", xlabel = "PC1", ylabel = "PC2"),
+          dibujar_puntos(resultado.Y, ys; titulo = "t-SNE", xlabel = "", ylabel = ""))
+   ~~~~
+
+!!!side:#
+   Hay una guía excelente, con ejemplos interactivos, en {@wattenberg2016}, [*How to Use t-SNE Effectively*](https://distill.pub/2016/misread-tsne/).
+t-SNE es una herramienta muy potente, pero sus resultados se malinterpretan con facilidad $^#$:
+
+* **Los tamaños de los grupos y las distancias entre ellos no significan nada**: t-SNE conserva los vecindarios, no las distancias grandes. Que dos grupos estén cerca o lejos en el dibujo, o que uno parezca más disperso, no dice nada fiable sobre los datos.
+* **El resultado depende de la perplejidad** (y de la semilla): conviene probar varios valores antes de sacar conclusiones.
+* **Puede inventar estructura**: con perplejidades pequeñas, incluso datos sin ningún grupo aparecen divididos en "grumos".
+* **No da una fórmula**: no hay forma directa de proyectar un ejemplo nuevo; hay que repetir todo el cálculo. Por eso t-SNE sirve para **visualizar**, pero no como preprocesado de otros algoritmos.
+
+!!!code: Pruébalo: el efecto de la perplejidad
+   Los $300$ primeros dígitos del ejemplo anterior, con tres perplejidades. Con una perplejidad muy pequeña, cada punto solo "ve" a un par de vecinos y la imagen se fragmenta en muchos grumos; con una grande, se tiene en cuenta una parte mayor de los datos y los grupos se acercan y se mezclan. Prueba con otras semillas (`semilla = 2`).
+
+   ~~~~ Julia live
+   Z300 = Z30[1:300, :]
+   figuras = [dibujar_puntos(tsne(Z300; perplejidad = p, iteraciones = 400).Y, ys[1:300];
+                             titulo = "perplejidad = $p", xlabel = "", ylabel = "") for p in [2, 30, 100]]
+   juntar(figuras...)
+   ~~~~
+
+!!!side:#
+   Actualmente se usa mucho también **UMAP** [@mcinnes2018], basado en la misma idea, pero más rápido y, según muchos, mejor conservando la estructura global de los datos.
+Existen muchos otros métodos no lineales $^#$, pero todos comparten con t-SNE las mismas ventajas (desenrollan variedades, separan grupos) y los mismos peligros (sus dibujos no se pueden leer como si fueran mapas a escala).
+
+!!!avanzado: ⏭ Requiere el capítulo de Redes Neuronales Generativas
+   El siguiente ejemplo usa los embeddings de Word2Vec, que se explican en el capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html). Si sigues el libro en orden, puedes saltarlo y volver a él después de ese capítulo.
+
+!!!code: Pruébalo: los embeddings de Word2Vec, con PCA y con t-SNE
+   En el capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html) entrenamos embeddings de Word2Vec de $20$ dimensiones con un pequeño corpus de frases sobre la realeza, el pueblo, los animales y su comida, y los dibujamos en el plano con sus dos componentes principales. Aquí repetimos el mismo entrenamiento y comparamos esa proyección con la de t-SNE (con una perplejidad pequeña, porque solo hay $14$ palabras). En PCA, la primera componente recoge la mayor diferencia que hay en los datos, la que separa a las personas de los animales y la comida, y las ocho personas quedan amontonadas: las diferencias entre ellas (realeza o pueblo, género, edad) son más pequeñas y apenas se ven en dos dimensiones. t-SNE, que solo se preocupa de que cada palabra quede junto a sus vecinas, aprovecha mejor el plano: separa también la realeza del pueblo, aunque las distancias entre los grupos ya no significan nada. Prueba con otras perplejidades (entre $2$ y $10$). Las figuras son **interactivas**: acerca con la rueda las zonas en las que se amontonan las palabras.
+
+   ~~~~ Julia live interactivo
+   include("NN.jl")                    # Word2Vec está en NN_Generativas.jl, que carga NN.jl
+   using .NN
+   Random.seed!(2026)
+   personas = [("el", "rey", true, false), ("la", "reina", true, false),
+               ("el", "príncipe", true, true), ("la", "princesa", true, true),
+               ("el", "hombre", false, false), ("la", "mujer", false, false),
+               ("el", "niño", false, true), ("la", "niña", false, true)]
+   lugar = Dict(true => ["vive en el palacio", "lleva una corona"],
+                false => ["vive en la aldea", "va al mercado"])
+   actividad = Dict((true, false) => ["gobierna el reino", "recibe a los nobles"],
+                    (true, true) => ["estudia con su tutor", "aprende a bailar"],
+                    (false, false) => ["trabaja en el campo", "vende pan"],
+                    (false, true) => ["juega en la plaza", "va a la escuela"])
+   frases_animales = ["el perro come carne", "el gato come pescado", "el perro bebe agua",
+                      "el gato bebe leche", "el caballo come hierba", "el caballo bebe agua"]
+   lineas = String[]
+   for _ in 1:300
+       art, quien, realeza, joven = rand(personas)
+       adjetivo = (joven ? "pequeñ" : "alt") * (art == "el" ? "o" : "a")
+       push!(lineas, rand(["$art $quien $(rand(lugar[realeza]))",
+                           "$art $quien $(rand(actividad[(realeza, joven)]))",
+                           "$art $quien es muy $adjetivo"]))
+       push!(lineas, rand(frases_animales))
+   end
+   frases = tokenizar.(lineas)
+   w2v = Word2Vec(frases; dim = 20, ventana = 2, negativas = 5)
+   entrenar_skipgram!(w2v, frases; epochs = 100, eta = 0.05, cada = 50)
+
+   palabras = ["rey", "reina", "príncipe", "princesa", "hombre", "mujer", "niño", "niña",
+               "perro", "gato", "caballo", "carne", "pescado", "hierba"]
+   grupo_palabras = vcat(fill("realeza", 4), fill("pueblo", 4), fill("animal", 3), fill("comida", 3))
+   V_emb = reduce(vcat, [permutedims(vector_palabra(w2v, p)) for p in palabras])    # 14 × 20
+
+   P_pca = proyectar(pca(V_emb; k = 2), V_emb)
+   P_tsne = tsne(V_emb; perplejidad = 4, iteraciones = 500).Y
+   figs = []
+   for (P, titulo) in [(P_pca, "Word2Vec con PCA"), (P_tsne, "Word2Vec con t-SNE")]
+       fig = dibujar_puntos(P, grupo_palabras; titulo = titulo, xlabel = "", ylabel = "")
+       alto = maximum(P[:, 2]) - minimum(P[:, 2])
+       annotate!(fig, [(P[i, 1], P[i, 2] + 0.05 * alto, text(palabras[i], 8)) for i in eachindex(palabras)])
+       push!(figs, fig)
+   end
+   juntar(figs...)
+   ~~~~
+
+## De PCA a los autoencoders
+
+!!!avanzado: ⏭ Requiere los capítulos de Redes Neuronales Feed-Forward y Generativas
+   Esta sección relaciona PCA con las redes neuronales y los autoencoders, que se estudian en los capítulos de [Redes Neuronales](../Redes_Feed_Forward/index.html) y [Redes Neuronales Generativas](../Redes_Generativas/index.html). Si sigues el libro en orden, puedes saltarla y volver a ella después.
+
+Hay una relación muy estrecha entre PCA y las redes neuronales. PCA comprime cada ejemplo $x$ en el código $z = W_k^T (x - \mu)$ y lo reconstruye como $\hat x = W_k z + \mu$: un **codificador** y un **decodificador** lineales, elegidos para que el error de reconstrucción sea mínimo (el [[#reconstruccion]]). Una red neuronal con una capa intermedia de $k$ neuronas, sin funciones de activación no lineales, entrenada para reproducir su propia entrada (un **autoencoder lineal**), aprende exactamente lo mismo.
+
+!!!side:#
+   {@baldi1989}.
+!!!teorema:# PCA es un autoencoder lineal
+   Si un autoencoder con una capa intermedia de $k$ neuronas y activaciones lineales se entrena para minimizar el error cuadrático de reconstrucción, el subespacio sobre el que proyecta su capa intermedia es el de las $k$ primeras componentes principales $^#$ (aunque los pesos aprendidos no tienen por qué ser los autovectores: pueden ser cualquier base de ese subespacio).
+
+Los **autoencoders** que veremos en el capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html) son, por tanto, la **generalización no lineal de PCA** [@hinton2006]: con varias capas y funciones de activación no lineales, el codificador puede "desenrollar" variedades curvadas, y su capa intermedia (el **cuello de botella**) da una representación reducida de los datos que no está limitada a un subespacio. Allí comprimiremos las imágenes de MNIST en un código de solo $2$ números, que conviene comparar con la proyección de PCA de este capítulo. A cambio, perdemos lo que hace tan atractivo a PCA: la solución exacta, sin entrenamiento, y la interpretación de cada componente como una dirección del espacio original.
+
+## Referencias
+
+<div class="referencias" data-lecturas="jolliffe2002,bishop2006,hastie2009,wattenberg2016"></div>

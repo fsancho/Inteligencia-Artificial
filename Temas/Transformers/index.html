@@ -1,0 +1,351 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Transformers
+
+
+## De las redes a las secuencias
+
+En el capítulo de [Redes Neuronales Generativas](../Redes_Generativas/index.html#los_modelos_generativos_actuales_transformers_y_difusi%C3%B3n) vimos qué es un **modelo de lenguaje**: un modelo que, dado el principio de un texto, da la probabilidad de cada ficha (*token*) que puede venir a continuación. Vimos también, de lejos, la pieza con la que lo hacen los modelos actuales, el **mecanismo de atención**, y cómo se organiza en los bloques de un **Transformer**. En este capítulo lo construimos por dentro: programamos cada pieza en la librería de redes del libro, con su retropropagación escrita a mano y comprobada, y entrenamos con ella un modelo de lenguaje pequeño que aprende a escribir... con el texto de este mismo libro.
+
+El problema de fondo es que un texto es una **secuencia**: su longitud varía, y lo que importa para predecir la siguiente palabra puede estar justo antes o muchas palabras atrás. Las redes de los capítulos anteriores reciben un vector de tamaño fijo. Las primeras redes pensadas para secuencias fueron las **redes recurrentes**, que leen la secuencia ficha a ficha y llevan una memoria, un vector que se actualiza en cada paso con la ficha nueva. Su versión más usada, la **LSTM** [@hochreiter1997], añade unas «puertas» que deciden qué se guarda y qué se olvida, y fue durante años la herramienta para traducir o reconocer el habla. Pero tiene dos limitaciones: toda la información del pasado tiene que caber en ese único vector de memoria, que se va borrando con la distancia, y la lectura es **secuencial**, así que no se puede repartir el trabajo entre muchos procesadores.
+
+La atención nació para aliviar la primera limitación: en la traducción automática, en lugar de resumir la frase original en un solo vector, el traductor podía «mirar» en cada paso las palabras de la frase original que más le servían [@bahdanau2015]. El Transformer [@vaswani2017] dio el paso siguiente: quitar la recurrencia del todo y construir la red **solo con atención**. Cada posición de la secuencia consulta directamente a las demás, sin pasar por una memoria intermedia, y todas las posiciones se calculan a la vez, con productos de matrices.
+
+## Las piezas de un Transformer
+
+### Una secuencia es una matriz
+
+Dentro de la librería de redes ([`NN.jl`](../../Julia/IALib/NN.jl)), cada capa trabaja con una matriz que tiene un ejemplo por **columna**. Para una secuencia, cada columna es una **posición**: una secuencia de $T$ fichas, cada una representada por un vector de dimensión $d$, es una matriz $d \times T$. Con ese convenio, casi todo lo que ya tenemos sirve tal cual:
+
+* Una capa densa (`Dense`) se aplica a cada columna por separado. Sobre una secuencia, es la misma red aplicada **a cada posición**, sin mezclarlas: es la red «posición a posición» de cada bloque del Transformer.
+* Las fichas se representan como vectores **one-hot**: con un vocabulario de $V$ fichas, la ficha $c$ es un vector de $V$ ceros con un $1$ en la posición $c$. Una capa densa lineal aplicada a ese vector devuelve la columna $c$ de su matriz de pesos: es la tabla de **embeddings**, un vector aprendido por ficha, la misma idea de Word2Vec.
+* La salida es una capa densa con softmax, que da en cada posición la probabilidad de cada ficha siguiente, y el coste es la entropía cruzada, igual que al clasificar dígitos. El coste de la librería hace la media por columnas: aquí, la media por posiciones.
+
+Lo único nuevo es lo que **mezcla** posiciones (la atención) y las piezas que la acompañan.
+
+### La posición
+
+La atención, como veremos enseguida, hace medias ponderadas de las posiciones: no sabe en qué orden están. Para que «el perro muerde al hombre» y «el hombre muerde al perro» no sean lo mismo, a cada embedding se le suma un vector que depende de su **posición**. En la librería es la capa `Posicion(d, T_max)`, que guarda un vector aprendido para cada posición, hasta una longitud máxima $T_{max}$ (el Transformer original usaba vectores fijos, hechos con senos y cosenos; aprenderlos es más sencillo y funciona igual de bien).
+
+### La atención
+
+!!!def:#atencion_def Atención (una cabeza)
+   Sea $X$ la secuencia, una matriz $d \times T$ con una columna por posición. Con tres matrices de pesos que se aprenden, $W_Q$, $W_K$ y $W_V$, de tamaño $d_k \times d$, se calculan las **consultas**, las **claves** y los **valores** de todas las posiciones a la vez:
+   $$Q = W_Q X, \qquad K = W_K X, \qquad V = W_V X$$
+   La posición $i$ busca algo (su consulta $q_i$) y cada posición $j$ ofrece algo (su clave $k_j$). Lo bien que encajan es su producto escalar, y un softmax lo convierte en **pesos de atención**:
+   $$a_{ij} = \frac{e^{\,q_i \cdot k_j / \sqrt{d_k}}}{\sum_{l} e^{\,q_i \cdot k_l / \sqrt{d_k}}}, \qquad h_i = \sum_j a_{ij}\, v_j$$
+   La salida de la posición $i$, $h_i$, es la **media de los valores** de todas las posiciones, ponderada por esos pesos (que suman $1$). Una matriz $W_O$ ($d \times d_k$) la devuelve al tamaño $d$. En un modelo de lenguaje la atención es **causal**: la posición $i$ solo puede mirar las posiciones $j \leq i$, porque la siguiente ficha es justo lo que tiene que predecir.
+
+Es la misma fórmula del capítulo de Redes Generativas, escrita con las posiciones por columnas, que es como trabaja la librería: la matriz de pesos de atención, con la fila $i$ para la posición que mira, es la traspuesta de $\text{softmax}(K^T Q / \sqrt{d_k})$ aplicado por columnas. La división por $\sqrt{d_k}$ evita que los productos escalares crezcan con la dimensión y saturen el softmax, lo que dejaría todo el peso en una sola posición y apagaría el gradiente. La máscara causal se pone antes del softmax, dando el valor $-\infty$ a las casillas prohibidas: su exponencial es $0$ y no reciben peso.
+
+La retropropagación de la atención solo usa lo que ya sabemos: la regla de la cadena paso a paso, deshaciendo cada producto de matrices, y la derivada del softmax. Es el único cálculo nuevo de todo el capítulo:
+
+!!!code:# Julia
+   <details>
+   La capa `Atencion` de [`NN_Transformer.jl`](../../Julia/IALib/NN_Transformer.jl), que se carga con `NN.jl`. Las fórmulas de esta sección están en `atencion_secuencia`, que calcula la atención de **una** secuencia, y su retropropagación en `retro_atencion_secuencia`. Como las demás capas de la librería, la capa guarda en el `forward!` lo que necesitará el `backward!`, divide los gradientes de sus pesos por el número de columnas (la media por posiciones) y devuelve el gradiente respecto a su entrada.
+
+   Para entrenar más deprisa, `entrenar_lenguaje!` pasa a la red **todas las secuencias de un lote a la vez**, una detrás de otra en las columnas de $X$. Las capas que tratan cada posición por separado (las densas y la normalización) no notan nada, y hacen con un solo producto de matrices el trabajo de todo el lote. La atención, en cambio, no puede mezclar secuencias: una posición solo debe mirar a las de su propia secuencia. Por eso la capa calcula $Q$, $K$ y $V$ (y la salida, con $W_O$) para todas las columnas a la vez, pero la atención la calcula secuencia a secuencia: `tramos` da las columnas de cada una (cuando hay una sola, todas). Es la misma idea, la «dimensión del lote», que usan los Transformers de verdad.
+
+   ~~~~Julia linenumbers
+   function atencion_secuencia(Q::AbstractMatrix, K::AbstractMatrix, V::AbstractMatrix, causal::Bool)
+       d_k, T = size(Q)
+       S = (K' * Q) ./ sqrt(F(d_k))                       # S[j, i] = k_j · q_i / √d_k
+       if causal
+           for i in 1:T, j in i+1:T
+               S[j, i] = -Inf32                           # la posición i no ve el futuro
+           end
+       end
+       P = softmax(S)                                     # cada columna suma 1
+       return P, V * P                                    # H: medias ponderadas de los valores
+   end
+
+   function forward!(c::Atencion, X::AbstractMatrix)
+       c.X = X
+       c.Q, c.K, c.V = c.W_Q * X, c.W_K * X, c.W_V * X     # todas las secuencias a la vez
+       T = longitud_secuencia(c.longitud, size(X, 2))
+       c.P = zeros(F, T, size(X, 2))                      # los pesos de cada secuencia, uno junto a otro
+       c.H = zero(c.Q)
+       for columnas in tramos(c.longitud, size(X, 2))     # la atención, secuencia a secuencia
+           P, H = atencion_secuencia(c.Q[:, columnas], c.K[:, columnas], c.V[:, columnas], c.causal)
+           c.P[:, columnas] = P
+           c.H[:, columnas] = H
+       end
+       return c.W_O * c.H
+   end
+
+   function retro_atencion_secuencia(Q::AbstractMatrix, K::AbstractMatrix, V::AbstractMatrix,
+                                     P::AbstractMatrix, dH::AbstractMatrix)
+       raiz = sqrt(F(size(Q, 1)))
+       dV = dH * P'                                       # H = V·P
+       dP = V' * dH
+       dS = P .* (dP .- sum(P .* dP, dims = 1))           # P = softmax(S), por columnas
+       return K * dS ./ raiz, Q * dS' ./ raiz, dV         # S = KᵀQ/√d_k
+   end
+
+   # Retropropagación, de la salida hacia la entrada, deshaciendo cada paso:
+   #   Y = W_O·H       →  dW_O = dY·Hᵀ,   dH = W_Oᵀ·dY
+   #   H = V·P         →  dV = dH·Pᵀ,     dP = Vᵀ·dH
+   #   P = softmax(S)  →  dS = P ⊙ (dP - Σ_j P ⊙ dP)     (por columnas; las casillas
+   #                                                      tapadas tienen P = 0 y dS = 0)
+   #   S = KᵀQ/√d_k    →  dQ = K·dS/√d_k,  dK = Q·dSᵀ/√d_k
+   #   Q, K, V = W·X   →  dW = d(Q, K o V)·Xᵀ,  dX = W_Qᵀ·dQ + W_Kᵀ·dK + W_Vᵀ·dV
+   # Los pasos de H, P y S se hacen secuencia a secuencia (retro_atencion_secuencia),
+   # como en el forward!; los demás, con todas las columnas a la vez.
+   function backward!(c::Atencion, dA::AbstractMatrix)
+       n = size(dA, 2)                                    # columnas: las de todas las secuencias
+       c.dW_O = dA * c.H' ./ n                            # Y = W_O·H
+       dH = c.W_O' * dA
+       dQ, dK, dV = zero(c.Q), zero(c.K), zero(c.V)
+       for columnas in tramos(c.longitud, n)
+           dQ[:, columnas], dK[:, columnas], dV[:, columnas] =
+               retro_atencion_secuencia(c.Q[:, columnas], c.K[:, columnas], c.V[:, columnas],
+                                        c.P[:, columnas], dH[:, columnas])
+       end
+       c.dW_Q = dQ * c.X' ./ n                            # Q, K, V = W·X
+       c.dW_K = dK * c.X' ./ n
+       c.dW_V = dV * c.X' ./ n
+       return c.W_Q' * dQ .+ c.W_K' * dK .+ c.W_V' * dV
+   end
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: una cabeza de atención antes de entrenar
+   Una cabeza de atención con pesos al azar, sobre una secuencia de $6$ posiciones con vectores de dimensión $8$. La matriz de pesos (fila $i$: a quién mira la posición $i$) es triangular inferior por la máscara causal, y cada fila suma $1$; con pesos al azar, el reparto entre las posiciones permitidas es arbitrario. Entrenar es conseguir que esos pesos se concentren donde sirve.
+
+   ~~~~ Julia live
+   include("NN.jl")
+   using .NN
+   using Random
+   Random.seed!(1)
+
+   cabeza = Atencion(8, 4)               # d = 8 (entrada), d_k = 4 (consultas, claves, valores)
+   X = randn(Float32, 8, 6)              # 6 posiciones, una por columna
+   Y = forward!(cabeza, X)
+   println("Salida: ", size(Y), " (una columna por posición)")
+   round.(permutedims(cabeza.P), digits = 2)   # fila i: cuánto mira la posición i a cada posición
+   ~~~~
+
+### Varias cabezas
+
+Una sola cabeza hace una media ponderada: solo puede fijarse en una cosa a la vez. La **atención multicabeza** usa $h$ cabezas independientes, cada una con sus propias matrices y con $d_k = d/h$, que pueden especializarse (una en la ficha anterior, otra en el principio de la palabra...). Lo habitual es juntar las salidas de las $h$ cabezas y proyectarlas con una sola matriz; es lo mismo que **sumar** las salidas de las cabezas, cada una con su propia $W_O$, que es como lo hace `MultiCabeza(d, h)`.
+
+### Residuales y normalización
+
+Para apilar varios bloques, el Transformer usa dos técnicas que ya han aparecido en otras redes. Las **conexiones residuales** [@he2015resnet]: la salida de cada parte se **suma** a su entrada, $X \leftarrow X + f(X)$, de modo que cada parte aprende solo una corrección de lo que ya hay, y en la retropropagación el gradiente llega a las primeras capas por el «atajo» de la suma (en `Residual`, el gradiente de la entrada es el de la salida más el que devuelve $f$). Y la **normalización de capa** [@ba2016]: cada posición se centra y se escala para que sus componentes tengan media $0$ y varianza $1$, y después se le aplica un factor y un desplazamiento aprendidos ($\gamma$ y $\beta$); mantiene los valores en una escala razonable a lo largo de los bloques (`Norma(d)`).
+
+### El bloque y la red
+
+Con estas piezas, un **bloque** del Transformer tiene dos partes, cada una con su normalización delante y su conexión residual: primero las posiciones se miran entre sí (atención multicabeza) y después cada posición se transforma por su cuenta (dos capas densas, la primera más ancha y con ReLU). Ponemos la normalización **antes** de cada parte, y no después como en el artículo original, porque así el entrenamiento es más estable; es lo que hacen hoy casi todos los modelos.
+
+```diagram
+   fichas (one-hot, V × T)
+        |
+        v
+   +-----------------------+
+   | Dense V → d (lineal)  |   embeddings
+   +-----------------------+
+   | Posicion(d, T_max)    |   + el vector de cada posición
+   +-----------------------+
+        |
+        v
+   +===================================================+
+   |  X ← X + MultiCabeza(Norma(X))                   |   las posiciones se miran
+   |  X ← X + Dense(Dense(Norma(X)))                  |   cada posición se transforma
+   +===================================================+   × número de bloques
+        |
+        v
+   +-----------------------+
+   | Norma(d)              |
+   | Dense d → V (softmax) |   probabilidad de la ficha siguiente, en cada posición
+   +-----------------------+
+```
+
+`transformer(V; d, cabezas, bloques, T_max)` construye esa lista de capas, que es una red (`Network`) normal de la librería: se le pueden pedir sus capas, su `resumen` o sus parámetros como a cualquier otra.
+
+~~~~ Julia live
+red = transformer(58; d = 64, cabezas = 4, bloques = 3, T_max = 64)
+resumen(red)
+~~~~
+
+Con un vocabulario de $58$ fichas, como el del texto del libro que usaremos después, esta red tiene unos $161\,000$ parámetros; los LLM actuales tienen miles de millones.
+
+## Comprobar la retropropagación
+
+Toda la retropropagación de estas capas está escrita a mano, así que antes de entrenar hay que **comprobarla**, como en el capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html): se compara el gradiente que calcula `backward!` con el que se obtiene numéricamente, cambiando un poco cada parámetro y midiendo cuánto cambia el coste. `comprobar_gradiente_secuencia` lo hace con una secuencia y unos cuantos parámetros al azar de cada matriz.
+
+~~~~ Julia live
+Random.seed!(2)
+V, T = 7, 6
+red_pequena = transformer(V; d = 8, cabezas = 2, bloques = 2, T_max = 10, semilla = 2)
+fichas = rand(1:V, T + 1)
+X, Y = onehot_indices(fichas[1:T], V), onehot_indices(fichas[2:end], V)
+comprobar_gradiente_secuencia(red_pequena, X, Y; epsilon = 1e-3, muestras = 30);
+~~~~
+
+El mayor error relativo es de unas centésimas (aquí, un $2\,\%$): pequeño, pero no tanto como cabría esperar. No es un error de la retropropagación, sino de la **precisión numérica**. La librería usa números `Float32` (unos $7$ dígitos), lo habitual en aprendizaje profundo, y el gradiente numérico resta dos costes casi iguales, de modo que pierde casi todos sus dígitos exactos. Con un paso $\varepsilon$ grande el redondeo pesa menos, pero la aproximación de la derivada empeora (en la normalización y el softmax, las funciones se curvan mucho); con uno pequeño, ocurre lo contrario. Para saber si la retropropagación es correcta hay que salir de ese dilema: con la librería en `Float64` (cambiando la constante `F` de `NN.jl`) y $\varepsilon = 10^{-6}$, el mayor error relativo baja a unas millonésimas, en todas las combinaciones de bloques y cabezas que hemos probado. La retropropagación es exacta; lo que limita la comprobación es la aritmética.
+
+## Ver la atención: invertir una secuencia
+
+¿Qué aprende la atención? Para verlo, conviene una tarea en la que sepamos qué tendría que mirar cada posición. Las secuencias de esta tarea son $6$ dígitos, un separador y los mismos dígitos al revés, como `314159|951413`. La red se entrena como modelo de lenguaje, prediciendo cada ficha a partir de las anteriores: los primeros dígitos son al azar y no se pueden predecir, pero, tras el separador, cada ficha está determinada. Para escribir el primer dígito de la respuesta, la red tiene que mirar el último antes del separador; para el segundo, el penúltimo... Si lo aprende, su matriz de atención debería ser una **diagonal invertida**.
+
+!!!code: Pruébalo: una red que aprende a invertir
+   Un Transformer de un solo bloque con una sola cabeza, entrenado con $1500$ lotes de $16$ secuencias generadas al azar (unos segundos). `entrenar_lenguaje!` admite, en lugar de un texto, una función que genera cada ejemplo. Después se mide el acierto en las posiciones tras el separador, con $200$ secuencias nuevas, y se dibuja la atención con una de ellas. Prueba con más dígitos (cambia `N` y `T_max`) o con la tarea de copiar en lugar de invertir: ¿qué forma tendrá entonces la atención?
+
+   ~~~~ Julia live
+   include("Vis.jl")
+   digitos = vocabulario("0123456789|")
+   N = 6
+   function secuencia_invertir(rng = Random.default_rng())
+       d = rand(rng, '0':'9', N)
+       return a_indices(digitos, String(d) * "|" * String(reverse(d)))
+   end
+   println(a_texto(digitos, secuencia_invertir()))
+
+   red_inv = transformer(length(digitos); d = 32, cabezas = 1, bloques = 1, T_max = 2N, semilla = 1)
+   entrenar_lenguaje!(red_inv, () -> secuencia_invertir(); T = 2N, pasos = 1500, lote = 16, eta = 0.003,
+                      semilla = 1, cada = 500)
+
+   # Acierto tras el separador: las posiciones N+1, ..., 2N predicen las fichas N+2, ..., 2N+1
+   rng = MersenneTwister(99)
+   aciertos = 0
+   for _ in 1:200
+       s = secuencia_invertir(rng)
+       A = forward!(red_inv, onehot_indices(s[1:end-1], length(digitos)))
+       global aciertos += count([argmax(A[:, t]) for t in N+1:2N] .== s[N+2:2N+1])
+   end
+   println("Acierto al invertir: ", round(aciertos / (200N), digits = 3))
+
+   s = secuencia_invertir(MersenneTwister(5))
+   bloque, cabeza, A = pesos_atencion(red_inv, onehot_indices(s[1:end-1], length(digitos)))[1]
+   dibujar_atencion(A, a_texto(digitos, s[1:end-1]); titulo = "Atención al invertir")
+   ~~~~
+
+Después del separador, el peso de cada fila se concentra en una casilla, y esas casillas forman la diagonal invertida que esperábamos (las dos últimas filas reparten parte del peso con el separador, pero la casilla espejo sigue siendo la que más recibe, y la red acierta todos los dígitos): la posición que tiene que escribir el $k$-ésimo dígito de la respuesta mira el $k$-ésimo empezando por el final. Nadie ha programado esa regla: la red la ha encontrado ajustando $W_Q$ y $W_K$ para que la consulta de cada posición encaje con la clave de la posición espejo, y la posición, que entra en las claves y las consultas gracias a `Posicion`, es lo que lo hace posible. En la parte de los dígitos al azar, en cambio, la atención está repartida: allí no hay nada útil que mirar.
+
+## Un modelo de lenguaje con el texto de este libro
+
+Ahora, una tarea de verdad: aprender a escribir. Las fichas son **caracteres** y el texto de entrenamiento es el de los capítulos de este libro, limpio de fórmulas, código y marcas, y en minúsculas: algo más de un millón de caracteres, con $58$ caracteres distintos ([`texto_libro.txt`](../../Julia/Practicas/datasets/texto_libro.txt)). El modelo es el de la sección anterior, con $d = 64$, $4$ cabezas y $3$ bloques, que mira hasta $64$ caracteres hacia atrás. Se entrena con el $90\,\%$ del texto y se valida con el $10\,\%$ final.
+
+El entrenamiento tarda unos minutos, demasiado para un bloque ejecutable, así que lo hace el script [`entrenar_transformer.jl`](../../Julia/Practicas/modelos/entrenar_transformer.jl), que guarda los pesos. El bloque siguiente los carga y dibuja cómo bajó la pérdida (la entropía cruzada por carácter, en nats) en el entrenamiento y en la validación, junto con tres referencias: la de un modelo que no sabe nada ($\log 58 \approx 4{,}06$) y las de dos modelos que solo **cuentan**, en el texto de entrenamiento, qué carácter sigue a cada carácter o a cada grupo de tres (un modelo de Markov de caracteres, como el de palabras del capítulo de [Agentes basados en LLM](../Agentes_basados_en_LLM/index.html), que veremos más adelante).
+
+~~~~ Julia live
+using Serialization
+texto = read(joinpath(@__DIR__, "..", "Practicas", "datasets", "texto_libro.txt"), String)
+v = vocabulario(texto)
+fichas_libro = a_indices(v, texto)
+println(length(texto), " caracteres; vocabulario de ", length(v), ": ", String(v.fichas))
+
+carpeta_modelos = joinpath(@__DIR__, "..", "Practicas", "modelos")
+red_libro = transformer(length(v); d = 64, cabezas = 4, bloques = 3, T_max = 64)
+load_weights!(red_libro, joinpath(carpeta_modelos, "transformer_libro.bin"))
+historial = open(deserialize, joinpath(carpeta_modelos, "transformer_libro_historial.jls"))
+
+# Las referencias: contar qué carácter sigue a los n - 1 anteriores (con suavizado de Laplace)
+function perdida_ngramas(n, entrenamiento, validacion, V)
+    cuenta = Dict{Vector{Int}, Vector{Float64}}()
+    for t in n:length(entrenamiento)
+        get!(() -> zeros(V), cuenta, entrenamiento[t-n+1:t-1])[entrenamiento[t]] += 1
+    end
+    total = 0.0
+    for t in n:length(validacion)
+        f = get(cuenta, validacion[t-n+1:t-1], zeros(V))
+        total -= log((f[validacion[t]] + 1) / (sum(f) + V))
+    end
+    return total / (length(validacion) - n + 1)
+end
+corte = round(Int, 0.9 * length(fichas_libro))
+ent, val = fichas_libro[1:corte], fichas_libro[corte+1:end]
+uno, tres = perdida_ngramas(2, ent, val, length(v)), perdida_ngramas(4, ent, val, length(v))
+println("Validación: contar tras 1 carácter ", round(uno, digits = 3), ", tras 3 caracteres ", round(tres, digits = 3),
+        ", Transformer ", round(historial.validacion[end], digits = 3))
+
+pasos = historial.pasos
+dibujar_curvas(["entrenamiento" => (pasos, historial.perdida), "validación" => (pasos, historial.validacion),
+                "contar tras 1 carácter" => (pasos, fill(uno, length(pasos))),
+                "contar tras 3 caracteres" => (pasos, fill(tres, length(pasos)))];
+               xlabel = "paso", ylabel = "pérdida (nats por carácter)",
+               titulo = "El Transformer del libro aprendiendo a escribir")
+~~~~
+
+En $10\,000$ pasos (unos $10$ minutos en un ordenador corriente), la pérdida de validación baja de $4{,}06$ a $1{,}42$ nats por carácter. Contar qué sigue a cada carácter se queda en $2{,}30$, y contar qué sigue a cada grupo de tres, en $1{,}68$: el Transformer lo mejora porque puede mirar hasta $64$ caracteres atrás y porque **generaliza** (dos contextos que nunca ha visto juntos, pero que se parecen, reciben predicciones parecidas), mientras que contar con contextos más largos exige haber visto cada contexto exacto. Una pérdida de $1{,}42$ es una **perplejidad** de $e^{1{,}42} \approx 4{,}1$: de media, el modelo duda entre unos cuatro caracteres en cada paso, cuando al principio dudaba entre los $58$. La distancia entre la curva de entrenamiento ($1{,}23$) y la de validación es el sobreajuste habitual, pequeño todavía; al acabar, la de validación ya apenas bajaba.
+
+### Generar texto
+
+Para generar, el modelo da la distribución del carácter siguiente, se elige uno al azar según esas probabilidades, se añade al texto y se repite, mirando siempre los últimos $64$ caracteres (`generar_texto`). La **temperatura** divide las preactivaciones de la salida antes del softmax: por debajo de $1$ concentra la probabilidad en los caracteres más probables, y por encima la reparte.
+
+~~~~ Julia live
+for temperatura in (0.3, 0.7, 1.2)
+    println("Temperatura $temperatura:\n", generar_texto(red_libro, v, "el agente ", 250; temperatura, semilla = 3), "\n")
+end
+~~~~
+
+Con temperatura $0{,}3$, el modelo se repite: elige casi siempre lo más probable, y lo más probable tras «de la función» es volver a «de la», así que da vueltas sobre las expresiones más frecuentes del libro («de la función de la...», «de la valoración de la valoración»). Con $0{,}7$, el texto es variado y la mayoría de las palabras existen, junto a otras que casi existen («siguiento», «denentro»), aunque las frases no tienen sentido («los agentes grupos»). Con $1{,}2$, aparecen palabras inventadas y signos fuera de lugar. En ningún caso el modelo **dice** nada: ha aprendido la ortografía, las palabras más frecuentes y la jerga del libro, no su contenido. Para eso hacen falta muchos más parámetros y muchísimo más texto.
+
+`probabilidades_siguiente` muestra la distribución completa para un texto dado: es lo que el modelo «sabe» en ese punto.
+
+~~~~ Julia live
+for inicio in ("la búsqueda en profundi", "el algoritmo de dijks", "una red neuronal convo", "el agente ")
+    mejores = probabilidades_siguiente(red_libro, v, inicio)[1:4]
+    println(rpad("«$inicio»", 28), " → ", join(["«$(c == ' ' ? '␣' : c)» $(round(p, digits = 2))" for (c, p) in mejores], "   "))
+end
+~~~~
+
+Dentro de una palabra que ha visto a menudo, el modelo está seguro: tras «convo», la «l» tiene una probabilidad de $0{,}97$, y tras «profundi», la «d», $0{,}7$. Con una palabra rara no lo está: «dijkstra» aparece solo dos veces en el libro, y tras «dijks» el modelo duda entre la «p» ($0{,}27$) y la «t» ($0{,}24$), la correcta. Tras un espacio, en cambio, la probabilidad se reparte entre muchas letras, porque pueden empezar muchas palabras: esa incertidumbre es la que hace que generar sea elegir.
+
+### Qué mira cada cabeza
+
+El modelo tiene $3$ bloques con $4$ cabezas cada uno. Para ver en qué se fija cada cabeza, el bloque siguiente pasa $100$ trozos de $64$ caracteres del texto de validación y mide, para cada cabeza, qué parte del peso de cada posición va a ella misma, al carácter anterior, al espacio que precede a su palabra y al primer carácter del trozo. Después dibuja las cuatro cabezas del segundo bloque sobre una frase.
+
+~~~~ Julia live
+using Printf
+rng = MersenneTwister(1)
+suma = Dict{Tuple{Int, Int}, Vector{Float64}}()
+for _ in 1:100
+    k = rand(rng, corte:length(fichas_libro) - 64)
+    trozo = fichas_libro[k:k+63]
+    caracteres = v.fichas[trozo]
+    for (b, h, A) in pesos_atencion(red_libro, onehot_indices(trozo, length(v)))
+        s = get!(suma, (b, h), zeros(4))
+        for i in 2:64
+            espacio = findlast(==(' '), caracteres[1:i-1])      # el espacio que precede a la palabra de i
+            s[1] += A[i, i]
+            s[2] += A[i, i-1]
+            s[3] += espacio === nothing ? 0.0 : A[i, espacio]
+            s[4] += A[i, 1]
+        end
+    end
+end
+println("bloque cabeza   sí misma   anterior   espacio previo   primero")
+for b in 1:3, h in 1:4
+    s = suma[(b, h)] ./ (100 * 63)
+    @printf("%4d %6d      %.2f       %.2f          %.2f         %.2f\n", b, h, s...)
+end
+
+frase = "la búsqueda en anchura explora todos los estados"
+pesos = pesos_atencion(red_libro, onehot_indices(a_indices(v, frase), length(v)))
+juntar([dibujar_atencion(A, frase; titulo = "bloque $b, cabeza $h") for (b, h, A) in pesos if b == 2]...;
+       columnas = 2)
+~~~~
+
+Casi todas las cabezas miran **cerca**: la propia posición y el carácter anterior se llevan la mayor parte del peso, y varias reparten además una parte importante en el espacio que precede a la palabra, es decir, en el principio de la palabra que se está escribiendo (la cabeza $2$ del segundo bloque es la que más lo hace). Casi ninguna mira el primer carácter del trozo. Tiene sentido: para un modelo de caracteres pequeño, lo más útil para predecir la letra siguiente es saber qué letras lleva la palabra actual. Mirar lejos (a la palabra de la que habla la frase, a lo que se dijo dos líneas antes) es lo que aprenden los modelos grandes, con muchos más bloques y mucho más texto. En los dibujos, la diagonal y la franja justo debajo de ella son esas dos formas de mirar cerca.
+
+## Del Transformer pequeño a un LLM
+
+El modelo que hemos entrenado tiene las mismas piezas que un LLM: embeddings, posición, bloques de atención multicabeza y red posición a posición, con residuales y normalización, y la misma tarea, predecir la ficha siguiente. Lo que lo separa de los modelos que usamos a diario es, sobre todo, la **escala**, y unas pocas decisiones más:
+
+| | El Transformer del libro | Un LLM grande |
+|---|---|---|
+| Fichas | caracteres ($58$) | trozos de palabra (decenas o cientos de miles) |
+| Parámetros | unos $161\,000$ | miles de millones (GPT-3: $175\,000$ millones [@brown2020]) |
+| Contexto | $64$ fichas | miles o millones de fichas |
+| Texto de entrenamiento | un millón de caracteres (este libro) | billones de fichas |
+| Entrenamiento | minutos, en un procesador | meses, en miles de GPU |
+
+* **Las fichas.** Con caracteres, el vocabulario es pequeño, pero cada palabra ocupa muchas posiciones del contexto y el modelo tiene que aprender a deletrear. Con palabras enteras, el vocabulario sería enorme y no habría forma de escribir las palabras que no ha visto. Los LLM usan **trozos de palabra**, que se aprenden juntando, una y otra vez, la pareja de fichas más frecuente del texto (*byte pair encoding*) [@sennrich2016]: las palabras frecuentes acaban siendo una ficha y las raras se escriben con varias.
+* **La escala.** Con más parámetros, más texto y más cómputo, la pérdida sigue bajando de forma muy regular, y con ella aparecen capacidades (traducir, resumir, programar) que nadie ha programado. Nuestro modelo, con su millón de caracteres, aprende palabras, terminaciones y la jerga del libro, pero no a decir cosas con sentido.
+* **El ajuste.** Un modelo preentrenado solo continúa textos. Para que siga instrucciones y converse, se sigue entrenando con ejemplos de preguntas y respuestas y con las preferencias de personas, como vimos en el capítulo de Redes Generativas.
+
+Con esta base, los capítulos de [Agentes basados en LLM](../Agentes_basados_en_LLM/index.html) y [Sistemas de Agentes LLM](../Sistemas_de_Agentes_LLM/index.html) usarán los LLM desde fuera, como una pieza más de un agente. Ya sabemos qué hay dentro: una distribución de probabilidad sobre la ficha siguiente, calculada con atención.
+
+## Referencias
+
+<div class="referencias" data-lecturas="prince2023,goodfellow2016"></div>

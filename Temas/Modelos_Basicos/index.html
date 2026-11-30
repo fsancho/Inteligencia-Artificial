@@ -1,0 +1,1019 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Modelos Básicos
+
+
+En este capítulo no profundizaremos en modelos ni técnicas de aprendizaje avanzadas, algo para lo que dedicaremos los próximos capítulos del libro, sino que, a modo de ejemplo y para fijar las ideas principales, vamos a centrarnos en unos pocos modelos que sirvan de representantes sencillos para entender los objetivos y funcionamiento general de ML: los **modelos lineales** (regresión lineal y logística), que concretan las ideas del capítulo anterior y muestran el aprendizaje como un problema de optimización; **kNN**, un modelo supervisado que no aprende parámetros, sino que guarda los ejemplos; las **máquinas de vectores soporte**, que vuelven a los modelos lineales para buscar la frontera de margen máximo y, con el truco del núcleo, mezclan las dos ideas anteriores; y **K-medias**, un modelo no supervisado de clustering. 
+
+Estos modelos aportarán una utilidad múltiple en nuestro recorrido:
+1. Aplicar técnicas de aprendizaje a problemas concretos, sin necesidad de montar un aparataje técnico muy elaborado.
+2. Comprender mejor los conceptos fundamentales del aprendizaje automático.
+3. Servir de base comparativa con otros modelos más complejos que veremos en los siguientes capítulos.
+
+## Modelos lineales: aprender es optimizar
+
+En el capítulo anterior vimos que muchos métodos de ML usan como espacio de hipótesis las **aplicaciones lineales**, $h_W(x) = Wx$, y que, con una pérdida convexa y diferenciable (como la de error cuadrático o la logística), la búsqueda de la mejor hipótesis se puede hacer de forma eficiente con métodos basados en el gradiente. Los dos modelos de esta sección, la **regresión lineal** y la **regresión logística**, son exactamente eso: un espacio de hipótesis lineal, una función de pérdida y un algoritmo de optimización que busca los pesos $W$ que la minimizan. Es decir, **aprender es optimizar**, y el algoritmo de optimización es el **descenso por gradiente** del capítulo de [Optimización](../Optimizacion/index.html).
+
+!!!note
+   Para no tener que tratar aparte el término independiente (el **sesgo**), es habitual añadir a cada ejemplo una característica constante $x_0 = 1$. Así, con $x = (1, x_1, \dots, x_n)$ y $W = (W_0, W_1, \dots, W_n)$, la hipótesis queda $h_W(x) = W_0 + W_1 x_1 + \dots + W_n x_n = W x$. Si colocamos los $m$ ejemplos de entrenamiento como filas de una matriz $X$ (con la columna de unos), las predicciones de todos ellos se calculan de una vez con el producto $XW$.
+
+Estos modelos son **paramétricos**: el aprendizaje resume todos los datos de entrenamiento en unos pocos parámetros (los $n+1$ pesos de $W$) y, una vez aprendidos, los datos ya no se necesitan para predecir. Es justo lo contrario de lo que hará kNN, el modelo de la siguiente sección, que no aprende ningún parámetro y guarda todos los ejemplos.
+
+### Regresión lineal
+
+![](./img/regresion_lineal.png align=right width=40%)En un problema de **regresión** la etiqueta es un número real, y la **regresión lineal** busca la hipótesis lineal que mejor se ajusta a los datos $\{(x^i, y^i)\}_{i=1}^m$, entendiendo por "mejor" la que minimiza el **error cuadrático medio** (la pérdida de error cuadrático promediada sobre los datos):
+
+$$L(W) = \frac{1}{m}\sum_{i=1}^m \left(y^i - W x^i\right)^2 = \frac{1}{m}\|XW - y\|^2$$
+
+Como $L$ es una función convexa y diferenciable de $W$, tiene un único mínimo (salvo casos degenerados), y hay dos formas de encontrarlo:
+
+1. **Solución cerrada** (*ecuaciones normales*). En el mínimo el gradiente se anula, $\nabla L(W) = \frac{2}{m}X^T(XW - y) = 0$, lo que da un sistema de ecuaciones lineales cuya solución es:
+   $$W = (X^TX)^{-1}X^Ty$$
+   Es exacta y no tiene hiperparámetros, pero resolver el sistema tiene un coste que crece rápidamente con el número de características ($O(n^3)$), y solo existe para unos pocos modelos (como este).
+
+2. **Descenso por gradiente**. Partiendo de unos pesos iniciales (por ejemplo, $W = 0$), se repite la actualización
+   $$W \leftarrow W - \eta\, \nabla L(W) = W - \eta\, \frac{2}{m}X^T(XW - y)$$
+   donde $\eta$ es la **tasa de aprendizaje**. Es exactamente el algoritmo del capítulo de Optimización, aplicado ahora a la función de pérdida. Es más lento que la solución cerrada en problemas pequeños, pero es **general**: sirve para cualquier pérdida diferenciable y cualquier modelo (como veremos con la regresión logística y, más adelante, con las redes neuronales).
+
+#### Descenso por gradiente estocástico (SGD)
+
+El gradiente anterior es una suma sobre **todos** los ejemplos de entrenamiento, así que cada paso del descenso por gradiente (llamado **por lotes**, o *batch*) recorre el conjunto de datos completo. Con millones de ejemplos, esto es muy costoso, y además redundante: un subconjunto de ejemplos suele dar ya una buena aproximación de la dirección de descenso.
+
+El **descenso por gradiente estocástico** (**SGD**, *Stochastic Gradient Descent*) [@robbins1951] aprovecha esta idea: en cada paso calcula el gradiente solo con **un ejemplo** elegido al azar (o con un pequeño grupo de ellos, un **mini-lote**), y actualiza los pesos inmediatamente. Una pasada completa por los datos se llama **época**. Cada paso es mucho más barato y la dirección es más ruidosa, por lo que la pérdida no baja de forma monótona, sino oscilando alrededor de la tendencia, pero en conjunto se avanza mucho más rápido con muchos datos. Solo tiene sentido cuando la función a minimizar es un promedio sobre muchos ejemplos, como ocurre con las pérdidas de ML. Lo retomaremos en el capítulo de [Redes Neuronales](../Redes_Feed_Forward/index.html), donde es el método de entrenamiento habitual.
+
+!!!def:# Regularización (Ridge)
+   Cuando hay muchas características (o pocas muestras), la regresión lineal puede sobreajustar, y los pesos se hacen muy grandes. La **regresión Ridge** [@hoerl1970] añade a la pérdida un término que penaliza el tamaño de los pesos:
+   $$L_λ(W) = \|XW - y\|^2 + λ\sum_{j=1}^{n} W_j^2$$
+   El hiperparámetro $λ \geq 0$ regula el compromiso entre ajustarse a los datos y mantener un modelo sencillo (el sumatorio empieza en $j = 1$: por convenio, el sesgo $W_0$ no se penaliza; el primer término es la suma de los errores, como en `ML.jl`, y no su media: dividirlo por $m$ solo cambiaría la escala de $λ$). Es un primer ejemplo de **regularización**, la herramienta habitual para controlar el sobreajuste del que hablamos en el capítulo anterior.
+
+!!!code: Pruébalo: regularización Ridge
+   $20$ datos de $y = \sin(3x)$ con ruido y un modelo demasiado complejo para tan pocos datos: un polinomio de grado $12$ (una regresión lineal sobre las características $x, x^2, \dots, x^{12}$). Sin regularizar, los pesos se hacen enormes y la curva se retuerce para pasar cerca de cada punto; con una $λ$ pequeña, los pesos se mantienen pequeños y la curva se parece mucho más a la función real. `ajustar_polinomio(x, y, grado; λ)` resuelve la regresión Ridge con la solución cerrada. Prueba otros valores de $λ$: ¿qué pasa si es muy grande?
+
+   ~~~~ Julia live
+   include("ML.jl")      # los modelos lineales están en la librería de Fundamentos de ML
+
+   x, y = generar_datos(t -> sin(3t), 20; ruido = 0.3, seed = 7)
+
+   W0 = ajustar_polinomio(x, y, 12)                # sin regularizar (λ = 0)
+   Wλ = ajustar_polinomio(x, y, 12; λ = 0.01)      # Ridge
+   println("Tamaño de los pesos, ‖W‖:   λ = 0 → ", round(norm(W0), digits = 1),
+           "    λ = 0.01 → ", round(norm(Wλ), digits = 2))
+
+   dibujar_ajuste(x, y, t -> predecir_polinomio(t, W0), t -> predecir_polinomio(t, Wλ), t -> sin.(3t);
+                  nombres = ["grado 12, λ = 0", "grado 12, λ = 0.01", "función real"], titulo = "Regresión Ridge")
+   ~~~~
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   Los modelos lineales están en la librería [`ML.jl`](../../Julia/IALib/ML.jl) (la misma de Fundamentos de ML), con ejemplos de uso en [`Tutorial_Fundamentos_ML.jl`](../../Julia/Practicas/Fundamentos_de_ML/Tutorial_Fundamentos_ML.jl) y [`Ejemplos_ML.jl`](../../Julia/Practicas/Fundamentos_de_ML/Ejemplos_ML.jl). Siguen el convenio de todas las prácticas de ML: una matriz `X` con un ejemplo por **fila** y un vector `y` con las etiquetas. Los pesos se devuelven en un vector `W` cuyo primer elemento, `W[1]`, es el sesgo.
+
+   La solución cerrada usa el operador `\` de Julia, que resuelve el sistema de ecuaciones lineales sin calcular la inversa (es equivalente a la fórmula, pero numéricamente más estable):
+
+   ~~~Julia
+   # Añade una columna de unos (término independiente) a la izquierda de X
+   añadir_bias(X::AbstractMatrix) = hcat(ones(size(X, 1)), X)
+
+   # Hipótesis lineal h_W(x) = W₁ + W₂x₁ + ... + Wₙ₊₁xₙ para todas las filas de X
+   predecir(X::AbstractMatrix, W::AbstractVector) = añadir_bias(X) * W
+
+   # Mínimos cuadrados (con regularización L2 opcional, λ). La primera columna
+   # de Φ es el sesgo y NO se penaliza.
+   function _minimos_cuadrados(Φ::AbstractMatrix, y::AbstractVector, λ::Real=0.0)
+       if λ == 0
+           return Φ \ y                       # equivale a W = (ΦᵀΦ)⁻¹Φᵀy, pero más estable
+       end
+       n = size(Φ, 2)
+       Λ = λ * Matrix(1.0I, n, n)
+       Λ[1, 1] = 0.0
+       return (Φ' * Φ + Λ) \ (Φ' * y)
+   end
+
+   regresion_lineal(X::AbstractMatrix, y::AbstractVector) = _minimos_cuadrados(añadir_bias(X), y)
+   regresion_ridge(X::AbstractMatrix, y::AbstractVector, λ::Real=1.0) = _minimos_cuadrados(añadir_bias(X), y, λ)
+   ~~~
+
+   El descenso por gradiente (por lotes) es una traducción directa de la fórmula de actualización. Devuelve también un historial con la pérdida y los pesos en cada iteración, para poder ver cómo converge:
+
+   ~~~Julia
+   function bgd_mse(X::AbstractMatrix, y::AbstractVector; lr::Real=0.01, max_iter::Int=1000, tol::Real=1e-8)
+       Xa = añadir_bias(X)
+       m, n = size(Xa)
+       W = zeros(n)
+       perdidas = Float64[]
+       pesos = Vector{Float64}[]
+
+       for _ in 1:max_iter
+           err = Xa * W .- y
+           push!(perdidas, mean(err .^ 2))
+           push!(pesos, copy(W))
+           if !isfinite(perdidas[end])
+               @warn "El descenso de gradiente diverge: prueba con un lr más pequeño o normaliza los datos"
+               break
+           end
+           W_nuevo = W .- lr .* ((2 / m) .* (Xa' * err))
+           parar = norm(W_nuevo - W) < tol
+           W = W_nuevo
+           parar && break
+       end
+       return W, (perdidas = perdidas, pesos = pesos)
+   end
+   ~~~
+
+   En SGD, cada época baraja los ejemplos (`shuffle`) y los recorre en lotes de tamaño `batch_size`, actualizando los pesos tras cada lote. Con `batch_size = 1` es el SGD puro, y con `batch_size = m` coincide con el descenso por lotes:
+
+   ~~~Julia
+   function sgd_mse(X::AbstractMatrix, y::AbstractVector; lr::Real=0.01, epochs::Int=100, batch_size::Int=1)
+       Xa = añadir_bias(X)
+       m, n = size(Xa)
+       W = zeros(n)
+       perdidas = Float64[]
+       pesos = Vector{Float64}[]
+
+       for _ in 1:epochs
+           idx = shuffle(1:m)
+           for inicio in 1:batch_size:m
+               lote = idx[inicio:min(inicio + batch_size - 1, m)]
+               Xl = Xa[lote, :]
+               err = Xl * W .- y[lote]
+               W = W .- lr .* ((2 / length(lote)) .* (Xl' * err))
+           end
+           push!(perdidas, mean((Xa * W .- y) .^ 2))
+           push!(pesos, copy(W))
+       end
+       return W, (perdidas = perdidas, pesos = pesos)
+   end
+   ~~~
+
+   Un ejemplo de uso (es el de la figura): $50$ puntos generados a partir de $y = 2x + 1$ con ruido. La solución cerrada y el descenso por lotes llegan a los mismos pesos; SGD, con una tasa fija, se queda cerca, oscilando alrededor del mínimo (este bloque y los siguientes se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html)):
+
+   ~~~~ Julia live
+   include("ML.jl")     # los modelos lineales están en la librería de Fundamentos de ML
+
+   x, y = generar_datos(t -> 2t + 1, 50; ruido = 0.3, seed = 1)
+   X = reshape(x, :, 1)                    # una sola característica: matriz de 50×1
+
+   W = regresion_lineal(X, y)              # solución cerrada: [sesgo, pendiente]
+   W_gd, hist = bgd_mse(X, y; lr = 0.1)    # descenso por gradiente (por lotes)
+   Random.seed!(1)
+   W_sgd, _ = sgd_mse(X, y; lr = 0.05, epochs = 50)    # SGD: oscila alrededor del mínimo
+
+   println("Solución cerrada: ", round.(W, digits = 4))
+   println("GD por lotes:     ", round.(W_gd, digits = 4), "  (", length(hist.perdidas), " iteraciones)")
+   println("SGD:              ", round.(W_sgd, digits = 4))
+   println("Error cuadrático medio: ", round(mse(y, predecir(X, W)), digits = 4))
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: el descenso por gradiente sobre la superficie de pérdida
+   Con los datos del ejemplo de uso anterior ($50$ puntos de $y = 2x + 1$ con ruido, en el desplegable «Julia»), el descenso por gradiente por lotes con tres tasas de aprendizaje $\eta$. A la izquierda, las curvas de nivel de la pérdida $L(W)$ en función de los dos pesos (sesgo $W_0$ y pendiente $W_1$) y el camino que sigue el descenso con la tasa mayor; a la derecha, cómo baja la pérdida en cada caso (en escala logarítmica). Prueba otras tasas: ¿a partir de qué valor la pérdida deja de bajar y el método diverge?
+
+   ~~~~ Julia live
+   tasas = [0.02, 0.1, 0.5]
+   historiales = [bgd_mse(X, y; lr = η, max_iter = 300)[2] for η in tasas]
+
+   juntar(dibujar_superficie_perdida(X, y, historiales[end]),
+          dibujar_convergencia(historiales...; nombres = ["η = $η" for η in tasas]))
+   ~~~~
+
+### Regresión logística
+
+![](./img/regresion_logistica.png align=right width=45%)A pesar de su nombre, la **regresión logística** [@cox1958] es un modelo de **clasificación binaria**. Como vimos en el capítulo anterior, una hipótesis lineal puede clasificar con su signo, $\hat{y} = sign(h_W(x))$: la **frontera de decisión** $h_W(x) = 0$ es una recta (un hiperplano, en general), y los puntos de cada lado se asignan a una clase. La regresión logística va un paso más allá y convierte el valor $h_W(x)$ en una **probabilidad** por medio de la **función sigmoide** (o logística):
+
+$$P(y = +1 \mid x) = σ(h_W(x)) = \frac{1}{1 + e^{-W x}}$$
+
+La sigmoide transforma cualquier número real en un valor entre $0$ y $1$: cuanto más lejos está el punto de la frontera, más se acerca la probabilidad a $0$ o a $1$ (más seguro está el modelo), y sobre la frontera vale exactamente $0{,}5$. En la figura, el color del fondo es esta probabilidad.
+
+!!!def:# Pérdida logística
+   Con etiquetas $y \in \{-1, +1\}$, la pérdida que se minimiza es la **pérdida logística** que nombramos en el capítulo anterior:
+   $$L(W) = \frac{1}{m}\sum_{i=1}^m \log\left(1 + e^{-y^i\, W x^i}\right)$$
+   El producto $y^i\, Wx^i$ es el **margen**: es positivo si el ejemplo está bien clasificado y grande si, además, está lejos de la frontera. La pérdida es casi $0$ con márgenes grandes y crece linealmente con márgenes negativos, castigando las clasificaciones erróneas hechas con mucha confianza (justo lo que le pedíamos a una buena pérdida de clasificación). Con etiquetas $\{0, 1\}$ es la misma función que la **entropía cruzada** binaria.
+
+A diferencia de la regresión lineal, ahora no hay solución cerrada, pero la pérdida sigue siendo convexa y diferenciable, así que el descenso por gradiente encuentra su mínimo (si los datos son linealmente separables no lo hay: la pérdida se acerca a $0$ haciendo crecer los pesos sin límite, y por eso se limita el número de iteraciones o se regulariza). El gradiente es:
+
+$$\nabla L(W) = -\frac{1}{m}\sum_{i=1}^m y^i\, σ\!\left(-y^i\, W x^i\right) x^i$$
+
+que tiene una interpretación intuitiva: cada ejemplo empuja los pesos en la dirección que lo clasificaría mejor, con una fuerza $σ(-y^i W x^i)$ que se acerca a $1$ para los ejemplos mal clasificados con mucha confianza, vale $0{,}5$ sobre la frontera y se acerca a $0$ para los que ya están bien clasificados con margen.
+
+!!!note: Una neurona
+   La regresión logística es, exactamente, una **neurona artificial** con función de activación sigmoide: calcula una combinación lineal de sus entradas, $z = Wx$, y le aplica una función no lineal, $a = σ(z)$. Las **redes neuronales** que veremos más adelante combinan muchas de ellas en capas, y se entrenan con la misma idea: minimizar una pérdida por descenso de gradiente (estocástico).
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   La regresión logística también está en [`ML.jl`](../../Julia/IALib/ML.jl). Admite etiquetas $\{0, 1\}$ o $\{-1, +1\}$ (`a_pm1` las convierte a $\{-1, +1\}$), y la actualización de los pesos es la fórmula anterior, `W ← W - lr·∇L(W)`, calculada para todos los ejemplos a la vez:
+
+   ~~~Julia
+   # Probabilidad de la clase +1 según el modelo logístico: σ(h_W(x))
+   probabilidad(X, W::AbstractVector) = 1 ./ (1 .+ exp.(-predecir(X, W)))
+
+   # Pérdida logística de un ejemplo con y ∈ {-1,+1} y score = h_W(x)
+   # (escrita así para no desbordar exp con márgenes grandes)
+   perdida_logistica(y, score) = (mg = y * score; mg > 0 ? log1p(exp(-mg)) : -mg + log1p(exp(mg)))
+
+   function regresion_logistica_gd(X::AbstractMatrix, y::AbstractVector; lr::Real=0.1, max_iter::Int=1000)
+       ypm = a_pm1(y)
+       Xa = añadir_bias(X)
+       m, n = size(Xa)
+       W = zeros(n)
+       perdidas = Float64[]
+       pesos = Vector{Float64}[]
+
+       for _ in 1:max_iter
+           scores = Xa * W
+           push!(perdidas, mean(perdida_logistica.(ypm, scores)))
+           push!(pesos, copy(W))
+           σ = 1 ./ (1 .+ exp.(ypm .* scores))              # σ(-y·score)
+           W = W .+ lr .* ((1 / m) .* (Xa' * (ypm .* σ)))   # W ← W - lr·∇L
+       end
+       return W, (perdidas = perdidas, pesos = pesos)
+   end
+   ~~~
+
+   Una vez aprendidos los pesos, `clasificar(X, W)` devuelve la clase ($\pm 1$, según el signo de $h_W(x)$) y `probabilidad(X, W)` la probabilidad de la clase $+1$. El ejemplo de la figura, con dos nubes de puntos:
+
+   ~~~~ Julia live
+   X, y = generar_clasificacion_2d(100; separacion = 3.0, seed = 2)
+   W, hist = regresion_logistica_gd(X, y; lr = 0.1, max_iter = 1000)
+   println("Acierto en los datos de entrenamiento: ", accuracy(y, clasificar(X, W)))
+
+   # El fondo es la probabilidad de la clase +1; la frontera, donde vale 0,5
+   display(dibujar_frontera(Xm -> probabilidad(Xm, W), X, y; titulo = "Regresión logística"))
+
+   # Probabilidad de la clase +1 en dos puntos: cerca de la frontera y muy dentro de la clase +1
+   probabilidad([0.0 0.0; 2.0 1.0], W)
+   ~~~~
+   </details>
+
+## kNN: Un modelo supervisado basado en ejemplos
+
+![](./img/KnnClassification.svg align=left)El algoritmo de los **k vecinos más cercanos** (**kNN** por sus siglas en inglés, **k Nearest Neighbour**) [@fix1951; @cover1967] es un algoritmo de clasificación supervisado basado en criterios de vecindad. En particular, kNN se basa en la idea de que los nuevos ejemplos serán clasificados teniendo en cuenta los vecinos más parecidos a ellos del conjunto de entrenamiento. 
+
+!!!side:#
+        Obsérvese el parecido que tiene kNN con los algoritmos de interpolación para espacios continuos: el valor de los puntos conocidos cercanos determina el valor del punto a interpolar.
+Así pues, este algoritmo sigue un procedimiento similar al que seguimos cada uno de nosotros al ver un ejemplo nuevo: vemos a qué se parece más (de lo que conocemos), y lo clasificamos de la misma forma $^#$. Obviamente, este algoritmo introduce ya una condición que debe cumplirse entre los datos que tengamos, y es que hemos de ser capaces de medir la similaridad entre dos cualesquiera de ellos, por eso se considera que el espacio de datos de entrada debe ser algo parecido a un espacio métrico (es decir, un espacio donde haya una distancia definida o, al menos, una _medida de similitud_), por lo que muchas veces será común pensar en los datos de entrada como si vinieran dados por medio de vectores de un espacio vectorial numérico estándar.
+
+!!!side:#
+        Que asigna a una nueva muestra la clasificación de la muestra más parecida.
+Su versión más simple, el **algoritmo del vecino más cercano** $^#$ explora todo el conocimiento almacenado en el conjunto de entrenamiento para determinar cuál será la clase a la que pertenece una nueva muestra, pero únicamente tiene en cuenta el vecino más próximo (más similar) a ella, por lo que es lógico pensar que es posible que no se esté aprovechando de forma eficiente toda la información que se podría extraer del conjunto de entrenamiento.
+
+Con el objetivo de resolver esta posible deficiencia surge la generalización de los $k$ **vecinos más cercanos** (**kNN**), en la que se utiliza la información suministrada por los $k$ ejemplos del conjunto de entrenamiento más cercanos al que queremos clasificar.
+
+!!!side:#
+        Aunque esta decisión solo resuelve el problema en clasificaciones binarias, y hay que ajustarla cuando tenemos un número superior de clases.
+En problemas prácticos donde se aplica esta regla de clasificación se acostumbra tomar $k$ impar para evitar posibles empates $^#$. En otras ocasiones, en caso de empate, se selecciona la clase que verifique que sus representantes tengan la menor distancia media al nuevo ejemplo que se está clasificando. En última instancia, si también así se produce un empate, siempre se puede decidir aleatoriamente entre las clases con mayor representación.
+
+!!!code: Pruébalo: kNN a mano, con seis ejemplos
+   Seis ejemplos de entrenamiento de dos clases y un punto nuevo, $x$ (en el origen). Su vecino más cercano es de la clase A, pero los tres siguientes son de la clase B: la respuesta de kNN depende de $k$. Con $k = 2$ hay empate (un vecino de cada clase) y se decide, como se ha dicho, por la clase cuyos representantes están más cerca en media.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")      # kNN y K-medias
+   include("Vis.jl")      # dibujos
+
+   X = [0.5 0.0; 3.0 3.0; 3.5 3.0;       # tres ejemplos de la clase A (uno por fila)
+        0.0 0.8; -0.9 0.0; 0.6 0.9]      # tres ejemplos de la clase B
+   y = ["A", "A", "A", "B", "B", "B"]
+   x = [0.0, 0.0]                        # el punto que queremos clasificar
+
+   println("Distancias de x a cada ejemplo: ", round.([eucl(x, X[i, :]) for i in 1:6], digits = 2))
+   for k in 1:5
+       println("k = ", k, "  →  ", knn(k, X, y, x))
+   end
+   dibujar_puntos(vcat(X, x'), vcat(y, "x (nuevo)"); titulo = "¿De qué clase es x?")
+   ~~~~
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   La definición en Julia de la función de clasificación kNN es bastante directa a partir de su funcionamiento descrito anteriormente. 
+   
+   Los datos de entrenamiento siguen el convenio de todas las prácticas de ML: una matriz `X` con un ejemplo por **fila** y un vector `y` con la clase de cada ejemplo (el ejemplo `i` es la pareja `(X[i, :], y[i])`).
+
+   La función `knn` recibe como argumentos el número de vecinos a considerar, `k`, los datos de entrenamiento, `X` e `y`, y un punto a clasificar, `x`, y devuelve la clase más frecuente entre los `k` vecinos más cercanos al punto a clasificar. La distancia entre puntos se pasa como argumento opcional, `dist` (por defecto, la euclídea, `eucl`). Si hay empate entre varias clases, se elige la que tiene sus representantes a menor distancia media de `x`, como se ha indicado antes.
+   
+   Es importante destacar que suele funcionar mejor si las características están normalizadas o estandarizadas. En la librería `ML_Basicos.jl` hay además una versión que recibe una matriz de puntos (uno por fila) y devuelve la clase de cada uno: `knn(k, X, y, Xnuevos)`.
+   
+   ~~~Julia
+   function knn(k::Int, X::AbstractMatrix, y::AbstractVector, x::AbstractVector; dist = eucl)
+      # 1. Distancia de x a cada ejemplo (fila i de X), junto con su clase y[i]
+      distancias = [ (dist(x, X[i, :]), y[i]) for i in 1:size(X, 1) ]
+
+      # 2. Ordenar por distancia (menor primero) y quedarnos con los k primeros
+      sort!(distancias, by = d -> d[1])
+      k_vecinos = distancias[1:min(k, length(distancias))]
+
+      # 3. Votación: cuántos vecinos hay de cada clase (y la suma de sus distancias)
+      votos = Dict()
+      suma_distancias = Dict()
+      for (d, clase) in k_vecinos
+         votos[clase] = get(votos, clase, 0) + 1
+         suma_distancias[clase] = get(suma_distancias, clase, 0.0) + d
+      end
+
+      # 4. Clases con el máximo número de votos (puede haber empate)
+      max_votos = maximum(values(votos))
+      empatadas = [clase for clase in keys(votos) if votos[clase] == max_votos]
+
+      # 5. Desempate: la clase cuyos representantes están más cerca (en media)
+      return argmin(clase -> suma_distancias[clase] / votos[clase], empatadas)
+   end
+   ~~~
+   </details>
+
+!!!code: Pruébalo: kNN con *iris*, y por qué hay que normalizar
+   kNN clasifica las flores del conjunto de test buscando las $5$ más parecidas del conjunto de entrenamiento (no hay más "entrenamiento" que guardar los datos). Después se repite con la anchura del sépalo multiplicada por $100$, como si se hubiera medido en otra unidad: esa característica domina la distancia y el acierto cae. Normalizando (con la media y la desviación del entrenamiento) todas las características vuelven a pesar lo mismo y se recupera buena parte del acierto, aunque no todo: en *iris*, con las medidas originales, la longitud del pétalo (una de las medidas que mejor distinguen las especies) es la que más varía y la que más pesa en la distancia, y eso le venía bien a kNN. Normalizar no es una regla universal: cambia qué significa "estar cerca".
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")
+
+   X, y, nombres = cargar_datos("iris")
+   Xtr, ytr, Xte, yte = train_test_split(X, y, 0.7; semilla = 1)
+   println("Acierto de kNN (k = 5):            ", round(accuracy(yte, knn(5, Xtr, ytr, Xte)), digits = 3))
+
+   # La anchura del sépalo (columna 2) en otra escala
+   Xtr2, Xte2 = copy(Xtr), copy(Xte)
+   Xtr2[:, 2] .*= 100
+   Xte2[:, 2] .*= 100
+   println("Con sw multiplicada por 100:       ", round(accuracy(yte, knn(5, Xtr2, ytr, Xte2)), digits = 3))
+
+   nrm = ajustar_normalizador(Xtr2)
+   y_pred = knn(5, normalizar(Xtr2, nrm), ytr, normalizar(Xte2, nrm))
+   println("Y después de normalizar:           ", round(accuracy(yte, y_pred), digits = 3))
+   matriz_confusion(yte, y_pred)
+   ~~~~
+
+### Variantes de kNN
+
+A partir de una idea tan simple es fácil introducir variantes que se espera funcionen mejor, aunque suele ser a cambio de introducir complejidad computacional. 
+
+Una posible variante consiste en **ponderar la contribución de cada vecino** [@dudani1976] de acuerdo a la distancia entre él y la muestra a ser clasificada, dando mayor peso a los vecinos más cercanos frente a los que puedan estar más alejados. Por ejemplo, podemos ponderar el voto de cada vecino de acuerdo al cuadrado inverso de sus distancias:
+
+!!!def:#
+   Si $x$ es el ejemplo que queremos clasificar, $V$ son las posibles clases de clasificación, y $\{x^1,\dots,x^k\}$ es el conjunto de los $k$ ejemplos de entrenamiento más cercanos (con clases $y^1,\dots,y^k$), definimos el peso de $x^i$ respecto a $x$ como:
+
+   $$w_i = \frac{1}{d(x,x^i)^2}$$
+
+   y entonces la clase asignada a $x$ es aquella que verifique que la suma de los pesos de sus representantes sea máxima, es decir:
+
+   $$\operatorname{argmax}_{v \in V} \sum_{i \le k,\ y^i = v} w_i$$
+
+Esta mejora es muy efectiva en muchos problemas prácticos: hace que la elección de $k$ importe menos, porque los vecinos lejanos apenas cuentan (aunque un ejemplo ruidoso muy cercano puede decidir él solo la clase), y apenas añade coste al cálculo de los vecinos (aunque, como veremos en las limitaciones, ese cálculo sigue siendo costoso en conjuntos de datos grandes).
+
+![kNN con $k = 3$. (a) Por mayoría, $x$ es un triángulo ($2$ votos contra $1$). (b) Si cada voto pesa $w_i = 1/d(x, x^i)^2$, el cuadrado, mucho más cercano, pesa $1{,}58$ frente a $0{,}28 + 0{,}25 = 0{,}53$ de los triángulos: $x$ es un cuadrado.](./img/knn_ponderado.png width=560px)
+
+!!!side:#
+        Por ejemplo, supongamos que nuestros datos son altamente no lineales, pero el modelo de aprendizaje que elegimos asume una forma lineal. En ese caso, nuestro algoritmo haría predicciones extremadamente pobres.
+!!!def:# kNN es un algoritmo de aprendizaje **no paramétrico** y **basado en instancias:**
+   *   **No paramétrico** significa que no hace suposiciones explícitas sobre la forma funcional de la relación que está intentando aproximar, evitando los peligros de modelar mal la distribución subyacente de los datos $^#$.
+   *   **Basado en instancias** significa que nuestro algoritmo no aprende explícitamente un modelo. En su lugar, elige memorizar las instancias de entrenamiento que posteriormente se utilizan como *conocimiento* para la fase de predicción. Concretamente, esto significa que solo cuando se hace una consulta a nuestra base de datos (es decir, cuando le pedimos que prediga una etiqueta a la que se le ha dado una entrada), el algoritmo utilizará las instancias de entrenamiento para devolver una respuesta.
+
+### Reducción del conjunto de entrenamiento
+
+Un problema que presenta kNN es que requiere de mucha memoria y tiempo de ejecución porque hay que almacenar continuamente todos los datos que definen el espacio de ejemplos inicial y hay que calcular las distancias de todos ellos a la nueva muestra que se quiere clasificar. Sin embargo, es muy probable que muchas de las muestras no sean necesarias para clasificar a las nuevas, ya que su información es redundante con otras existentes. 
+
+Algunas variantes interesantes que intentan mitigar este problema, y que reducen el conjunto de muestras iniciales, son:
+
+!!!side:#
+        Observa que depende del orden dado a los datos y, además, tiene el problema de conservar los datos que introducen ruido al sistema.
+1.  **kNN Condensado** [@hart1968cnn]: se empieza con un subconjunto $S$ con un solo ejemplo y se recorren los demás en orden. Cada uno se clasifica con su vecino más cercano en $S$: si la clasificación es errónea, se añade a $S$; si es correcta, se descarta (ya lo representan los que están en $S$). Las pasadas se repiten hasta que no se añade ninguno; así, $S$ clasifica bien todo el conjunto de entrenamiento $^#$.
+
+2.  **kNN Reducido** [@gates1972]: es similar a la anterior, pero se comienza con el conjunto completo de datos, y se eliminan aquellos que no afectan a la clasificación del resto de datos de entrada. Al revés de lo que ocurre con la condensación, este método es capaz de eliminar las muestras que producen ruido, y guarda aquellas que son críticas para la clasificación.
+
+La elección de una u otra simplificación depende de la naturaleza de los datos y del problema que se esté tratando, por ejemplo, si nos interesa almacenar más datos o ser más fiel al ruido. En general, la condensación es más rápida y sencilla, pero puede dejar pasar ejemplos ruidosos, mientras que la reducción es más exhaustiva y puede mejorar la precisión del modelo, aunque a costa de un mayor tiempo de procesamiento.
+
+### Limitaciones
+
+A pesar de estas variantes, un problema fundamental que presentan estos algoritmos es que no proporcionan un mecanismo independiente de los datos, sino que precisa del conjunto de entrenamiento completo (o los reducidos) para poder evaluar cualquier nuevo ejemplo. Lo que significa que el algoritmo debe acompañarse de los datos de aprendizaje para poder ser aplicado:
+
+* Si el conjunto de datos es muy grande, el algoritmo puede llegar a ser muy ineficiente. Aunque hemos visto que hay variantes que permiten reducir el coste de este proceso, en ningún caso se proporciona como resultado un algoritmo libre de datos (en este sentido, se dice que este modelo es **no paramétrico**). 
+
+* Además, si el conjunto de datos de entrenamiento exigiera algunas medidas de privacidad (como en un caso de uso de salud), no podríamos distribuir este algoritmo como una solución. 
+
+
+
+### Elección de $k$
+
+En este punto, probablemente la pregunta esencial es cómo elegir la variable $k$ y cuáles son sus efectos en el clasificador. Como la mayoría de los algoritmos de aprendizaje, la $k$ en kNN es lo que se denomina un **hiperparámetro** que el diseñador debe elegir para obtener el mejor ajuste posible para el conjunto de datos. Intuitivamente, se puede pensar que $k$ controla la forma de la frontera entre las distintas clases del problema (los **límites de decisión**):
+
+* Cuando $k$ es pequeño, estamos restringiendo la región de una predicción dada y forzando al clasificador a ser *más ciego* a la distribución general. Un valor pequeño para $k$ proporciona el ajuste más flexible, que tendrá un **sesgo bajo** pero una **alta varianza**. Gráficamente, el límite de decisión será más dentado. 
+* Por otro lado, un valor $k$ más alto promedia más votantes en cada predicción y por lo tanto es más resistente a valores atípicos. Los valores más grandes de $k$ tendrán límites de decisión más suaves, lo que significa **menor varianza**, pero **mayor sesgo**.
+
+![Frontera de decisión de kNN con $k = 1$, $3$ y $9$ sobre los mismos $50$ puntos: cuanto mayor es $k$, más suave es la frontera.](./img/knn_fronteras_k.png width=720px)
+
+!!!code: Pruébalo: la frontera de decisión de kNN según $k$
+   Dos nubes de $100$ puntos cada una que se solapan bastante. El fondo de cada figura es la clase que kNN asignaría a cada punto del plano: con $k = 1$ la frontera es muy dentada y rodea los puntos sueltos de la otra clase (sobreajuste); con $k = 25$ es mucho más suave. Prueba otros valores de $k$, o cambia la `separacion` de las nubes. (La librería `ML_Basicos.jl` incluye `knn`; `dibujar_frontera` le pasa una matriz con todos los puntos del fondo, uno por fila).
+
+   ~~~~ Julia live
+   include("ML.jl")            # generar_clasificacion_2d (y Vis.jl, con los dibujos)
+   include("ML_Basicos.jl")    # kNN y K-medias
+
+   X, y = generar_clasificacion_2d(200; separacion = 1.5, seed = 3)
+
+   frontera(k) = dibujar_frontera(Xm -> knn(k, X, y, Xm), X, y; resolucion = 80, titulo = "k = $k")
+   juntar(frontera(1), frontera(25))
+   ~~~~
+
+!!!code: Pruébalo: elegir $k$ con un conjunto de validación
+   Con $k = 1$ cada ejemplo de entrenamiento es su propio vecino más cercano, así que el acierto en entrenamiento es del $100\,\%$: no dice nada de cómo generaliza el modelo. Por eso $k$ se elige con datos que kNN no tiene guardados (validación), como vimos en Fundamentos de ML: el acierto en validación sube al principio y después apenas cambia, mientras que el de entrenamiento baja hasta quedar por debajo de él. Con $k$ muy grandes la frontera se suaviza tanto que se pierden los detalles locales (en el extremo, con $k$ igual al número de ejemplos, kNN predice siempre la clase mayoritaria) y cada predicción cuesta más.
+
+   ~~~~ Julia live
+   include("ML.jl")       # generar_clasificacion_2d
+   include("ML_Basicos.jl")
+
+   X, y = generar_clasificacion_2d(400; separacion = 1.5, seed = 5)
+   Xtr, ytr, Xval, yval = train_test_split(X, y, 0.5; semilla = 5)
+
+   ks = 1:4:121
+   acierto_tr  = [accuracy(ytr,  knn(k, Xtr, ytr, Xtr))  for k in ks]
+   acierto_val = [accuracy(yval, knn(k, Xtr, ytr, Xval)) for k in ks]
+   println("k con mejor acierto en validación: ", ks[argmax(acierto_val)])
+   dibujar_curvas(["entrenamiento" => (ks, acierto_tr), "validación" => (ks, acierto_val)];
+                  xlabel = "k", ylabel = "acierto", marcadores = true, titulo = "kNN: acierto según k")
+   ~~~~
+
+A pesar de todo lo anterior, es un algoritmo que está en la caja de herramientas de cualquier profesional del análisis de datos, ya que es tremendamente sencillo de aplicar y proporciona unos primeros resultados que permiten medir la eficiencia comparada de otros modelos más elaborados.
+
+### Búsqueda kNN
+
+kNN se utiliza a menudo en **aplicaciones** de búsqueda en las que se buscan elementos *similares*; es decir, cuando la tarea es de alguna forma la de *encontrar elementos similares a uno dado* (a veces, a esto se le llama una **búsqueda kNN**).
+
+La forma de medir la similitud es creando una representación vectorial de los elementos, y luego comparando los vectores utilizando una métrica de distancia apropiada (como la distancia euclídea, por ejemplo).
+
+Algunos ejemplos concretos de búsqueda de kNN podrían ser:
+
+* **Búsqueda por Conceptos**: Búsqueda de documentos semánticamente similares (es decir, documentos que contienen temas similares). Se utiliza, por ejemplo, para ayudar a las empresas a encontrar todos los correos electrónicos, contratos, etc. que son relevantes para un objetivo.
+
+*  **Sistemas de Recomendación**: Posiblemente, el mayor caso de uso de la búsqueda kNN. Si sabe que a un usuario le gusta un artículo en particular, entonces el objetivo es recomendarle artículos similares. Para encontrar artículos similares, se compara el conjunto de usuarios a los que les gusta cada artículo; si a un conjunto similar de usuarios les gustan dos artículos diferentes, entonces los artículos en sí son probablemente similares. Esto se aplica a la recomendación de productos, a la recomendación de medios de consumo, o incluso a la *recomendación* de anuncios para mostrar a un usuario.
+
+La búsqueda por conceptos se ha convertido en algo tan esencial que los sistemas que rodean a los famosos modelos LLM de los últimos años (como Claude, Gemini o ChatGPT, por ejemplo) utilizan una búsqueda kNN (normalmente aproximada, ANN) para encontrar los documentos más relevantes de un conjunto de datos de referencia que se utilizarán para generar la respuesta a una pregunta concreta.
+
+### kNN como modelo base
+
+kNN no es tan popular como las redes neuronales, y por lo general funciona más lentamente y tiene menor precisión que estas otras aproximaciones, pero tiene algunas buenas propiedades que lo hacen muy interesante: 
+1. es **agnóstico** (es decir, no depende de nuestra _interpretación a priori_ de cómo funciona un buen modelo), 
+2. es **fácil de entrenar** (de hecho, no hay entrenamiento), 
+3. es **fácil de usar**, y 
+4. es **fácil de interpretar** (porque nos puede dar las muestras más similares que han influido en el resultado final).
+
+Esto hace que muchas veces, antes de entrenar un modelo más complejo, sea útil aplicar kNN para tener una idea de cómo se comporta el conjunto de datos y qué resultados se pueden esperar. De esta forma, kNN proporciona un punto de referencia (una línea base) con el que comparar un modelo más complejo, y permite decidir si merece la pena el esfuerzo de entrenarlo o no.
+
+!!!side:#
+   Veremos algo similar en el capítulo de redes neuronales por medio de los autoencoders.
+!!!note
+   De hecho, se utiliza en la industria más de lo que podría pensarse inicialmente por su simplicidad. Por ejemplo, algunas empresas utilizan algoritmos de aprendizaje profundo para generar vectores de características que representan los rostros de personas... luego, usan kNN para identificar a una persona comparando su vector de características con la lista de vectores que tienen almacenadas e identificadas $^#$. ¿La razón? kNN es lo suficientemente bueno y no sería práctico entrenar un clasificador separado para cada persona de la lista de vigilancia. Una técnica similar se usa para clasificar de forma sencilla la huella digital de los usuarios de un dispositivo, por ejemplo.
+
+### kNN para regresión
+
+Además, basándonos en la idea del algoritmo kNN ponderado, podemos construir un algoritmo de regresión que prediga valores numéricos continuos. 
+
+En este caso, en lugar de clasificar un nuevo ejemplo en una clase, el objetivo es predecir un valor numérico basado en los valores de los vecinos más cercanos, acercando kNN a un algoritmo de interpolación. La idea es que el valor predicho para un nuevo ejemplo sea una media ponderada de los valores de los k vecinos más cercanos, donde los pesos decrecen con la distancia a cada vecino (aquí, $w_i = 1/(1 + d_i)$ en lugar del $1/d_i^2$ del kNN ponderado, para no dividir por cero cuando $x$ coincide con un ejemplo).
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   Mismo convenio que en clasificación, pero ahora `y[i]` es el valor numérico del ejemplo `X[i, :]`:
+
+   ~~~Julia
+   function knn_regresion(k::Int, X::AbstractMatrix, y::AbstractVector, x::AbstractVector; dist = eucl)
+      # 1. Distancia de x a cada ejemplo (fila i de X), junto con su valor y[i]
+      distancias = [ (dist(x, X[i, :]), y[i]) for i in 1:size(X, 1) ]
+
+      # 2. Ordenar por distancia (menor primero) y quedarnos con los k primeros
+      sort!(distancias, by = d -> d[1])
+      k_vecinos = distancias[1:min(k, length(distancias))]
+
+      # 3. Pesos que decrecen con la distancia: w_i = 1 / (1 + d_i)
+      #    (el +1 evita dividir por cero si x coincide con un ejemplo)
+      pesos = Float64[]
+      valores = Float64[]
+      for (d, valor) in k_vecinos
+         push!(pesos, 1.0 / (1.0 + d))
+         push!(valores, valor)
+      end
+
+      # 4. Normalizar los pesos para que sumen 1 y hacer la media ponderada
+      pesos = pesos ./ sum(pesos)
+      return sum(pesos .* valores)
+   end
+   ~~~
+   </details>
+
+!!!code: Pruébalo: kNN para regresión
+   $60$ datos de $y = \sin(3x)$ con ruido, con una sola característica (`X` es una matriz de $60 \times 1$), y las predicciones de `knn_regresion` con tres valores de $k$: con $k = 1$ la curva copia el ruido de los datos (sobreajuste); con $k = 25$ promedia demasiados vecinos y aplana los picos (infraajuste). El error se mide en otros $60$ datos generados de la misma forma.
+
+   ~~~~ Julia live
+   include("ML.jl")       # generar_datos, dibujar_ajuste, mse
+   include("ML_Basicos.jl")
+
+   x, y = generar_datos(t -> sin(3t), 60; ruido = 0.2, seed = 8)
+   x_test, y_test = generar_datos(t -> sin(3t), 60; ruido = 0.2, seed = 9)
+   X, X_test = reshape(x, :, 1), reshape(x_test, :, 1)       # una característica: matrices de 60×1
+
+   ks = [1, 5, 25]
+   for k in ks
+       println("k = ", rpad(k, 4), "error cuadrático medio en test = ",
+               round(mse(y_test, knn_regresion(k, X, y, X_test)), digits = 4))
+   end
+   dibujar_ajuste(x, y, [t -> knn_regresion(k, X, y, reshape(t, :, 1)) for k in ks]...;
+                  nombres = ["k = $k" for k in ks], titulo = "kNN para regresión")
+   ~~~~
+
+
+
+## Máquinas de vectores soporte
+
+Volvamos a los modelos lineales. Si dos clases son **linealmente separables**, hay infinitas rectas (hiperplanos, en general) que las separan sin error, y la regresión logística se queda con una cualquiera de ellas: la que alcance el descenso por gradiente desde los pesos iniciales. Pero no todas son igual de buenas. Una recta que pasa rozando los puntos de una clase clasificará mal a un ejemplo nuevo que caiga un poco más allá, mientras que una que pasa **por el medio**, lo más lejos posible de las dos clases, deja espacio para el ruido. Las **máquinas de vectores soporte** (**SVM**, *Support Vector Machines*) [@boser1992; @cortes1995] convierten esa intuición en un problema de optimización: buscan el hiperplano de **margen máximo**. Con dos ideas más, el **margen blando** y el **truco del núcleo**, se convierten en uno de los clasificadores más eficaces que existían antes de las redes profundas, y siguen siéndolo con pocos datos.
+
+!!!side:#
+   La teoría que hay detrás, la del aprendizaje estadístico de {@vapnik1995}, relaciona la anchura del margen con la capacidad del modelo para generalizar: cuanto mayor es el margen, menos complejo es el clasificador, independientemente del número de características.
+
+### El hiperplano de margen máximo
+
+Usamos, como en la regresión logística, etiquetas $y \in \{-1, +1\}$ y una hipótesis lineal, pero ahora con el sesgo $b$ aparte: el clasificador es $\hat{y} = sign(w \cdot x + b)$ y la frontera, el hiperplano $w \cdot x + b = 0$. Los mismos $w$ y $b$ multiplicados por cualquier número positivo dan la misma frontera, así que podemos fijar la escala: elegimos la que hace $|w \cdot x + b| = 1$ en los puntos **más cercanos** a la frontera. Con esa escala, un ejemplo está bien clasificado y fuera del margen si $y^i (w \cdot x^i + b) \geq 1$, y la distancia de la frontera a cada uno de los planos $w \cdot x + b = \pm 1$ es $1/\|w\|$$^#$.
+
+!!!side:#
+   La distancia de un punto $x$ al hiperplano $w \cdot x + b = 0$ es $|w \cdot x + b| / \|w\|$; en los puntos más cercanos, el numerador vale $1$.
+
+!!!def:# SVM de margen duro
+   Dados unos ejemplos $(x^i, y^i)$ linealmente separables, el **hiperplano de margen máximo** es la solución de
+   $$\min_{w, b}\ \frac{1}{2}\|w\|^2 \quad \text{sujeto a} \quad y^i (w \cdot x^i + b) \geq 1 \ \ \text{para todo } i.$$
+   Minimizar $\|w\|$ es maximizar la **anchura del margen**, $2/\|w\|$: la franja vacía entre los planos $w \cdot x + b = -1$ y $w \cdot x + b = +1$. Los ejemplos que quedan justo en el borde de la franja, con $y^i (w \cdot x^i + b) = 1$, son los **vectores soporte**.
+
+Es un problema de **optimización cuadrática** (función objetivo cuadrática y restricciones lineales) y convexo, así que tiene un único mínimo. Y su solución tiene una propiedad sorprendente: **solo depende de los vectores soporte**. Los demás ejemplos, los que quedan lejos de la frontera, no imponen ninguna restricción activa; se podrían quitar, o mover sin cruzar el margen, y la solución sería la misma. Es lo contrario de la regresión logística, en la que todos los ejemplos empujan un poco a los pesos.
+
+!!!code: Pruébalo: el margen máximo y sus vectores soporte
+   `svm_entrenar` de [`ML_Basicos.jl`](../../Julia/IALib/ML_Basicos.jl) entrena una SVM (veremos cómo más abajo); con un valor de $C$ muy grande, que explicaremos enseguida, se comporta como la de margen duro. `svm_pesos` da $w$, `modelo.b` el sesgo, `vectores_soporte` las filas de los vectores soporte y `svm_decision` el valor de $w \cdot x + b$. `dibujar_svm` de `Vis.jl` dibuja la frontera (línea continua), los bordes del margen (discontinuas) y los vectores soporte, con borde negro:
+
+   ~~~~ Julia live
+   include("ML.jl")          # generar_clasificacion_2d (y Vis.jl, con los dibujos)
+   include("ML_Basicos.jl")  # la SVM
+
+   X, y = generar_clasificacion_2d(60; separacion = 5.0, seed = 3)
+   modelo = svm_entrenar(X, y; C = 1000.0)      # C muy grande: margen duro
+   w = svm_pesos(modelo)
+   println("Vectores soporte (filas de X): ", vectores_soporte(modelo))
+   println("w = ", round.(w, digits = 3), ",  b = ", round(modelo.b, digits = 3))
+   println("Anchura del margen, 2/‖w‖ = ", round(2 / norm(w), digits = 3))
+   println("w·x + b en los vectores soporte: ", round.(svm_decision(modelo, X[vectores_soporte(modelo), :]), digits = 3))
+
+   dibujar_svm(Xm -> svm_decision(modelo, Xm), X, y; soporte = vectores_soporte(modelo),
+               titulo = "Margen máximo")
+   ~~~~
+
+   De los $60$ puntos, solo $2$ son vectores soporte, y en ellos $w \cdot x + b$ vale exactamente $-1$ y $+1$. Para comprobar que los demás no cuentan, entrenamos otra vez solo con los vectores soporte y cinco puntos más, elegidos sin cuidado: el hiperplano es el mismo.
+
+   ~~~~ Julia live
+   sv = vectores_soporte(modelo)
+   otros = setdiff(1:size(X, 1), sv)
+   pocos = vcat(sv, otros[1:5])                 # 7 de los 60 puntos
+   modelo2 = svm_entrenar(X[pocos, :], y[pocos]; C = 1000.0)
+   println("Con 7 puntos:  w = ", round.(svm_pesos(modelo2), digits = 3), ",  b = ", round(modelo2.b, digits = 3))
+   ~~~~
+
+### Margen blando
+
+Con datos reales, las clases casi nunca son linealmente separables, y aunque lo fueran, un solo punto atípico podría obligar a un margen estrechísimo. La solución [@cortes1995] es permitir que algunos ejemplos **violen el margen**, o incluso queden en el lado equivocado, pagando por ello. A cada ejemplo se le da una **holgura** $\xi_i \geq 0$, que mide cuánto le falta para cumplir $y^i (w \cdot x^i + b) \geq 1$:
+
+!!!def:# SVM de margen blando
+   $$\min_{w, b, \xi}\ \frac{1}{2}\|w\|^2 + C \sum_{i=1}^m \xi_i \quad \text{sujeto a} \quad y^i (w \cdot x^i + b) \geq 1 - \xi_i,\ \ \xi_i \geq 0.$$
+   El parámetro $C > 0$ equilibra los dos objetivos: un margen ancho (primer término) y pocas violaciones (segundo). Con $C$ grande, cada violación sale cara y el margen se estrecha para evitarlas (con $C \to \infty$ se recupera el margen duro); con $C$ pequeño, se aceptan muchas violaciones a cambio de un margen ancho.
+
+En el óptimo, la holgura de cada ejemplo es la menor posible, $\xi_i = \max\left(0,\ 1 - y^i(w \cdot x^i + b)\right)$, que es exactamente la **pérdida bisagra** (*hinge loss*) del capítulo de [Fundamentos de ML](../Fundamentos_de_ML/index.html). Así que la SVM de margen blando es **otro modelo lineal**, como los de la primera sección de este capítulo:
+
+$$J(w, b) = \underbrace{\frac{1}{2}\|w\|^2}_{\text{regularización } L_2} + C \sum_{i=1}^m \underbrace{\max\left(0,\ 1 - y^i(w \cdot x^i + b)\right)}_{\text{pérdida bisagra}}$$
+
+La única diferencia con la regresión logística (regularizada) es la pérdida: la bisagra es exactamente $0$ para los ejemplos bien clasificados con margen suficiente, y por eso esos ejemplos no influyen en la solución. Los vectores soporte son ahora los ejemplos que pagan algo, o que están justo en el borde: los del borde del margen, los que están dentro de él y los mal clasificados.
+
+La pérdida bisagra no es derivable en el codo, pero tiene **subgradiente** (cualquier pendiente entre las de los dos lados sirve), y el descenso por gradiente funciona igual: en cada paso, solo los ejemplos con $y^i(w \cdot x^i + b) < 1$ empujan a los pesos. Es lo que hace `svm_primal`:
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+
+   ~~~Julia
+   function svm_primal(X::AbstractMatrix, y::AbstractVector; C::Real = 1.0, lr::Real = 0.01, epocas::Int = 1000)
+       _, ypm = _clases_pm1(y)                  # etiquetas convertidas a -1 y +1
+       m, n = size(X)
+       w, b = zeros(n), 0.0
+       mejor_w, mejor_b, mejor_J = w, b, Inf
+       historial = Float64[]
+       for t in 1:epocas
+           margenes = ypm .* (X * w .+ b)
+           J = 0.5 * dot(w, w) + C * sum(max.(0.0, 1 .- margenes))
+           push!(historial, J)
+           J < mejor_J && ((mejor_w, mejor_b, mejor_J) = (w, b, J))
+           activos = findall(margenes .< 1)     # los que pagan pérdida bisagra
+           grad_w = w .- C .* vec(sum(ypm[activos] .* X[activos, :], dims = 1))
+           grad_b = -C * sum(ypm[activos])
+           η = lr / sqrt(t)
+           w = w .- η .* grad_w
+           b = b - η * grad_b
+       end
+       return mejor_w, mejor_b, historial
+   end
+   ~~~
+   El subgradiente no garantiza que $J$ baje en cada paso, así que se devuelven los mejores pesos encontrados.
+   </details>
+
+!!!code: Pruébalo: el efecto de $C$
+   Dos nubes que se solapan, con tres valores de $C$. Con $C$ pequeño, el margen es ancho y casi todos los puntos caen dentro de él (y son vectores soporte); al aumentar $C$, el margen se estrecha y quedan menos. Con estos datos, la frontera apenas cambia entre $C = 1$ y $C = 100$:
+
+   ~~~~ Julia live
+   X, y = generar_clasificacion_2d(100; separacion = 2.0, seed = 2)
+   figuras = []
+   for C in (0.01, 1.0, 100.0)
+       modelo = svm_entrenar(X, y; C = C)
+       println("C = ", rpad(C, 6), " vectores soporte: ", length(vectores_soporte(modelo)),
+               ",  anchura del margen: ", round(2 / norm(svm_pesos(modelo)), digits = 2),
+               ",  acierto: ", accuracy(y, svm_predecir(modelo, X)))
+       push!(figuras, dibujar_svm(Xm -> svm_decision(modelo, Xm), X, y; soporte = vectores_soporte(modelo),
+                                  titulo = "C = $C", leyenda = false))
+   end
+   juntar(figuras...)
+   ~~~~
+
+   Y el descenso por subgradiente de `svm_primal` llega, con $C = 1$, prácticamente al mismo hiperplano y al mismo valor de $J$ que `svm_entrenar`, que resuelve el problema de otra forma, como veremos ahora:
+
+   ~~~~ Julia live
+   w1, b1, historial = svm_primal(X, y; C = 1.0)
+   modelo = svm_entrenar(X, y; C = 1.0)
+   w2, b2 = svm_pesos(modelo), modelo.b
+   J(w, b) = 0.5 * sum(abs2, w) + 1.0 * sum(max.(0, 1 .- y .* (X * w .+ b)))
+   println("Subgradiente (primal): w = ", round.(w1, digits = 3), ", b = ", round(b1, digits = 3), ", J = ", round(J(w1, b1), digits = 3))
+   println("SMO (dual):            w = ", round.(w2, digits = 3), ", b = ", round(b2, digits = 3), ", J = ", round(J(w2, b2), digits = 3))
+   ~~~~
+
+### El problema dual
+
+El problema de la SVM se puede escribir de otra forma, su **problema dual**, que se obtiene con los **multiplicadores de Lagrange** de las restricciones (uno, $\alpha_i \geq 0$, por ejemplo). No haremos la deducción$^#$, pero el resultado es este:
+
+!!!side:#
+   Puede verse, por ejemplo, en {@hastie2009, sec. 12.2} o en {@bishop2006, cap. 7}. Como el problema es convexo y sus restricciones son lineales, el óptimo del dual coincide con el del primal.
+
+!!!def:# Problema dual de la SVM
+   $$\max_{\alpha}\ \sum_{i=1}^m \alpha_i - \frac{1}{2}\sum_{i=1}^m \sum_{j=1}^m \alpha_i \alpha_j\, y^i y^j\, (x^i \cdot x^j) \quad \text{sujeto a} \quad 0 \leq \alpha_i \leq C,\ \ \sum_{i=1}^m \alpha_i y^i = 0.$$
+   De su solución se obtienen los pesos, $w = \sum_i \alpha_i y^i x^i$, y la función de decisión:
+   $$f(x) = w \cdot x + b = \sum_{i=1}^m \alpha_i\, y^i\, (x^i \cdot x) + b.$$
+
+Las condiciones de optimalidad (de **Karush-Kuhn-Tucker**, KKT) dicen qué valor tiene cada $\alpha_i$ según dónde quede su ejemplo:
+
+* $\alpha_i = 0$ si el ejemplo está bien clasificado y fuera del margen: **no cuenta** en $f$.
+* $0 < \alpha_i < C$ si está justo en el borde del margen, con $y^i f(x^i) = 1$.
+* $\alpha_i = C$ si está dentro del margen o mal clasificado.
+
+Los vectores soporte son, por tanto, los ejemplos con $\alpha_i > 0$, y la decisión es una **suma ponderada sobre ellos**. Pero lo más importante del dual es otra cosa: **los ejemplos solo aparecen en productos escalares**, $x^i \cdot x^j$ al entrenar y $x^i \cdot x$ al predecir. Esa es la puerta del truco del núcleo.
+
+#### SMO: optimizar de dos en dos
+
+El dual es un problema cuadrático con $m$ variables, y hay métodos generales para resolverlo, pero la forma más usada es un algoritmo específico, **SMO** (*Sequential Minimal Optimization*) [@platt1998]. Su idea es optimizar el menor número posible de variables cada vez. Como la restricción $\sum_i \alpha_i y^i = 0$ impide mover un solo $\alpha_i$ (habría que compensarlo con otro), SMO mueve **dos**: si $\alpha_i y^i$ sube una cantidad $\lambda$, $\alpha_j y^j$ baja lo mismo. El objetivo, restringido a esa recta, es una parábola, y su máximo tiene una fórmula cerrada; solo hay que recortarlo para que los dos $\alpha$ sigan en $[0, C]$.
+
+Falta decidir qué pareja mover. Para cada ejemplo $t$, sea $g_t = \sum_s \alpha_s y^s (x^s \cdot x^t)$ su decisión sin el sesgo; el valor $v_t = y^t - g_t$ es el **sesgo que haría $f(x^t) = y^t$ exactamente**. En el óptimo, todos los ejemplos "piden" un sesgo compatible: los vectores soporte del borde, exactamente $b$, y los demás, uno a su lado según su clase. SMO elige la pareja que **más se contradice** [@keerthi2001]:
+
+!!!alg:# SMO con la pareja que más incumple
+   ~~~~none
+   SMO(X, y, C, K)
+       α = 0, g = 0
+       Repetir:
+           v = y - g
+           i = el de MAYOR v entre los que pueden subir αᵢyᵢ   (sin salirse de [0, C])
+           j = el de MENOR v entre los que pueden bajar αⱼyⱼ
+           Si v[i] - v[j] < tol: terminar                     (se cumplen las KKT)
+           λ = (v[i] - v[j]) / (K(xᵢ,xᵢ) + K(xⱼ,xⱼ) - 2K(xᵢ,xⱼ)), recortado a [0, C]
+           αᵢ += yᵢ·λ,  αⱼ -= yⱼ·λ
+           g += λ·(K(xᵢ, ·) - K(xⱼ, ·))                        (actualizar las decisiones)
+       b = media de v en los vectores soporte del borde (0 < α < C)
+   ~~~~
+
+Es la regla que usa, con algún refinamiento, la biblioteca LIBSVM, en la que se apoyan muchas herramientas de aprendizaje automático. El paso $\lambda$ es el máximo de la parábola: la diferencia de sesgos dividida por la curvatura.
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   `svm_entrenar` de [`ML_Basicos.jl`](../../Julia/IALib/ML_Basicos.jl) sigue el algoritmo paso a paso. Calcula antes la matriz de todos los productos (la **matriz de Gram**, `matriz_nucleo`), porque se usa muchas veces, y al final guarda en el modelo solo los vectores soporte:
+
+   ~~~Julia
+   function svm_entrenar(X::AbstractMatrix, y::AbstractVector; C::Real = 1.0, nucleo = nucleo_lineal(),
+                         tol::Real = 1e-3, max_iter::Int = 100_000)
+       clases, ypm = _clases_pm1(y)
+       m = size(X, 1)
+       K = matriz_nucleo(nucleo, X)
+       α = zeros(m)
+       g = zeros(m)                                       # gₜ = ∑ₛ αₛ yₛ K(xₛ, xₜ)
+
+       # ¿Puede αₜyₜ subir (sin salirse de [0, C])? ¿Y bajar?
+       puede_subir(t) = (ypm[t] > 0 && α[t] < C) || (ypm[t] < 0 && α[t] > 0)
+       puede_bajar(t) = (ypm[t] > 0 && α[t] > 0) || (ypm[t] < 0 && α[t] < C)
+
+       pasos = 0
+       while pasos < max_iter
+           v = ypm .- g
+           arriba = [t for t in 1:m if puede_subir(t)]
+           abajo  = [t for t in 1:m if puede_bajar(t)]
+           i = arriba[argmax(v[arriba])]
+           j = abajo[argmin(v[abajo])]
+           v[i] - v[j] < tol && break                     # condiciones de optimalidad (KKT)
+           pasos += 1
+
+           # Paso óptimo λ sobre la pareja: αᵢyᵢ sube λ y αⱼyⱼ baja λ
+           curvatura = max(K[i, i] + K[j, j] - 2K[i, j], 1e-12)
+           λ = (v[i] - v[j]) / curvatura
+           # ... recortado para que αᵢ y αⱼ sigan en [0, C]
+           λ = min(λ, ypm[i] > 0 ? C - α[i] : α[i], ypm[j] > 0 ? α[j] : C - α[j])
+           α[i] += ypm[i] * λ
+           α[j] -= ypm[j] * λ
+           g .+= λ .* (view(K, :, i) .- view(K, :, j))
+       end
+       # ... (cálculo del sesgo b y del modelo con los vectores soporte)
+   end
+   ~~~
+   </details>
+
+### El truco del núcleo
+
+Una frontera lineal no sirve para muchos problemas. El de la figura, el **XOR**, es el ejemplo clásico: ninguna recta separa los cuadrantes de una clase de los de la otra. Un remedio ya conocido es **transformar las características**, como en la regresión polinómica del capítulo de [Fundamentos de ML](../Fundamentos_de_ML/index.html): con $\phi(x) = (x_1^2,\ \sqrt{2}\, x_1 x_2,\ x_2^2)$, el XOR se vuelve separable, porque la clase depende del signo de $x_1 x_2$, que es una de las nuevas coordenadas. El problema es que, con muchas características y grados altos, el número de monomios se dispara.
+
+Aquí entra el dual. Como los datos solo aparecen en productos escalares, para entrenar la SVM en el espacio transformado basta con saber calcular $\phi(x) \cdot \phi(z)$. Y para algunas transformaciones, ese producto tiene una fórmula mucho más barata que calcular $\phi$. Para la de antes:
+
+$$\phi(x) \cdot \phi(z) = x_1^2 z_1^2 + 2\, x_1 x_2\, z_1 z_2 + x_2^2 z_2^2 = (x_1 z_1 + x_2 z_2)^2 = (x \cdot z)^2.$$
+
+!!!def:# Núcleo
+   Un **núcleo** (*kernel*) es una función $K(x, z)$ que calcula el producto escalar $\phi(x) \cdot \phi(z)$ de dos puntos en algún espacio de características, sin calcular $\phi$. El **truco del núcleo** [@boser1992] consiste en sustituir cada $x^i \cdot x^j$ del dual por $K(x^i, x^j)$; la función de decisión queda
+   $$f(x) = \sum_{i=1}^m \alpha_i\, y^i\, K(x^i, x) + b.$$
+   Los núcleos más usados son:
+   * **lineal**: $K(x, z) = x \cdot z$ (la SVM de siempre);
+   * **polinómico** de grado $d$: $K(x, z) = (x \cdot z + c)^d$, que equivale a usar todos los monomios hasta grado $d$;
+   * **gaussiano** (o RBF): $K(x, z) = e^{-\gamma \|x - z\|^2}$, cuyo espacio de características tiene **dimensión infinita**.
+
+   No toda función es un núcleo: tiene que ser simétrica y producir matrices de Gram semidefinidas positivas (la **condición de Mercer**); si no, el dual deja de ser convexo.
+
+!!!code: Pruébalo: el núcleo calcula el producto sin la transformación
+   Comprobamos, con dos puntos cualesquiera, que $(x \cdot z)^2$ coincide con el producto de las transformaciones $\phi(x) \cdot \phi(z)$; y que el núcleo polinómico de la librería, con $c = 0$, es esa misma cuenta:
+
+   ~~~~ Julia live
+   ϕ(x) = [x[1]^2, sqrt(2) * x[1] * x[2], x[2]^2]
+   x, z = [1.0, 2.0], [3.0, 1.0]
+   println("ϕ(x)·ϕ(z) = ", round(dot(ϕ(x), ϕ(z)), digits = 10))   # (redondeado: √2·√2 no da 2 exacto)
+   println("(x·z)²    = ", dot(x, z)^2)
+   println("nucleo_polinomico(2; c = 0)(x, z) = ", nucleo_polinomico(2; c = 0)(x, z))
+   ~~~~
+
+El núcleo gaussiano merece atención especial. $K(x, z)$ vale $1$ si $x = z$ y se acerca a $0$ al alejarse: es una **medida de parecido**. Con él, la decisión $f(x) = \sum_i \alpha_i y^i K(x^i, x) + b$ es una **votación de los vectores soporte, ponderada por su parecido con $x$**: los cercanos votan fuerte, los lejanos apenas cuentan. Es la idea de [kNN](#knn_un_modelo_supervisado_basado_en_ejemplos), con dos diferencias: no vota cualquier ejemplo, solo los vectores soporte (los de la zona de la frontera), y el peso de cada uno, $\alpha_i$, se ha **aprendido** optimizando el margen. El parámetro $\gamma$ hace el papel de $k$: cuanto mayor, más local es el parecido y más se ciñe la frontera a los datos.
+
+!!!code: Pruébalo: el XOR con tres núcleos
+   El núcleo lineal no puede con el XOR (acierta poco más que al azar, y casi todos los puntos acaban como vectores soporte); el polinómico de grado $2$ y el gaussiano lo resuelven con unos $35$ vectores soporte, los de la zona de la cruz:
+
+   ~~~~ Julia live
+   X, y = generar_xor(200; seed = 1)
+   Xtest, ytest = generar_xor(1000; seed = 2)
+   figuras = []
+   for (nombre, nucleo) in [("lineal", nucleo_lineal()),
+                            ("polinómico, grado 2", nucleo_polinomico(2)),
+                            ("gaussiano, γ = 1", nucleo_gaussiano(1.0))]
+       modelo = svm_entrenar(X, y; C = 10.0, nucleo = nucleo)
+       println(rpad(nombre, 20), " vectores soporte: ", lpad(length(vectores_soporte(modelo)), 3),
+               ",  acierto en test: ", accuracy(ytest, svm_predecir(modelo, Xtest)))
+       push!(figuras, dibujar_svm(Xm -> svm_decision(modelo, Xm), X, y; soporte = vectores_soporte(modelo),
+                                  titulo = nombre, leyenda = false))
+   end
+   juntar(figuras...)
+   ~~~~
+
+!!!code: Pruébalo: $\gamma$ y el sobreajuste
+   El mismo XOR, ahora con un $10\,\%$ de etiquetas cambiadas al azar (ruido). Con $\gamma$ pequeño, la frontera es suave e ignora el ruido; al aumentarlo, se ciñe cada vez más a los datos de entrenamiento, hasta rodear cada punto mal etiquetado: acierta el $100\,\%$ en entrenamiento y mucho menos en test, porque casi todos los puntos son vectores soporte y la SVM se ha limitado a memorizarlos. Es el sobreajuste del capítulo de [Fundamentos de ML](../Fundamentos_de_ML/index.html), y $\gamma$ y $C$ se eligen, como cualquier hiperparámetro, con validación:
+
+   ~~~~ Julia live
+   X, y = generar_xor(200; seed = 3)
+   Random.seed!(4)
+   ruido = rand(200) .< 0.1
+   y[ruido] .*= -1                              # un 10 % de etiquetas cambiadas
+   figuras = []
+   for γ in (0.5, 50.0, 500.0)
+       modelo = svm_entrenar(X, y; C = 10.0, nucleo = nucleo_gaussiano(γ))
+       println("γ = ", rpad(γ, 6), " vectores soporte: ", lpad(length(vectores_soporte(modelo)), 3),
+               ",  acierto en entrenamiento: ", accuracy(y, svm_predecir(modelo, X)),
+               ",  en test: ", accuracy(ytest, svm_predecir(modelo, Xtest)))
+       push!(figuras, dibujar_svm(Xm -> svm_decision(modelo, Xm), X, y; titulo = "γ = $γ", leyenda = false))
+   end
+   juntar(figuras...)
+   ~~~~
+
+### Más de dos clases y limitaciones
+
+Una SVM separa dos clases. Para más, la forma más sencilla es **uno contra el resto**: se entrena una SVM por clase, que separa esa clase de todas las demás, y se predice la clase cuya SVM da la decisión más alta. Es lo que hace `svm_multiclase`.
+
+!!!code: Pruébalo: SVM con *iris*
+   Las tres especies de *iris* con las cuatro medidas, normalizadas (la SVM, como kNN, depende de las distancias y los productos escalares, así que la escala de cada característica importa). La comparamos con kNN sobre la misma partición:
+
+   ~~~~ Julia live
+   X, y, nombres = cargar_datos("iris")
+   Xtr, ytr, Xte, yte = train_test_split(X, y, 0.7; semilla = 1)
+   nrm = ajustar_normalizador(Xtr)
+   Xtr, Xte = normalizar(Xtr, nrm), normalizar(Xte, nrm)
+
+   for (nombre, nucleo) in [("lineal", nucleo_lineal()), ("gaussiano, γ = 0,5", nucleo_gaussiano(0.5))]
+       modelo = svm_multiclase(Xtr, ytr; C = 1.0, nucleo = nucleo)
+       println(rpad("SVM, núcleo " * nombre, 32), "acierto en test: ", round(accuracy(yte, svm_predecir(modelo, Xte)), digits = 3),
+               "   (vectores soporte de cada SVM: ", [length(vectores_soporte(s)) for s in modelo.modelos], ")")
+   end
+   println(rpad("kNN, k = 5", 32), "acierto en test: ", round(accuracy(yte, knn(5, Xtr, ytr, Xte)), digits = 3))
+   ~~~~
+
+   Las dos SVM aciertan más que kNN en esta partición. La que separa *setosa* del resto necesita muy pocos vectores soporte con el núcleo lineal, porque esa especie está muy separada de las otras dos; la de *versicolor*, que está en medio, necesita muchos más (70 de los 105 ejemplos de entrenamiento), porque una recta separa mal la especie del centro de las de los dos lados. Con el núcleo gaussiano, en cambio, las tres SVM necesitan un número parecido.
+
+Las SVM fueron durante años el clasificador de referencia: con un buen núcleo y unos pocos hiperparámetros ($C$ y $\gamma$) daban resultados excelentes en problemas muy distintos, con la garantía de un problema de optimización convexo (sin mínimos locales). Pero tienen limitaciones:
+
+* **El coste crece con el número de ejemplos.** La matriz de Gram tiene $m^2$ entradas y SMO necesita muchos pasos cuando $m$ es grande: con cientos de miles de ejemplos se vuelven impracticables, y ahí se impusieron las redes neuronales, que se entrenan por lotes.
+* **Hay que elegir el núcleo y sus parámetros**, normalmente por validación cruzada, y **normalizar** las características.
+* **No dan probabilidades**, solo la distancia (con signo) a la frontera. Se pueden calibrar después, ajustando una sigmoide a $f(x)$.
+* **Son binarias**: para varias clases hay que combinar varias SVM.
+
+La idea del núcleo, en cambio, va mucho más allá de las SVM: cualquier algoritmo que solo use productos escalares entre los datos (PCA, regresión *ridge*, K-medias...) admite una versión con núcleos.
+
+La práctica [`Ejemplos_SVM.jl`](../../Julia/Practicas/Modelos_Basicos/Ejemplos_SVM.jl) sigue con las SVM: las compara con el perceptrón y la regresión logística, elige $C$ y $\gamma$ por validación cruzada y las aplica a un problema clásico, distinguir rocas de minas por el eco de un sonar.
+
+## Clustering: Una tarea no supervisada
+![](../Clustering/img/densidad_nucleos.gif align="right" width=300px)Un **algoritmo de clustering** tiene como objetivo agrupar los objetos de un dataset según su **similaridad**, de forma que los objetos que hay dentro de un grupo (**cluster**) sean más similares que aquellos que caen en grupos distintos.
+
+![Los mismos $16$ puntos, agrupados con K-medias en $2$ y en $4$ grupos: los dos agrupamientos son razonables.](../Clustering/img/ambiguedad_k2_k4.png width=720px)
+
+Para resolver este problema se han desarrollado muchos algoritmos que se diferencian entre sí según qué se entiende por cluster (que, en esencia, viene dado por cómo definimos que dos objetos son más, o menos, similares) y por la eficiencia computacional a la hora de conseguir la agrupación final.
+
+Aunque solemos hablar de similaridad a través de una **distancia** entre los objetos, esto no basta para precisar qué es un buen agrupamiento. De hecho, {@kleinberg2002} demostró que no existe ningún algoritmo de clustering que cumpla a la vez tres propiedades que parecen razonables para cualquier agrupamiento (no depender de la escala, no cambiar si los grupos se hacen más compactos o más separados, y poder producir cualquier partición), así que todo algoritmo renuncia a alguna de ellas. Veremos esta axiomatización con detalle en el capítulo de **Clusterización**.
+
+### K-medias
+
+![](./img/kmedias_tres_nubes.png align=right width=30%) Como ejemplo de algoritmo de aprendizaje no supervisado vamos a explicar brevemente el que, posiblemente, sea el más sencillo y extendido de todos ellos, el **Algoritmo de $K$-medias** (**K-means** por su nombre en inglés) [@macqueen1967; @lloyd1982], que, a diferencia del anterior, necesita algo más que una distancia: los datos deben ser vectores numéricos (normalmente de $\mathbb{R}^n$, con la distancia euclídea), porque hay que poder promediarlos para calcular los centroides.
+
+Este algoritmo intenta encontrar una partición de las muestras en $K$ (parámetro del algoritmo) agrupaciones, de forma que cada ejemplo pertenezca a una de ellas, concretamente a aquella cuyo centroide esté más cerca. El mejor valor de $K$ para que la clasificación separe lo mejor posible los ejemplos no se conoce a priori, y depende completamente de los datos con los que trabajemos y de nuestros objetivos. 
+
+!!!def:# Función Potencial
+   Matemáticamente, este algoritmo intenta minimizar la varianza dentro de los grupos, es decir, si $c_i$ es el centroide de la agrupación $i$-ésima, y $D_i=\{x_{ij}\}_j$ es el conjunto de ejemplos clasificados en esa agrupación, entonces intentamos minimizar la función:
+   $$ \sum_i \sum_j \|x_{ij}-c_i\|^2 $$
+   (la suma de las distancias euclídeas al cuadrado de cada ejemplo a su centroide), que, a veces, suele denominarse **función potencial**.
+
+!!!side:#
+   Como los que vimos en la primera parte del libro.
+Aunque podríamos utilizar un algoritmo de optimización $^#$ para realizar esta tarea, en este caso existe un algoritmo iterativo que converge a una solución local (un mínimo local de la función potencial) de forma rápida y relativamente eficiente:
+
+~~~~~~~~none
+K-MEANS(D,K) [D: Dataset, K > 0]
+    C = {c1,...,ck} ⊆ D (cualesquiera)
+    Asignar cada P ∈ D al Di de su centroide más cercano (los empates, a uno cualquiera), i = 1...K
+    Mientras algún ci cambie:
+        Calcular ci = centroide(Di), i=1...K
+        Recalcular Di, i = 1...K 
+    Devolver {D1,...,DK}
+~~~~~~~~
+![](../Clustering/img/kmedias_pasos.gif width=300px align=right)
+
+El algoritmo anterior es relativamente eficiente, y normalmente se requieren pocos pasos para que el proceso se estabilice. Pero tiene en su contra dos graves problemas:
+1. Es necesario determinar el número de agrupaciones a priori, y 
+
+!!!side:#
+   Algo que ya vimos que era muy común cuando se trabajaba con un problema de optimización no convexo.
+2. El sistema es sensible a la posición inicial de los $K$ clusters, por lo que una mala selección inicial puede hacer que no se alcance un mínimo global, sino que se sitúe en un mínimo local $^#$.
+
+Por desgracia, no existe un método teórico global que permita encontrar el valor óptimo del número de clusters ni las posiciones en las que debemos situar los centros inicialmente, por lo que se suele hacer una aproximación experimental repitiendo el algoritmo con diversos valores y posiciones de centros. Un valor elevado de $K$ hace que el error disminuya, pero a cambio disminuye la cantidad de información que la agrupación resultante proporciona.
+
+!!!code: Pruébalo: el potencial baja al aumentar $K$
+   $120$ puntos alrededor de $4$ centros. Para cada $K$ de $1$ a $10$ se ejecuta K-medias $10$ veces (cada una con centroides iniciales distintos) y se guarda el menor potencial final. El potencial óptimo nunca sube al aumentar $K$ (con $K$ igual al número de puntos sería $0$); el que encuentra K-medias puede subir si cae en un mínimo local, y por eso nos quedamos con el mejor de $10$. En cualquier caso, no sirve para elegir $K$ minimizándolo; lo que se suele buscar es el **codo**, el $K$ a partir del cual baja muy poco. Lo estudiaremos mejor en el capítulo de Clusterización.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")
+   include("Vis.jl")
+   Random.seed!(1)
+
+   centros = [[0.0, 0.0], [5.0, 0.0], [0.0, 5.0], [5.0, 5.0]]
+   D = [c .+ 0.7 .* randn(2) for c in centros for _ in 1:30]     # vector de 120 puntos
+
+   Ks = 1:10
+   potenciales = [minimum([k_medias(D, K)[3][end] for _ in 1:10]) for K in Ks]   # [3]: pots; [end]: el final
+   println("Potencial para K = 1, …, 10: ", round.(potenciales, digits = 1))
+   dibujar_curvas(["potencial" => (Ks, potenciales)]; xlabel = "K", ylabel = "potencial",
+                  marcadores = true, titulo = "Método del codo")
+   ~~~~
+
+!!!code:# Julia
+   <details><summary>Expande</summary>
+   La función `k_medias` de la librería `ML_Basicos.jl` sigue paso a paso el pseudocódigo anterior. A diferencia de kNN, aquí no hay clases: los datos son un vector `D` de puntos (cada punto, un vector de números) y `K` es el número de grupos buscado.
+
+   Devuelve tres cosas: los `K` centroides, `C`; un diccionario `Cls` que asocia a cada cluster `k` los índices de los puntos de `D` que contiene; y el valor de la **función potencial** tras cada iteración, `pots`, que debe ir decreciendo y permite comprobar la convergencia. Para elegir el centroide más cercano se usa la distancia euclídea al cuadrado, `eucl2` (argumento opcional `dist`), y `centroide(P)` calcula el punto medio de un conjunto de puntos, `sum(P) / length(P)`.
+
+   Como los centroides iniciales se eligen al azar, dos ejecuciones pueden dar agrupaciones distintas (y potenciales finales distintos): es la sensibilidad a la posición inicial de la que hablábamos, y por eso conviene repetir el algoritmo varias veces y quedarse con la de menor potencial.
+
+   ~~~Julia
+   function k_medias(D, K; iter = 100, dist = eucl2)
+      N = length(D)
+      K <= N || error("K ($K) no puede ser mayor que el número de puntos ($N)")
+
+      # 1. Centroides iniciales: K puntos DISTINTOS de D elegidos al azar
+      #    (randperm(N) es una permutación aleatoria de 1:N)
+      C = [D[i] for i in randperm(N)[1:K]]
+      Cls = Dict{Int, Vector{Int}}()
+      pots = Float64[]
+
+      for _ in 1:iter
+         # 2. Asignación: cada punto va al cluster de su centroide más cercano
+         Cls = Dict(k => Int[] for k in 1:K)
+         for i in 1:N
+            distancias = [dist(D[i], c) for c in C]
+            push!(Cls[argmin(distancias)], i)
+         end
+
+         # 3. Actualización: cada centroide pasa a ser el centro de su cluster
+         #    (si un cluster se queda vacío, su centroide no se mueve)
+         C_nuevos = copy(C)
+         for k in 1:K
+            if !isempty(Cls[k])
+               C_nuevos[k] = centroide([D[i] for i in Cls[k]])
+            end
+         end
+
+         # 4. Potencial de la partición actual
+         pot = 0.0
+         for k in 1:K, i in Cls[k]
+            pot = pot + eucl2(D[i], C_nuevos[k])
+         end
+         push!(pots, pot)
+
+         # 5. Convergencia: si ningún centroide ha cambiado, hemos terminado
+         if C_nuevos == C
+            break
+         end
+         C = C_nuevos
+      end
+      return (C, Cls, pots)
+   end
+   ~~~
+   </details>
+
+!!!code: Pruébalo: K-medias paso a paso
+   Para ver cómo se mueven los centroides no hace falta modificar `k_medias`: se le pasa una distancia "espía", `registrar_llamadas(eucl2)`, que calcula lo mismo que `eucl2` pero apunta los argumentos de cada llamada. En cada iteración `k_medias` calcula la distancia de cada punto a cada centroide, en orden, así que las $K$ primeras llamadas de cada iteración tienen los centroides de esa iteración. La animación muestra, en cada iteración, la asignación de cada punto a su centroide más cercano; el potencial baja en cada paso hasta que nada cambia. Con otras semillas (los centroides iniciales) puede bastar con muchas menos iteraciones.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")
+   include("Vis.jl")
+   Random.seed!(3)
+
+   centros = [[0.0, 0.0], [4.0, 0.0], [2.0, 3.5]]
+   D = [c .+ 0.8 .* randn(2) for c in centros for _ in 1:40]     # 120 puntos
+   X = como_matriz(D)                                            # los mismos, como matriz (para dibujar)
+   N, K = length(D), 3
+
+   Random.seed!(14)                                    # centroides iniciales (prueba otras semillas)
+   dist_espia, llamadas = registrar_llamadas(eucl2)
+   C_pasos, Cls_pasos, pots_pasos = k_medias(D, K; dist = dist_espia)
+   n_iter = length(pots_pasos)
+   centroides = [[llamadas[(t - 1) * N * K + k][2] for k in 1:K] for t in 1:n_iter]
+   println("Potencial tras cada iteración: ", round.(pots_pasos, digits = 1))
+
+   animar(1:n_iter, t -> dibujar_puntos(X, [argmin([eucl2(p, c) for c in centroides[t]]) for p in D];
+                                        centros = centroides[t], titulo = "Iteración $t de $n_iter");
+          fps = 1, pasos = false)
+   ~~~~
+
+!!!code: Pruébalo: K-medias y sus mínimos locales
+   $150$ puntos alrededor de $5$ centros, agrupados con $K = 5$ dos veces, con distintos centroides iniciales (la semilla del azar). Las estrellas son los centroides finales. Una de las ejecuciones encuentra los cinco grupos; la otra se queda atascada en un mínimo local de la función potencial (dos grupos reales comparten centroide y otro se parte en dos), con un potencial mucho mayor. Prueba otras semillas u otro valor de $K$.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")
+   using Random
+
+   # 30 puntos alrededor de cada uno de 5 centros (D es un vector de puntos)
+   Random.seed!(1)
+   centros = [[0.0, 0.0], [5.0, 0.0], [0.0, 5.0], [5.0, 5.0], [10.0, 2.5]]
+   D = [c .+ 0.7 .* randn(2) for c in centros for _ in 1:30]
+
+   figuras = []
+   for semilla in (1, 6)
+       Random.seed!(semilla)
+       C, Cls, pots = k_medias(D, 5)
+       println("Semilla $semilla: ", length(pots), " iteraciones, potencial final = ", round(pots[end], digits = 1))
+       push!(figuras, dibujar_puntos(como_matriz(D), asignaciones(Cls, length(D)); centros = C,
+                                     titulo = "Semilla $semilla"))
+   end
+   juntar(figuras...)
+   ~~~~
+
+!!!code: Pruébalo: ¿encuentra K-medias las especies de *iris*?
+   K-medias agrupa las $150$ flores con sus $4$ medidas normalizadas **sin mirar la especie** (el mejor de $20$ reinicios). La tabla cruza las especies reales (filas) con los grupos encontrados (columnas; su numeración es arbitraria): *setosa* queda aislada en un grupo, pero *versicolor* y *virginica*, que se solapan, se mezclan. Las figuras muestran las medidas del pétalo coloreadas por especie y por grupo.
+
+   ~~~~ Julia live
+   include("ML_Basicos.jl")
+   include("Vis.jl")
+
+   X, y, nombres = cargar_datos("iris")
+   Xn, _ = normalizar(X, :z_score)
+   D = [Xn[i, :] for i in 1:size(Xn, 1)]           # K-medias trabaja con un vector de puntos
+
+   Random.seed!(1)
+   resultados = [k_medias(D, 3) for _ in 1:20]
+   C_iris, Cls_iris, pots_iris = resultados[argmin([r[3][end] for r in resultados])]   # el de menor potencial
+   grupo = asignaciones(Cls_iris, length(D))            # grupo[i]: cluster de la flor i
+
+   especies = unique(y)
+   for e in especies
+       println(rpad(e, 17), [count(i -> y[i] == e && grupo[i] == k, eachindex(y)) for k in 1:3])
+   end
+   juntar(dibujar_puntos(X[:, 3:4], y; titulo = "Especies", xlabel = "pl", ylabel = "pw"),
+          dibujar_puntos(X[:, 3:4], grupo; titulo = "Grupos de K-medias", xlabel = "pl", ylabel = "pw"))
+   ~~~~
+
+K-medias no es el único algoritmo de clustering que existe, y tampoco es el mejor en todos los casos, pero es un buen ejemplo de cómo funcionan este tipo de algoritmos y, además, es muy sencillo de implementar y aplicar. En el capítulo siguiente, **Clusterización**, profundizaremos en qué es un clustering y veremos otros algoritmos basados en ideas diferentes.
+
+## Referencias
+
+<div class="referencias" data-lecturas="james2021,hastie2009,bishop2006"></div>

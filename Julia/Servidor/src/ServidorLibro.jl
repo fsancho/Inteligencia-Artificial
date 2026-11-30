@@ -1,0 +1,342 @@
+#=
+ServidorLibro.jl — el servidor que ejecuta los bloques de Julia de las páginas del libro
+
+Escucha SOLO en este ordenador (127.0.0.1) y hace dos cosas:
+
+  1. Sirve las páginas del libro (su carpeta raíz): abriendo
+     http://127.0.0.1:8100/Temas/... los bloques ejecutables funcionan.
+  2. Ejecuta los bloques (rutas /api/...), en un PROCESO DE TRABAJO aparte
+     (Distributed) con el entorno del libro. Si un bloque tarda más del límite,
+     se mata ese proceso y se arranca otro: el servidor sigue funcionando.
+
+Seguridad: el código se ejecuta de verdad en el ordenador del alumno, así que
+solo se aceptan peticiones de las páginas del propio servidor y de la web del
+libro (ORIGENES). Cualquier otra web que intente mandar código recibe un 403.
+No se aceptan páginas abiertas como fichero (origen "null"): ese origen también
+lo tienen los iframes aislados de cualquier web.
+
+Rutas:
+  GET  /api/salud              → {ok, version, paquete, libro, asistente}   (paquete: fecha del paquete de prácticas, o "";
+                                  libro: identificador_libro de esta copia, para que el panel reconozca el suyo;
+                                  asistente: si hay un modelo de lenguaje configurado, llm.toml)
+  POST /api/preguntar {pregunta, pagina, fragmentos} → {respuesta, modelo, segundos, tokens_entrada, tokens_salida}
+                                  (el asistente del lector: responde con el modelo del llm.toml citando los fragmentos)
+  POST /api/explicar {codigo, error, pagina, fragmentos} → lo mismo: explica el error de un bloque ejecutable
+                                  («¿Por qué falla?»; fragmentos = la ayuda de las funciones de las librerías que usa)
+  POST /api/sesion   {pagina}  → {sesion}           (identificador de la sesión de la página)
+  POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo} → {salida, valor, figuras, error, segundos, sesion}
+                               (con consola = true, además "consola": una entrada por expresión)
+  POST /api/reiniciar {pagina} → {sesion}
+  POST /api/detener            → {detenido}         (corta la ejecución en curso: se reinicia Julia)
+=#
+
+module ServidorLibro
+
+using Distributed
+using HTTP
+using JSON
+
+const VERSION_SERVIDOR = "0.1.0"
+# La carpeta del libro, acabada en separador: así "Libro2/..." no pasa por estar "dentro" de "Libro"
+const RAIZ = rstrip(normpath(joinpath(@__DIR__, "..", "..", "..")), ['/', '\\']) * Base.Filesystem.path_separator
+const EJECUTOR = joinpath(@__DIR__, "ejecutor.jl")
+include("configuracion.jl")                # libro.toml: título, web, orígenes… (PLAN_PANEL.md, fase 6 bis)
+const CONFIGURACION = configuracion_libro(RAIZ)
+include("asistente.jl")                    # módulo Asistente: /api/preguntar (PLAN_ASISTENTE.md, fase 2)
+const LIMITE_SEGUNDOS = Ref(60.0)          # tiempo máximo de una ejecución
+# Versión del paquete de prácticas (la fecha en que se generó: la escribe empaquetar.jl en el
+# fichero VERSION). En la copia del profesor no existe: "" (las páginas no avisan de nada).
+const VERSION_PAQUETE = let f = joinpath(@__DIR__, "..", "VERSION")
+    isfile(f) ? String(strip(read(f, String))) : ""
+end
+const PUERTO = Ref(8100)
+
+"""Orígenes (páginas) a los que se permite ejecutar código."""
+function origenes_permitidos()
+    p = PUERTO[]
+    lista = vcat(String.(dato(CONFIGURACION, "web", "origenes", String[])), ["http://127.0.0.1:$p", "http://localhost:$p"])   # (libro.toml)
+    extra = get(ENV, "IAJ_ORIGENES", "")                 # otros, separados por comas
+    append!(lista, filter(!isempty, strip.(split(extra, ','))))
+    return lista
+end
+
+# ───────────────────────── El proceso de trabajo ─────────────────────────
+
+const TRABAJADOR = Ref(0)                  # id del proceso de trabajo (0: ninguno)
+const CERROJO = ReentrantLock()            # una ejecución cada vez
+const PREPARADO = Ref{Task}()              # tarea que arranca el proceso de trabajo
+
+"""Arranca un proceso de trabajo con el entorno del libro y le carga el ejecutor."""
+function arrancar_trabajador()
+    w = only(addprocs(1; exeflags = `--project=$RAIZ`, env = ["GKSwstype" => "nul"]))
+    # (`; nothing`: que no se devuelva el módulo, que el servidor no conoce)
+    remotecall_fetch(Core.eval, w, Main, :(include($EJECUTOR); nothing))
+    remotecall_fetch(Core.eval, w, Main, :(Ejecutor.ignorar_ctrl_c(); Ejecutor.preparar(); nothing))
+    TRABAJADOR[] = w
+    return w
+end
+
+"""Arranca el proceso de trabajo en segundo plano (si no lo está ya)."""
+function preparar_trabajador()
+    if !isassigned(PREPARADO) || istaskdone(PREPARADO[])
+        TRABAJADOR[] = 0
+        PREPARADO[] = @async arrancar_trabajador()
+    end
+    return PREPARADO[]
+end
+
+"""El proceso de trabajo, esperando a que esté listo."""
+function trabajador()
+    TRABAJADOR[] != 0 && TRABAJADOR[] in workers() && return TRABAJADOR[]
+    tarea = preparar_trabajador()
+    return fetch(tarea)
+end
+
+"""Mata el proceso de trabajo (aunque esté ocupado) y arranca otro."""
+function matar_trabajador()
+    w = TRABAJADOR[]
+    TRABAJADOR[] = 0
+    if w != 0
+        proceso = try
+            Distributed.worker_from_id(w).config.process
+        catch
+            nothing
+        end
+        # Primero rmprocs (sin esperar): marca el proceso como "terminando", y así Distributed no
+        # informa de una caída inesperada al cortarse la conexión. Luego se mata: si está ocupado
+        # (p. ej. en un bucle sin fin) no atendería la petición de salir.
+        try
+            rmprocs(w; waitfor = 0)
+        catch
+        end
+        proceso === nothing || try
+            kill(proceso)
+        catch
+        end
+    end
+    preparar_trabajador()
+end
+
+"""Cierra el proceso de trabajo con orden (al parar el servidor)."""
+function cerrar()
+    TRABAJADOR[] = 0
+    for p in workers()
+        p == 1 && continue
+        try
+            rmprocs(p; waitfor = 5)
+        catch
+        end
+    end
+    return nothing
+end
+
+const EN_CURSO = Ref(false)                # ¿hay una ejecución en marcha?
+const DETENER = Ref(false)                 # el alumno ha pulsado "Detener" (ruta /api/detener)
+
+"""
+Pide que se corte la ejecución en curso (si la hay). No espera al cerrojo, que lo tiene esa
+ejecución: solo levanta la bandera que vigila `en_el_trabajador`.
+"""
+function detener()
+    EN_CURSO[] || return false
+    DETENER[] = true
+    return true
+end
+
+"""Llama a una función del ejecutor en el proceso de trabajo, con límite de tiempo."""
+function en_el_trabajador(expr; limite = LIMITE_SEGUNDOS[])
+    lock(CERROJO) do
+        w = trabajador()
+        DETENER[] = false
+        EN_CURSO[] = true
+        # Se espera a una tarea LOCAL: preguntar a un Future remoto si está listo exige que el
+        # proceso de trabajo conteste, y si está en un bucle sin fin no contesta nunca.
+        futuro = @async remotecall_fetch(Core.eval, w, Main, expr)
+        try
+            timedwait(() -> istaskdone(futuro) || DETENER[], limite; pollint = 0.05)
+        finally
+            EN_CURSO[] = false
+        end
+        if !istaskdone(futuro)
+            # Tiempo agotado o "Detener": se mata el proceso de trabajo (no hay otra forma de cortar
+            # un cálculo de Julia en marcha) y se arranca otro
+            detenido = DETENER[]
+            DETENER[] = false
+            matar_trabajador()
+            mensaje = detenido ? "Detenido. " :
+                      "Tiempo agotado: la ejecución ha superado $(round(Int, limite)) s. "
+            return Dict("error" => mensaje * "Se ha reiniciado Julia y la sesión de la página empieza de cero.",
+                        "detenido" => detenido, "sesion" => "", "salida" => "", "valor" => nothing,
+                        "figuras" => [], "segundos" => detenido ? 0 : limite)
+        end
+        try
+            return fetch(futuro)
+        catch e
+            # El proceso de trabajo ha muerto (p. ej. por falta de memoria): se arranca otro
+            matar_trabajador()
+            return Dict("error" => "Julia se ha detenido durante la ejecución y se ha reiniciado: " *
+                                   sprint(showerror, e; context = :limit => true),
+                        "sesion" => "", "salida" => "", "valor" => nothing, "figuras" => [], "segundos" => 0)
+        end
+    end
+end
+
+# ───────────────────────── Peticiones ─────────────────────────
+
+respuesta_json(x; estado = 200) = HTTP.Response(estado, ["Content-Type" => "application/json; charset=utf-8"], JSON.json(x))
+
+"""Cabeceras CORS para un origen permitido (también la que pide Chrome para llegar a 127.0.0.1 desde una web)."""
+function cabeceras_cors(req, origen)
+    h = ["Access-Control-Allow-Origin" => origen, "Vary" => "Origin",
+         "Access-Control-Allow-Methods" => "GET, POST", "Access-Control-Allow-Headers" => "Content-Type",
+         "Access-Control-Max-Age" => "600"]
+    HTTP.header(req, "Access-Control-Request-Private-Network") == "true" &&
+        push!(h, "Access-Control-Allow-Private-Network" => "true")
+    return h
+end
+
+"""La carpeta de prácticas que pide la página, comprobando que está dentro del libro."""
+function carpeta_de(texto)
+    c = normpath(joinpath(RAIZ, String(texto)))
+    (startswith(c, RAIZ) && isdir(c)) || error("carpeta no válida: $texto")
+    return c
+end
+
+function api(req, ruta)
+    ruta == "/api/salud" && return respuesta_json(Dict("ok" => true, "version" => VERSION_SERVIDOR,
+                                                       "paquete" => VERSION_PAQUETE,
+                                                       "libro" => identificador_libro(RAIZ),     # (para el panel)
+                                                       "asistente" => Asistente.disponible(RAIZ)))
+    req.method == "POST" || return HTTP.Response(405)
+    ruta == "/api/detener" && return respuesta_json(Dict("detenido" => detener()))
+    datos = JSON.parse(String(req.body))
+    if ruta == "/api/preguntar"                     # el asistente del lector (no usa el proceso de trabajo)
+        frag = [Dict(String(k) => string(v) for (k, v) in f) for f in get(datos, "fragmentos", []) if f isa AbstractDict]
+        return respuesta_json(Asistente.preguntar(String(get(datos, "pregunta", "")), String(get(datos, "pagina", "")), frag))
+    end
+    if ruta == "/api/explicar"                      # «¿Por qué falla?» de un bloque ejecutable (tampoco usa el trabajador)
+        frag = [Dict(String(k) => string(v) for (k, v) in f) for f in get(datos, "fragmentos", []) if f isa AbstractDict]
+        return respuesta_json(Asistente.explicar_error(String(get(datos, "codigo", "")), String(get(datos, "error", "")),
+                                                       String(get(datos, "pagina", "")), frag))
+    end
+    pagina = String(get(datos, "pagina", ""))
+    isempty(pagina) && return respuesta_json(Dict("error" => "falta la página"); estado = 400)
+    if ruta == "/api/sesion"
+        return respuesta_json(Dict("sesion" => en_el_trabajador(:(Ejecutor.id_sesion($pagina)))))
+    elseif ruta == "/api/reiniciar"
+        return respuesta_json(Dict("sesion" => en_el_trabajador(:(Ejecutor.reiniciar($pagina)))))
+    elseif ruta == "/api/ejecutar"
+        carpeta = carpeta_de(get(datos, "carpeta", dato(CONFIGURACION, "codigo", "librerias", CONFIGURACION_POR_DEFECTO["codigo"]["librerias"])))
+        codigo = String(get(datos, "codigo", ""))
+        consola = get(datos, "consola", false) === true        # bloques ~~~~ Julia live repl
+        interactivo = get(datos, "interactivo", false) === true    # bloques ~~~~ Julia live interactivo
+        return respuesta_json(en_el_trabajador(:(Ejecutor.ejecutar($pagina, $codigo, $carpeta;
+                                                                   consola = $consola, interactivo = $interactivo))))
+    end
+    return HTTP.Response(404)
+end
+
+"Escapa un texto para meterlo en HTML."
+escapar_html(s) = replace(string(s), "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\"" => "&quot;")
+
+"""
+    pagina_error(estado, titulo, texto)
+
+Una respuesta de error como una página mínima con el aspecto del libro (fondo blanco, título en
+el color de acento) y un enlace a la portada, en lugar de un texto suelto. `texto` es HTML.
+"""
+function pagina_error(estado, titulo, texto)
+    html = """<!doctype html><html lang="es"><head><meta charset="utf-8"><title>$(escapar_html(titulo))</title>
+<style>body{margin:0;font-family:Palatino,Georgia,serif;color:#333;background:#fff}
+header{border-bottom:1px solid #ddd;padding:.5em 1em;text-align:center;font-size:1.6em;color:#1d3a5f}
+main{max-width:640px;margin:3em auto;padding:0 1em;text-align:center}
+h1{color:#1d3a5f;font-weight:normal;font-size:1.8em}.codigo{color:#999;font-size:.9em}
+a{color:#1d5a8e}code{background:#f2f2f4;padding:0 .3em;border-radius:3px}</style></head>
+<body><header>$(escapar_html(dato(CONFIGURACION, "libro", "titulo")))</header><main><h1>$(escapar_html(titulo))</h1>
+<p>$texto</p><p><a href="/">Ir a la portada del libro</a></p><p class="codigo">Error $estado · servidor del libro</p></main></body></html>"""
+    return HTTP.Response(estado, ["Content-Type" => "text/html; charset=utf-8"], html)
+end
+
+const TIPOS = Dict(".html" => "text/html; charset=utf-8", ".htm" => "text/html; charset=utf-8",
+                   ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8",
+                   ".svg" => "image/svg+xml", ".png" => "image/png", ".jpg" => "image/jpeg",
+                   ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp",
+                   ".pdf" => "application/pdf", ".jl" => "text/plain; charset=utf-8",
+                   ".md" => "text/plain; charset=utf-8", ".txt" => "text/plain; charset=utf-8",
+                   ".csv" => "text/plain; charset=utf-8", ".json" => "application/json",
+                   ".ico" => "image/x-icon", ".woff2" => "font/woff2")
+
+"""Un fichero de la carpeta del libro (las páginas, sus imágenes, md/...)."""
+function fichero(ruta)
+    rel = HTTP.URIs.unescapeuri(ruta)
+    camino = normpath(joinpath(RAIZ, lstrip(rel, '/')))
+    startswith(camino, RAIZ) || return HTTP.Response(403)
+    # archivar/: material retirado que no se distribuye ni se sirve
+    startswith(lowercase(camino), lowercase(joinpath(RAIZ, "archivar"))) && return HTTP.Response(404)
+    # llm.toml: la configuración del modelo de lenguaje, con la clave personal (nunca se sirve)
+    lowercase(basename(camino)) == "llm.toml" && return HTTP.Response(404)
+    isdir(camino) && (camino = joinpath(camino, "index.html"))
+    isfile(camino) || return pagina_error(404, "Esta página no existe", "No hay nada en <code>$(escapar_html(rel))</code>.")
+    tipo = get(TIPOS, lowercase(splitext(camino)[2]), "application/octet-stream")
+    return HTTP.Response(200, ["Content-Type" => tipo, "Cache-Control" => "no-cache"], read(camino))
+end
+
+"""Atiende una petición."""
+function atender(req::HTTP.Request)
+    # Solo peticiones dirigidas a 127.0.0.1/localhost (evita que otra web se haga pasar por este servidor)
+    host = HTTP.header(req, "Host", "")
+    p = PUERTO[]
+    host in ("127.0.0.1:$p", "localhost:$p") || return HTTP.Response(403, "Host no permitido")
+    ruta = String(first(split(req.target, '?')))
+    if startswith(ruta, "/api/")
+        origen = HTTP.header(req, "Origin", "")
+        # Sin cabecera Origin: no es un navegador (p. ej. curl desde este ordenador)
+        permitido = isempty(origen) || origen in origenes_permitidos()
+        permitido || return HTTP.Response(403, "Origen no permitido: $origen")
+        cors = isempty(origen) ? Pair{String, String}[] : cabeceras_cors(req, origen)
+        req.method == "OPTIONS" && return HTTP.Response(204, cors)
+        res = try
+            api(req, ruta)
+        catch e
+            respuesta_json(Dict("error" => sprint(showerror, e)); estado = 400)
+        end
+        foreach(c -> HTTP.setheader(res, c), cors)
+        return res
+    end
+    req.method == "GET" || return HTTP.Response(405)
+    return fichero(ruta)
+end
+
+"""
+Atiende una conexión (lo que hace HTTP.jl por defecto, salvo una cosa): si el navegador
+cierra la conexión antes de recibir la respuesta (cerró la pestaña, recargó...), no es
+un error del servidor y no se llena la consola con la traza.
+"""
+function atender_conexion(http::HTTP.Stream)
+    peticion = http.message
+    peticion.body = read(http)
+    HTTP.closeread(http)
+    res = atender(peticion)
+    try
+        HTTP.setstatus(http, res.status)
+        foreach(h -> HTTP.setheader(http, h), res.headers)
+        HTTP.startwrite(http)
+        write(http, res.body)
+    catch e
+        e isa Base.IOError || rethrow()
+    end
+    return nothing
+end
+
+"""
+    iniciar(; puerto = 8100, limite = 60) -> servidor
+
+Arranca el servidor (en segundo plano). El proceso de trabajo se arranca con `preparar_trabajador()`.
+"""
+function iniciar(; puerto = 8100, limite = 60)
+    PUERTO[] = puerto
+    LIMITE_SEGUNDOS[] = limite
+    return HTTP.serve!(atender_conexion, "127.0.0.1", puerto; stream = true, verbose = false)
+end
+
+end # module ServidorLibro

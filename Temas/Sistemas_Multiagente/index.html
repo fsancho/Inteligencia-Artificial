@@ -1,0 +1,508 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Sistemas Multiagente
+
+Un atasco, un banco de peces o un hormiguero tienen formas globales reconocibles, y hasta predecibles, que nadie dirige: surgen de decisiones locales e independientes de cada individuo. En el otro extremo, dos empresas que compiten, dos pujadores en una subasta o dos programas que negocian el uso de una red no son hormigas: cada uno razona, tiene sus propios intereses y sabe que el otro también razona.
+
+En los capítulos anteriores de esta parte hemos visto cómo se organiza **un** agente por dentro ([Arquitecturas de Agentes](../Arquitecturas_de_Agentes/index.html)) y cómo varios agentes se entienden intercambiando mensajes según unos protocolos diseñados de antemano ([Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html)). En este capítulo damos un paso más: ¿qué ocurre cuando **muchos** agentes autónomos, cada uno con sus propios objetivos, interactúan en el mismo entorno? La diferencia no es solo de cantidad. Cuando hay varios agentes, **lo que le conviene a cada uno depende de lo que hagan los demás**, y el comportamiento del sistema completo puede ser muy distinto de la suma de los comportamientos individuales.
+
+El problema se puede mirar de dos formas complementarias:
+
+* La **mirada estratégica** (de cerca): agentes racionales que eligen sus acciones sabiendo que los demás también eligen. Su herramienta es la **teoría de juegos**: equilibrios de Nash, estrategias mixtas, juegos de suma cero (que generalizan el minimax del capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html)), juegos repetidos, en los que la cooperación puede surgir entre agentes egoístas, coaliciones y, por último, las **organizaciones** (jerarquías, mercados y normas), que dan estructura a sistemas con muchos agentes. Es la mirada de **este capítulo**.
+* La **mirada colectiva** (de lejos): muchos agentes sencillos, con reglas locales, cuya interacción produce comportamientos globales que nadie ha programado (**emergencia**), como el atasco, el banco de peces o el hormiguero. Su herramienta es la **simulación**, y la veremos en el capítulo siguiente, [Sistemas Complejos y Emergencia](../Sistemas_Complejos/index.html).
+
+Todo el código del capítulo está en la librería `SMA.jl`, salvo el reparto de tareas de las organizaciones, que reutiliza Contract Net de `Comunicacion.jl`.
+
+## De un agente a muchos
+
+!!!def:#sma Sistema multiagente
+   Un **sistema multiagente** (SMA) es un sistema formado por varios agentes autónomos que interactúan en un entorno común^[La caracterización es de {@wooldridge2009}, el libro de texto clásico del área.]. Habitualmente:
+   * cada agente tiene una información y unas capacidades **limitadas**: ninguno ve ni controla todo el sistema;
+   * **no hay un control global**: cada agente decide por sí mismo;
+   * los datos y el cálculo están **descentralizados** y ocurren de forma asíncrona.
+
+Para un agente aislado, el entorno era algo que se podía modelar: un espacio de estados, un dominio de planificación, un [proceso de decisión de Markov](../Procesos_Decision_Markov/index.html) con sus probabilidades de transición fijas. Cuando hay otros agentes, **ellos forman parte del entorno**, y ese entorno deja de ser fijo: los demás también deciden, también se adaptan y también intentan prever lo que haremos nosotros. Lo que era óptimo ayer puede dejar de serlo hoy porque los demás han cambiado.
+
+Según la relación entre los objetivos de los agentes, la interacción puede ser de varios tipos:
+
+| Interacción | Objetivos | Ejemplo | Herramienta |
+|---|---|---|---|
+| **Cooperación** | comunes | robots que reparten tareas, sensores que estiman una media | protocolos, reparto de tareas, consenso |
+| **Coordinación pura** | compatibles, pero hay que ponerse de acuerdo | conducir todos por el mismo lado | convenciones, juegos de coordinación |
+| **Competición** | opuestos | ajedrez, subastas, empresas rivales | juegos de suma cero, mecanismos |
+| **Mixta** | en parte comunes, en parte opuestos | el dilema del prisionero, negociar un precio | teoría de juegos en general |
+
+En el capítulo de [Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html) vimos sobre todo agentes que cooperan siguiendo protocolos **diseñados**. Aquí nos interesan agentes **autointeresados**: cada uno maximiza su propia utilidad, y nadie garantiza que lo que es bueno para cada uno sea bueno para todos.
+
+## Juegos en forma normal
+
+La [teoría de juegos](https://es.wikipedia.org/wiki/Teor%C3%ADa_de_juegos)^[La fundaron J. von Neumann y O. Morgenstern con *Theory of Games and Economic Behavior* [@vonneumann1944]. Su objetivo era la economía, pero hoy es una herramienta básica en biología, ciencia política e inteligencia artificial.] estudia las decisiones de varios agentes racionales cuyos resultados dependen de lo que hagan todos. En su forma más sencilla, cada jugador elige **una** acción, todos **a la vez** y sin saber lo que eligen los demás, y el resultado da a cada uno un **pago** (su utilidad).
+
+!!!def:#forma-normal Juego en forma normal
+   Un **juego en forma normal** (o estratégica) tiene:
+   * un conjunto de **jugadores** $1, \dots, n$;
+   * para cada jugador $i$, un conjunto de **acciones** $A_i$;
+   * para cada jugador $i$, una **función de pagos** $u_i(a_1, \dots, a_n)$, que da su utilidad para cada combinación de acciones (un **perfil**).
+   Con dos jugadores, el juego se escribe como una tabla, la **bimatriz**: el jugador 1 elige la fila, el 2 la columna, y en cada casilla está el par $(u_1, u_2)$. Equivale a dos matrices de pagos, $A$ para el jugador 1 y $B$ para el 2.
+
+Los pagos son **utilidades**. Para la dominancia, los equilibrios en acciones puras y la eficiencia de Pareto basta con su orden. En cuanto se promedian (estrategias mixtas, azar) o se suman (juegos repetidos), importan sus valores, como con las recompensas de los [Procesos de Decisión de Markov](../Procesos_Decision_Markov/index.html). Suponemos además que el juego es de **conocimiento común**: todos conocen los pagos de todos, saben que los demás los conocen, saben que los demás saben que los conocen, etc.
+
+!!!ejemplo:#dilema El dilema del prisionero
+   La policía detiene a dos sospechosos de un delito, pero solo tiene pruebas de uno menor. Los encierra en celdas separadas y ofrece a cada uno el mismo trato: si delata al otro (**traiciona**, $D$) y el otro calla (**coopera**, $C$), queda libre y el otro cumple la pena máxima; si los dos se delatan, los dos cumplen una pena intermedia; si los dos callan, solo se les puede condenar por el delito menor^[Lo plantearon M. Flood y M. Dresher en la RAND Corporation en 1950, y A. W. Tucker le puso la historia de los prisioneros y el nombre. Ver [Dilema del prisionero](https://es.wikipedia.org/wiki/Dilema_del_prisionero).]. Con los pagos en puntos (más es mejor) que usaremos en todo el capítulo:
+   |  | $C$ | $D$ |
+   |:---:|:---:|:---:|
+   | $C$ | $(3, 3)$ | $(0, 5)$ |
+   | $D$ | $(5, 0)$ | $(1, 1)$ |
+   En general, un dilema del prisionero es cualquier juego con estos pagos ordenados así: la **tentación** de traicionar al que coopera ($T = 5$), la **recompensa** por cooperar los dos ($R = 3$), el **castigo** por traicionar los dos ($P = 1$) y la paga del **ingenuo** que coopera con quien le traiciona ($S = 0$), con $T > R > P > S$.
+
+Hay unos pocos juegos de dos jugadores que reaparecen una y otra vez, porque cada uno resume un tipo de situación:
+
+| Juego | Situación que modela | ¿Qué tiene de especial? |
+|---|---|---|
+| Dilema del prisionero | cooperar tiene un coste individual: carreras de armamento, contaminar, el dopaje | lo racional para cada uno es malo para los dos |
+| Coordinación | conducir por la derecha o por la izquierda, elegir un estándar | da igual qué se elija, pero hay que elegir lo mismo |
+| Batalla de los sexos | coordinarse, pero cada uno prefiere una opción | hay conflicto sobre **cuál** coordinación |
+| Halcón y paloma (o "gallina") | pelear o ceder ante un recurso | lo mejor es hacer lo contrario que el otro |
+| Cara o cruz, piedra-papel-tijera | competición pura | lo que gana uno lo pierde el otro: hay que ser impredecible |
+
+!!!code: Pruébalo: juegos en forma normal
+   `juego_normal` crea un juego a partir de las acciones de cada jugador y la matriz de pares de pagos, y `mostrar_juego` escribe su bimatriz. La librería trae los juegos clásicos de la tabla, con sus parámetros: en halcón y paloma, el valor $V$ del recurso y el coste $C$ de una pelea. Cambia los pagos del dilema (`dilema_prisionero(T = 4)`) o define tu propio juego.
+
+   ~~~~ Julia live
+   include("SMA.jl")      # sistemas multiagente (carga también Vis.jl y Plots)
+
+   dp = dilema_prisionero()
+   mostrar_juego(dp)
+   println("\npagos si el 1 coopera y el 2 traiciona: ", pagos(dp, :C, :D), "\n")
+   mostrar_juego(batalla_sexos())
+   println()
+   mostrar_juego(halcon_paloma(V = 4, C = 6))
+   println()
+   # Un juego propio: dos empresas eligen precio alto o bajo
+   precios = juego_normal([:alto, :bajo], [:alto, :bajo], [(10, 10) (2, 14); (14, 2) (5, 5)]; nombre = "Guerra de precios")
+   mostrar_juego(precios)
+   ~~~~
+
+### Dominancia
+
+¿Qué debe hacer un jugador racional? La respuesta es fácil cuando una de sus acciones es mejor que otra **haga lo que haga el rival**.
+
+!!!def:#dominancia Dominancia estricta
+   Una acción $a_i$ del jugador $i$ está **estrictamente dominada** por otra acción $a_i'$ si, para cualquier combinación de acciones $a_{-i}$ de los demás jugadores,
+   $$u_i(a_i', a_{-i}) > u_i(a_i, a_{-i})$$
+   Una acción que domina estrictamente a todas las demás es una **acción dominante**. Si la desigualdad es $\ge$ para todo $a_{-i}$ y estricta para alguno, la dominancia es **débil**.
+
+En el dilema del prisionero, traicionar domina a cooperar para los dos jugadores: si el otro coopera, traicionar da $5$ en vez de $3$; si el otro traiciona, da $1$ en vez de $0$. Un jugador racional nunca juega una acción estrictamente dominada. Y si sabe que el otro también es racional, puede **eliminar** también las acciones dominadas del otro, y sobre el juego que queda volver a buscar acciones dominadas:
+
+!!!alg:#eliminacion Eliminación iterada de acciones dominadas
+   Mientras algún jugador tenga una acción estrictamente dominada, eliminarla del juego (su fila o su columna). Cuando no quede ninguna, el juego resultante contiene las únicas acciones que pueden jugar unos jugadores racionales que saben que los demás lo son.
+
+Cada eliminación exige un nivel más de razonamiento sobre el otro ("él no jugará esto, porque sabe que yo no jugaré aquello..."), por eso hace falta el conocimiento común de la racionalidad. El orden en que se eliminan las acciones estrictamente dominadas no cambia el resultado.
+
+!!!code: Pruébalo: eliminación iterada
+   Con `traza = true`, `eliminar_dominadas` cuenta qué acción elimina en cada paso y por qué. En el dilema basta un paso por jugador. En el segundo juego, de $3 \times 3$, ninguna acción del jugador 1 está dominada al principio: solo después de que el jugador 2 descarte `centro` se ve que `arriba` es mejor que las otras dos, y entonces el jugador 2 ya sabe qué hacer. `dominada` dice si una acción concreta está dominada y por cuál.
+
+   ~~~~ Julia live
+   mostrar_juego(eliminar_dominadas(dp; traza = true))
+
+   g = juego_normal([:arriba, :medio, :abajo], [:izquierda, :centro, :derecha],
+                    [(4, 3) (5, 1) (6, 2);
+                     (2, 1) (8, 4) (3, 6);
+                     (3, 0) (9, 6) (2, 8)]; nombre = "Un juego 3 × 3")
+   println()
+   mostrar_juego(g)
+   println("\n¿Está dominada medio al principio? ", dominada(g, 1, :medio))
+   println("¿Y centro?                         ", dominada(g, 2, :centro), "\n")
+   mostrar_juego(eliminar_dominadas(g; traza = true))
+   ~~~~
+
+### Equilibrio de Nash
+
+La mayoría de los juegos no se resuelven por dominancia: en la batalla de los sexos, a cada jugador le conviene hacer **lo mismo que el otro**, y ninguna acción es mejor en todos los casos. Hace falta un concepto de solución más general, basado en que cada jugador responde lo mejor posible a lo que hacen los demás.
+
+!!!def:#mejor-respuesta Mejor respuesta
+   Una **mejor respuesta** del jugador $i$ a las acciones $a_{-i}$ de los demás es una acción que maximiza su pago cuando los demás juegan $a_{-i}$: $a_i^* \in \arg\max_{a_i} u_i(a_i, a_{-i})$.
+
+!!!def:#nash Equilibrio de Nash
+   Un perfil de acciones $(a_1^*, \dots, a_n^*)$ es un **equilibrio de Nash** si la acción de cada jugador es una mejor respuesta a las de los demás:
+   $$u_i(a_i^*, a_{-i}^*) \ge u_i(a_i, a_{-i}^*) \quad \text{para todo jugador } i \text{ y toda acción } a_i$$
+   Es decir: **ningún jugador gana cambiando él solo** de acción^[{@nash1950}: un artículo de una página, parte de su tesis doctoral, por el que recibió el premio Nobel de Economía en 1994. Ver [Equilibrio de Nash](https://es.wikipedia.org/wiki/Equilibrio_de_Nash).].
+
+Un equilibrio de Nash es un resultado **estable**: si los jugadores llegan a él (por razonamiento, por costumbre o por un acuerdo no vinculante), ninguno tiene motivos para desviarse. Para encontrar los equilibrios en acciones puras de un juego de dos jugadores basta con marcar, en cada columna, la mejor respuesta del jugador 1, y en cada fila, la del jugador 2: los equilibrios son las casillas marcadas dos veces.
+
+Los juegos clásicos muestran todas las posibilidades: el dilema del prisionero tiene un único equilibrio, $(D, D)$; la coordinación y la batalla de los sexos tienen **dos** (y el equilibrio no dice cuál se jugará); halcón y paloma tiene dos, asimétricos (uno pelea y el otro cede); y cara o cruz **no tiene ninguno** en acciones puras: si el jugador 1 sabe qué va a hacer el 2, siempre le conviene cambiar, y viceversa.
+
+!!!teorema:#dominancia-nash Dominancia y equilibrio
+   La eliminación iterada de acciones estrictamente dominadas no elimina ningún equilibrio de Nash. En particular, si deja una sola acción a cada jugador, ese perfil es el **único** equilibrio de Nash del juego.
+
+### Óptimo de Pareto
+
+El equilibrio de Nash dice qué es estable, no qué es **bueno**. Para comparar resultados desde el punto de vista del grupo, la noción más débil (y la menos discutible) es la de Pareto:
+
+!!!def:#pareto Óptimo de Pareto
+   Un resultado **domina en el sentido de Pareto** a otro si es al menos igual de bueno para todos los jugadores y estrictamente mejor para alguno. Un resultado es **óptimo de Pareto** (o eficiente) si ningún otro lo domina: no se puede mejorar a nadie sin empeorar a otro^[Por el economista italiano V. Pareto (1848-1923). Ver [Eficiencia de Pareto](https://es.wikipedia.org/wiki/Eficiencia_de_Pareto).].
+
+!!!att: El dilema: lo estable no es lo bueno
+   En el dilema del prisionero, el único equilibrio de Nash, $(D, D)$, con pagos $(1, 1)$, es el **único** resultado que **no** es óptimo de Pareto: $(C, C)$ es mejor para los dos. Dos agentes perfectamente racionales, cada uno haciendo lo mejor para sí, acaban en el peor resultado para el conjunto. Es la versión de dos jugadores de la [tragedia de los comunes](https://es.wikipedia.org/wiki/Tragedia_de_los_comunes): cada pescador que saca un poco más del caladero gana, aunque si todos lo hacen el caladero se agota.
+
+Esta distinción entre lo **estable** y lo **óptimo para el grupo** es lo que hace interesante, y a veces frustrante, el diseño de sistemas multiagente: se pueden programar agentes que se comporten de forma impecable desde su propio punto de vista y, aun así, obtener un sistema que funciona peor para todos de lo que sería posible^[El cociente entre el bienestar del mejor resultado y el del peor equilibrio se llama **precio de la anarquía** [@koutsoupias1999], y mide cuánto se pierde por dejar que cada agente decida por su cuenta. La [paradoja de Braess](https://es.wikipedia.org/wiki/Paradoja_de_Braess) es un caso célebre: añadir una carretera a una red puede hacer que todos tarden más.]. Una de las respuestas es el **diseño de mecanismos**: cambiar las reglas del juego para que lo que a cada uno le conviene sea también lo bueno para el grupo. Las subastas del capítulo de [Comunicación entre Agentes](../Comunicacion_entre_Agentes/index.html) son un ejemplo: en una subasta de segundo precio en sobre cerrado (la de Vickrey), pujar el valor verdadero es una acción **débilmente dominante** (nunca da menos que otra puja, pujen lo que pujen los demás, y a veces da más), así que nadie tiene motivos para mentir.
+
+!!!code: Pruébalo: equilibrios de Nash y óptimos de Pareto
+   `mejores_respuestas(juego, jugador, accion_del_otro)` da las mejores respuestas de un jugador, `equilibrios_puros` los perfiles en que las dos acciones son mejor respuesta a la otra y `pareto_optimos` los resultados que nada domina. Observa el dilema del prisionero y la guerra de precios (que es otro dilema), y la ausencia de equilibrios puros en cara o cruz.
+
+   ~~~~ Julia live
+   println("Mejor respuesta del 1 si el 2 elige fútbol: ", mejores_respuestas(batalla_sexos(), 1, :futbol))
+   println("Mejor respuesta del 2 si el 1 elige teatro: ", mejores_respuestas(batalla_sexos(), 2, :teatro), "\n")
+   for juego in [dp, precios, coordinacion(), batalla_sexos(), halcon_paloma(), cara_cruz()]
+       nash = equilibrios_puros(juego)
+       println(rpad(juego.nombre, 22), "  Nash: ", rpad(isempty(nash) ? "ninguno" : string(nash), 50),
+               "  Pareto: ", pareto_optimos(juego))
+   end
+   ~~~~
+
+## Estrategias mixtas
+
+Si en cara o cruz no hay equilibrio en acciones puras, ¿qué debe hacer un jugador? Cualquiera que haya jugado lo sabe: ser **impredecible**. Si elige al azar, cara o cruz con probabilidad $\frac{1}{2}$, el rival no puede aprovecharse de él.
+
+!!!def:#mixta Estrategia mixta
+   Una **estrategia mixta** de un jugador es una distribución de probabilidad sobre sus acciones: el jugador sortea qué acción juega. Con dos jugadores, si el 1 juega la estrategia mixta $\mathbf{x}$ (un vector de probabilidades sobre las filas) y el 2 la $\mathbf{y}$ (sobre las columnas), y los sorteos son independientes, sus **pagos esperados** son
+   $$U_1(\mathbf{x}, \mathbf{y}) = \sum_{i, j} x_i\, y_j\, A_{ij} = \mathbf{x}^\top A\, \mathbf{y}, \qquad U_2(\mathbf{x}, \mathbf{y}) = \mathbf{x}^\top B\, \mathbf{y}$$
+   Una acción pura es el caso particular en que una probabilidad vale $1$. El **soporte** de una estrategia mixta es el conjunto de las acciones que juega con probabilidad positiva.
+
+El equilibrio de Nash ([[#nash]]) se extiende sin cambios a las estrategias mixtas: un par $(\mathbf{x}^*, \mathbf{y}^*)$ es un equilibrio si ningún jugador puede aumentar su pago **esperado** cambiando él solo de estrategia. Y con esta extensión, el problema de la existencia desaparece:
+
+!!!teorema:#teorema-nash Teorema de Nash (1950)
+   Todo juego con un número finito de jugadores y de acciones tiene al menos un equilibrio de Nash en estrategias mixtas^[La demostración de Nash usa el teorema del punto fijo de Brouwer (o el de Kakutani). No es constructiva: dice que el equilibrio existe, no cómo encontrarlo. De hecho, calcular un equilibrio de Nash es un problema difícil en general, de una clase de complejidad propia (PPAD) [@daskalakis2006].].
+
+### Cómo se calcula: la indiferencia
+
+La clave para calcular los equilibrios mixtos es una observación sencilla. Si en un equilibrio el jugador 1 juega dos acciones con probabilidad positiva, las dos tienen que darle **el mismo pago esperado**: si una diera más, le convendría jugar solo esa. Por tanto:
+
+!!!teorema:#indiferencia Principio de indiferencia
+   En un equilibrio de Nash mixto, todas las acciones del soporte de un jugador le dan el **mismo** pago esperado (contra la estrategia del otro), y ninguna acción fuera del soporte le da más.
+
+Lo curioso es lo que se deduce: la estrategia de cada jugador en el equilibrio está determinada por los pagos **del otro**, porque es la que deja **al otro** indiferente.
+
+!!!ejemplo:#ej-batalla El equilibrio mixto de la batalla de los sexos
+   Sea $y$ la probabilidad con que el jugador 2 elige fútbol. Los pagos esperados del jugador 1 son $2y$ si elige fútbol y $1 \cdot (1 - y)$ si elige teatro. Para que el jugador 1 esté dispuesto a mezclar, tienen que ser iguales: $2y = 1 - y$, es decir, $y = \frac{1}{3}$. Del mismo modo, si $x$ es la probabilidad de que el jugador 1 elija fútbol, el jugador 2 está indiferente si $x = 2(1 - x)$, es decir, $x = \frac{2}{3}$. Cada uno va a su plan preferido con probabilidad $\frac{2}{3}$, y el pago esperado de cada uno es $\frac{2}{3}$: **peor que cualquiera de los dos equilibrios puros**, porque con probabilidad $\frac{5}{9}$ acaban cada uno en un sitio.
+
+Esto da un algoritmo para juegos pequeños: probar todos los soportes posibles y resolver, para cada uno, las ecuaciones de indiferencia.
+
+!!!alg:#soportes Enumeración de soportes
+   Para cada par de soportes $S_1$ (acciones del jugador 1) y $S_2$ (del jugador 2), del mismo tamaño $k$:
+   1. Buscar una estrategia $\mathbf{y}$ con soporte $S_2$ que deje al jugador 1 indiferente entre las acciones de $S_1$: $\sum_{j \in S_2} A_{ij}\, y_j = v_1$ para todo $i \in S_1$, con $\sum_j y_j = 1$ (un sistema lineal de $k + 1$ ecuaciones con $k + 1$ incógnitas). Igual para $\mathbf{x}$, con la matriz $B$.
+   2. Si las dos soluciones existen y son probabilidades válidas ($\ge 0$), y ninguna acción **fuera** de los soportes da más que $v_1$ (o $v_2$), $(\mathbf{x}, \mathbf{y})$ es un equilibrio de Nash.
+
+El número de pares de soportes crece exponencialmente con el número de acciones, así que solo sirve para juegos pequeños^[Para juegos de dos jugadores hay algoritmos mejores, como el de Lemke-Howson [@lemke1964], aunque también son exponenciales en el peor caso.]. Con soportes de tamaño $1$, el algoritmo encuentra los equilibrios puros.
+
+!!!code: Pruébalo: los tres equilibrios de la batalla de los sexos
+   `nash_mixto` aplica la enumeración de soportes y devuelve cada equilibrio como `(x, y, pagos)`. La batalla de los sexos tiene tres: los dos puros y el mixto del [[#ej-batalla]]. La figura muestra el principio de indiferencia: los pagos esperados del jugador 1 con cada una de sus acciones, según la probabilidad $y$ con que el jugador 2 elige fútbol. Solo en el cruce, $y = \frac{1}{3}$, le da igual qué hacer y puede mezclar; a la izquierda su mejor respuesta es teatro, y a la derecha, fútbol. `pago_esperado` calcula $\mathbf{x}^\top A\, \mathbf{y}$ y $\mathbf{x}^\top B\, \mathbf{y}$.
+
+   ~~~~ Julia live
+   bs = batalla_sexos()
+   for (x, y, u) in nash_mixto(bs)
+       println("x = ", round.(x, digits = 3), "   y = ", round.(y, digits = 3), "   pagos = ", round.(u, digits = 3))
+   end
+   ys = 0:0.01:1
+   futbol = [pago_esperado(bs, [1, 0], [y, 1 - y])[1] for y in ys]     # el 1 elige fútbol
+   teatro = [pago_esperado(bs, [0, 1], [y, 1 - y])[1] for y in ys]     # el 1 elige teatro
+   dibujar_curvas(["el 1 elige fútbol" => futbol, "el 1 elige teatro" => teatro]; x = ys,
+                  xlabel = "y = P(el jugador 2 elige fútbol)", ylabel = "pago esperado del jugador 1",
+                  titulo = "Indiferencia: el cruce está en y = 1/3")
+   ~~~~
+
+### Una interpretación evolutiva: halcones y palomas
+
+¿Qué significa en la práctica una estrategia mixta? ¿Tira la gente dados para decidir? Una respuesta más convincente viene de la biología^[{@maynardsmith1973}. Introdujeron la [estrategia evolutivamente estable](https://es.wikipedia.org/wiki/Estrategia_evolutivamente_estable) y llevaron la teoría de juegos a la biología evolutiva.]. Imaginemos una población grande de animales que compiten por recursos de valor $V$. Cuando dos se encuentran, cada uno se comporta como **halcón** (pelea hasta ganar o salir herido) o como **paloma** (amenaza, pero se retira si el otro pelea). Dos halcones pelean: cada uno gana con probabilidad $\frac{1}{2}$ y la pelea cuesta $C$ al que pierde; un halcón se lo lleva todo frente a una paloma; dos palomas se lo reparten. Si $C > V$, ninguna de las dos conductas es la mejor siempre: en una población de palomas, un halcón vive estupendamente; en una población de halcones, las palomas, que no se hieren, están mejor.
+
+El equilibrio mixto da a halcón la probabilidad $\frac{V}{C}$ (compruébalo con el principio de indiferencia), y tiene una lectura **poblacional**: en vez de que cada animal sortee, una fracción $\frac{V}{C}$ de la población son halcones y el resto palomas. Si las conductas se heredan y los que obtienen más pago se reproducen más, la proporción de halcones evoluciona según la **dinámica de replicadores**: una conducta crece si su pago medio contra la población supera la media de todos,
+$$p_i \leftarrow p_i + h\, p_i\, \big( (A\,\mathbf{p})_i - \mathbf{p}^\top A\, \mathbf{p} \big)$$
+donde $p_i$ es la proporción de la población con la conducta $i$ y $h$ es un paso pequeño (el argumento `paso` de `replicadores`, $0{,}1$ por defecto); el equilibrio mixto es el punto al que la población vuelve si se la aparta de él.
+
+!!!code: Pruébalo: la evolución de halcones y palomas
+   Con $V = 4$ y $C = 6$, `nash_mixto` encuentra el equilibrio simétrico con halcón $= \frac{2}{3} = \frac{V}{C}$ (y los dos asimétricos, que en una población no tienen sentido: no se puede saber de antemano quién será el halcón). `replicadores` simula la dinámica desde varias poblaciones iniciales: todas acaban con dos tercios de halcones. Cambia el coste de las peleas, `halcon_paloma(V = 4, C = 12)`: ¿qué proporción de halcones esperas?
+
+   ~~~~ Julia live
+   hp = halcon_paloma(V = 4, C = 6)
+   mostrar_juego(hp)
+   for (x, y, u) in nash_mixto(hp)
+       println("x = ", round.(x, digits = 3), "   y = ", round.(y, digits = 3))
+   end
+   curvas = ["empieza con $(round(Int, 100p)) % de halcones" => replicadores(hp, [p, 1 - p]; generaciones = 80)[:, 1]
+             for p in [0.05, 0.3, 0.9, 0.99]]
+   dibujar_curvas(curvas; x = 0:80, xlabel = "generación", ylabel = "proporción de halcones",
+                  umbral = 2/3, titulo = "Dinámica de replicadores (V = 4, C = 6)")
+   ~~~~
+
+## Juegos de suma cero
+
+En el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html) estudiamos juegos de **competición pura**, como el tres en raya o el ajedrez, en los que lo que gana un jugador lo pierde el otro.
+
+!!!def:#suma-cero Juego de suma cero
+   Un juego de dos jugadores es de **suma cero** si $u_1 + u_2 = 0$ en todos los resultados, es decir, $B = -A$. Basta con la matriz $A$ de pagos del jugador 1, que quiere **maximizarlos**, mientras que el 2 quiere **minimizarlos**. (Si la suma es una constante distinta de cero, el juego es equivalente.)
+
+Allí resolvíamos los juegos con el [algoritmo minimax](../Incertidumbre/index.html#juegos_con_adversario/el_algoritmo_minimax): el jugador MAX elige la jugada que maximiza el valor suponiendo que MIN responderá con la que lo minimiza. Esos juegos eran **secuenciales** y con **información perfecta**: cada jugador ve la jugada del otro antes de mover. En ellos basta con estrategias **puras**: el minimax hacia atrás desde las hojas encuentra la mejor jugada en cada posición^[E. Zermelo demostró en 1913 que en el ajedrez (y en cualquier juego finito de dos jugadores con información perfecta) o bien uno de los jugadores puede forzar la victoria, o bien los dos pueden forzar las tablas. Lo que no se sabe es cuál de los tres casos es.]. Pero cara o cruz o piedra-papel-tijera son **simultáneos**: no se ve la jugada del otro. Si el jugador 1 razona con acciones puras, lo que se asegura es su **maximin**, y lo que el 2 le concede como mucho, su **minimax**:
+$$\underline{v} = \max_i \min_j A_{ij} \;\le\; \overline{v} = \min_j \max_i A_{ij}$$
+En cara o cruz, $\underline{v} = -1$ y $\overline{v} = 1$: con acciones puras, el que tiene que decidir primero (o el que es predecible) pierde. Con estrategias mixtas, el hueco desaparece:
+
+!!!teorema:#minimax Teorema minimax (von Neumann, 1928)
+   En todo juego finito de suma cero de dos jugadores, con estrategias mixtas,
+   $$\max_{\mathbf{x}} \min_{\mathbf{y}} \mathbf{x}^\top A\, \mathbf{y} \;=\; \min_{\mathbf{y}} \max_{\mathbf{x}} \mathbf{x}^\top A\, \mathbf{y} \;=\; v$$
+   El número $v$ es el **valor** del juego: el jugador 1 tiene una estrategia que le asegura al menos $v$ haga lo que haga el 2, y el 2 tiene una que le asegura no pagar más de $v$^[{@vonneumann1928}: el artículo con el que nace la teoría de juegos. Ver [Teorema minimax](https://es.wikipedia.org/wiki/Teorema_minimax).]. Las estrategias que lo consiguen forman un equilibrio de Nash.
+
+En los juegos de suma cero, por tanto, el equilibrio de Nash tiene una justificación muy sólida: jugarlo es lo más seguro, porque protege contra el peor rival posible, y no hace falta suponer nada sobre él. Es la misma idea del minimax secuencial, llevada a los juegos simultáneos. El valor y las estrategias óptimas se calculan resolviendo un problema de **programación lineal**^[Maximizar $v$ sujeto a $\mathbf{x}^\top A_{\cdot j} \ge v$ para toda columna $j$, $\sum_i x_i = 1$, $\mathbf{x} \ge 0$. La relación entre el teorema minimax y la dualidad de la programación lineal la observó el propio von Neumann en 1947. La librería usa la enumeración de soportes, que basta para juegos pequeños.].
+
+!!!code: Pruébalo: el valor de un juego de suma cero
+   `valor_suma_cero` devuelve el valor del juego y las estrategias óptimas de los dos jugadores. En piedra-papel-tijera y en cara o cruz son las uniformes, con valor $0$, como era de esperar. El tercer juego es un penalti: el pago es la probabilidad de gol, que el lanzador quiere maximizar y el portero minimizar; el lanzador marca más si el portero se tira al lado equivocado, y su chut a la derecha es más difícil de parar (si el portero acierta, $0{,}70$ frente a $0{,}58$)^[Los números son, redondeados, las frecuencias de gol de cada combinación que midió {@palacioshuerta2003} en unos $1400$ penaltis de ligas europeas (como los recogen {@easley2010, fig. 6.16}). Encontró además que lanzadores y porteros mezclan sus lados casi exactamente como predice el teorema minimax.]. Con acciones puras, el lanzador solo se asegura un $70\,\%$ de goles; mezclando, el valor del juego. Observa también que el lanzador no chuta siempre a su lado bueno: si lo hiciera, el portero se tiraría siempre a ese lado.
+
+   ~~~~ Julia live
+   for juego in [piedra_papel_tijera(), cara_cruz()]
+       r = valor_suma_cero(juego)
+       println(rpad(juego.nombre, 24), "valor = ", round(r.valor, digits = 3), "   x = ", round.(r.x, digits = 3),
+               "   y = ", round.(r.y, digits = 3))
+   end
+   # Filas: el lanzador chuta a su izquierda o a su derecha; columnas: el portero se tira a ese lado
+   penalti = juego_normal([:izquierda, :derecha], [:izquierda, :derecha], [0.58 0.95; 0.93 0.70]; nombre = "\nPenalti")
+   mostrar_juego(penalti)
+   r = valor_suma_cero(penalti)
+   println("maximin con acciones puras: ", maximum(minimum(penalti.A, dims = 2)))
+   println("minimax con acciones puras: ", minimum(maximum(penalti.A, dims = 1)))
+   println("valor del juego:            ", round(r.valor, digits = 3))
+   println("el lanzador chuta a la derecha con probabilidad ", round(r.x[2], digits = 3),
+           "; el portero se tira a la derecha con probabilidad ", round(r.y[2], digits = 3))
+   ~~~~
+
+## Juegos repetidos: la evolución de la cooperación
+
+En el dilema del prisionero, la racionalidad individual lleva a la traición mutua. Pero muchas interacciones reales no ocurren una sola vez: los vecinos, los socios comerciales o los routers de una red **se vuelven a encontrar**. Cuando el juego se repite, lo que hago hoy puede tener consecuencias mañana: si traiciono, el otro puede vengarse; si coopero, puede corresponderme. Es la **sombra del futuro**.
+
+!!!def:#repetido Juego repetido y estrategia
+   En un **juego repetido**, los mismos jugadores juegan el mismo juego (la **etapa**) varias veces, y en cada ronda conocen lo que se jugó en las anteriores. El pago total es la suma de los pagos de las rondas. Una **estrategia** del juego repetido es una regla que decide la acción de cada ronda **en función del historial** de jugadas de los dos.
+
+Hay una sutileza. Si el número de rondas es **conocido**, en la última no hay futuro que proteger, así que los dos traicionan; sabiéndolo, en la penúltima tampoco merece la pena cooperar, y así hacia atrás hasta la primera ronda: el único equilibrio es traicionar siempre. Es el mismo razonamiento **hacia atrás** del minimax, y su conclusión es tan lógica como poco realista. Si el número de rondas es **desconocido** (en cada ronda hay una probabilidad de que haya otra), el razonamiento hacia atrás no puede empezar, y la cooperación sostenida por la amenaza de represalias sí puede ser un equilibrio^[Es el llamado **teorema popular** (*folk theorem*): en un juego repetido indefinidamente con jugadores suficientemente pacientes, casi cualquier resultado que dé a cada jugador más de lo que se asegura aunque los demás se empeñen en castigarle (su pago minimax; en el dilema, $P = 1$) puede sostenerse como equilibrio. El problema deja de ser si la cooperación es posible y pasa a ser cuál de los muchos equilibrios se alcanza.].
+
+En la práctica, la pregunta interesante no es qué es un equilibrio, sino **qué estrategia funciona bien** frente a una población variada de rivales. Estas son algunas de las más estudiadas:
+
+| Estrategia | Regla | Amable | Vengativa | Indulgente |
+|---|---|:---:|:---:|:---:|
+| `siempre_coopera` | coopera siempre | sí | no | — |
+| `siempre_traiciona` | traiciona siempre | no | — | no |
+| `toma_y_daca` (*tit for tat*) | empieza cooperando y luego repite la última jugada del rival | sí | sí | sí |
+| `rencorosa` (*grim trigger*) | coopera hasta la primera traición del rival; desde entonces, traiciona siempre | sí | sí | no |
+| `toma_y_daca_generosa` | como toma y daca, pero perdona una traición con probabilidad $0{,}1$ | sí | sí | mucho |
+| `pavlov` (gana-sigue, pierde-cambia) | repite su jugada si el rival cooperó; si no, cambia | sí | sí | sí |
+| `al_azar` | coopera o traiciona al azar | — | — | — |
+
+Una estrategia es **amable** si nunca es la primera en traicionar, **vengativa** si responde a una traición, e **indulgente** si vuelve a cooperar después de vengarse.
+
+!!!code: Pruébalo: partidas del dilema iterado
+   En la librería, una estrategia es una función `(mis_jugadas, sus_jugadas, rng) -> :C o :D`, igual que los agentes de los capítulos anteriores eran funciones de su percepción. `partida_repetida` enfrenta a dos estrategias durante `rondas` rondas y devuelve los puntos de cada una y las jugadas. Toma y daca nunca gana una partida (como mucho empata), pero contra quien coopera obtiene el máximo y contra quien traiciona pierde poco. Pavlov, en cambio, se deja explotar una ronda de cada dos por quien traiciona siempre: tras perder, cambia a cooperar. Escribe tu propia estrategia: por ejemplo, una que traicione cada diez rondas.
+
+   ~~~~ Julia live
+   function mostrar_partida(e1, e2; rondas = 200, ver = 20, ruido = 0.0)
+       r = partida_repetida(e1, e2; rondas, ruido)
+       println(rpad(string(e1), 22), join(r.jugadas[1][1:ver]), "...  ", r.puntos[1])
+       println(rpad(string(e2), 22), join(r.jugadas[2][1:ver]), "...  ", r.puntos[2], "\n")
+   end
+   mostrar_partida(toma_y_daca, siempre_traiciona)
+   mostrar_partida(toma_y_daca, siempre_coopera)
+   mostrar_partida(rencorosa, al_azar)
+   mostrar_partida(toma_y_daca, al_azar)
+   mostrar_partida(pavlov, siempre_traiciona)
+   ~~~~
+
+### Los torneos de Axelrod
+
+En 1980, el politólogo [Robert Axelrod](https://es.wikipedia.org/wiki/Robert_Axelrod) invitó a expertos en teoría de juegos de varias disciplinas a enviar programas que jugaran el dilema iterado. Cada programa jugó contra todos los demás (y contra sí mismo y contra uno que jugaba al azar) partidas de $200$ rondas, con los mismos pagos que usamos aquí. Ganó el programa **más corto** de los $14$ presentados: **toma y daca**, enviado por el psicólogo Anatol Rapoport. Axelrod publicó los resultados y organizó un segundo torneo, al que se presentaron $62$ programas, muchos diseñados expresamente para vencer a toma y daca. Volvió a ganar toma y daca^[{@axelrod1980a} y {@axelrod1980b}, y el libro [*The Evolution of Cooperation*](https://es.wikipedia.org/wiki/La_evoluci%C3%B3n_de_la_cooperaci%C3%B3n) [@axelrod1984], muy legible sin conocimientos técnicos.].
+
+!!!code: Pruébalo: un torneo de Axelrod
+   `torneo_axelrod` enfrenta a todas las estrategias entre sí (incluida cada una contra sí misma), con $200$ rondas, y las ordena por sus puntos medios por partida. En nuestro pequeño torneo **no gana toma y daca, sino la rencorosa**. La matriz explica por qué: las dos obtienen $600$ puntos contra todas las amables y lo mismo ($199$) contra la que siempre traiciona, y la diferencia está en la partida contra `al_azar`. La rencorosa, a la primera traición del aleatorio, traiciona para siempre y le saca $637$ puntos; toma y daca va repitiendo sus jugadas al azar y se queda en $436$ (no son los números de las partidas de arriba: en el torneo cada partida usa su propia semilla, y el aleatorio juega otra secuencia). Sin el jugador aleatorio, las dos empatan. El ganador de un torneo depende de **quién más juega**.
+
+   ~~~~ Julia live
+   estrategias = ["siempre coopera" => siempre_coopera, "siempre traiciona" => siempre_traiciona,
+                  "toma y daca" => toma_y_daca, "rencorosa" => rencorosa,
+                  "toma y daca generosa" => toma_y_daca_generosa, "pavlov" => pavlov, "al azar" => al_azar]
+   t = torneo_axelrod(estrategias)
+   for (k, r) in enumerate(t.clasificacion)
+       println(k, ". ", rpad(r.estrategia, 22), round(r.puntos, digits = 1))
+   end
+   println("\nPuntos de cada fila contra cada columna (en el orden de la lista):")
+   for (nombre, fila) in zip(t.nombres, eachrow(t.matriz))
+       println(rpad(nombre, 22), join(lpad.(round.(Int, fila), 6)))
+   end
+   println("\nSin el jugador aleatorio:")
+   for r in torneo_axelrod(estrategias[1:6]).clasificacion
+       println("   ", rpad(r.estrategia, 22), round(r.puntos, digits = 1))
+   end
+   ~~~~
+
+Que toma y daca ganara los torneos reales tampoco significa que sea "la mejor estrategia": no existe una estrategia óptima con independencia de los rivales. Lo que Axelrod encontró analizando los programas que funcionaban bien fueron cuatro rasgos comunes:
+
+* **Ser amable**: no ser nunca el primero en traicionar. Las ocho primeras estrategias del primer torneo eran amables.
+* **Ser vengativa**: responder a una traición, para que no salga gratis aprovecharse de ti.
+* **Ser indulgente**: volver a cooperar en cuanto el otro coopera, para no quedar atrapado en represalias sin fin.
+* **Ser clara**: un comportamiento sencillo y previsible, para que el otro entienda enseguida que lo que le conviene es cooperar.
+
+Y uno más, sorprendente: **no ser envidiosa**. Toma y daca no gana ninguna partida, pero obtiene buenos resultados contra casi todos; su éxito no consiste en vencer al rival, sino en conseguir que el rival coopere.
+
+### Errores y ruido
+
+En los torneos de Axelrod las jugadas se ejecutaban sin errores. En el mundo real, un mensaje se pierde, un gesto se malinterpreta, un agente se equivoca. Con **ruido**, la rencorosa se vuelve una estrategia peligrosa (un solo error la hace traicionar para siempre) y toma y daca tiene un problema serio: si uno de los dos traiciona por error, el otro se venga, el primero se venga de la venganza... y quedan atrapados en un **eco de represalias**, alternando traiciones, hasta que otro error los saque de él.
+
+!!!code: Pruébalo: el torneo con ruido
+   Repetimos el torneo con `ruido = 0.05`: cada jugada se cambia por la contraria con probabilidad $0{,}05$. Observa la partida de toma y daca contra sí misma: cada error provoca traiciones que rebotan de una a otra, y en cuanto coinciden dos, quedan atrapadas en la traición mutua (`DDDD...`) hasta que otro error las saque. La generosa, en cambio, perdona y vuelve enseguida a cooperar. La clasificación cambia mucho: `siempre traiciona` sube a la segunda posición (el ruido castiga sobre todo a las que basaban su éxito en la cooperación), `toma y daca` cae, y las que perdonan sin esperar a que el otro coopere (la generosa, y pavlov, que tras una traición mutua vuelve a cooperar) pasan por delante de ella. La rencorosa aguanta arriba por un motivo poco edificante: tras el primer error se convierte, en la práctica, en "siempre traiciona", aunque al menos empieza cooperando. Prueba otras semillas y otros niveles de ruido: el orden de las de en medio cambia de una semilla a otra.
+
+   ~~~~ Julia live
+   mostrar_partida(toma_y_daca, toma_y_daca; ruido = 0.05, ver = 60)
+   mostrar_partida(toma_y_daca_generosa, toma_y_daca_generosa; ruido = 0.05, ver = 60)
+   t_ruido = torneo_axelrod(estrategias; ruido = 0.05)
+   println("Con ruido 0,05:")
+   for (k, r) in enumerate(t_ruido.clasificacion)
+       println(k, ". ", rpad(r.estrategia, 22), round(r.puntos, digits = 1))
+   end
+   ~~~~
+
+### La evolución de las estrategias
+
+Axelrod llevó el torneo un paso más allá, con una idea que ya hemos usado con los halcones y las palomas: una **población** de estrategias en la que las que obtienen más puntos se reproducen más. En cada generación, la proporción de cada estrategia crece en proporción a su puntuación media **contra la población actual** (una **dinámica ecológica**, que es la de replicadores aplicada a las estrategias del juego repetido). Así, una estrategia que vive de explotar a las ingenuas prospera mientras haya ingenuas, pero se hunde cuando se acaban.
+
+!!!code: Pruébalo: la evolución de la población
+   `evolucion_poblacion` parte de una población con la misma proporción de las siete estrategias. Sin ruido (izquierda), `siempre traiciona` y `al azar` pierden terreno desde la primera generación y en unas $20$ se **extinguen**; quedan solo las amables, que entre sí cooperan siempre y obtienen todas lo mismo. Con ruido (derecha), la historia es otra: `siempre traiciona` y la rencorosa crecen al principio, mientras hay ingenuas de las que aprovecharse, pero se hunden cuando estas desaparecen, y la que mejor resiste los errores, la **generosa**, acaba dominando la población. Cambia las proporciones iniciales: ¿qué pasa si al principio hay un $90\,\%$ de traidores?
+
+   ~~~~ Julia live
+   nombres = first.(estrategias)
+   h = evolucion_poblacion(estrategias, ones(7); generaciones = 60)
+   h_ruido = evolucion_poblacion(estrategias, ones(7); generaciones = 60, ruido = 0.05)
+   println("Proporciones finales sin ruido: ", join(["$n: $(round(p, digits = 3))" for (n, p) in zip(nombres, h[end, :])], ", "))
+   println("Proporciones finales con ruido: ", join(["$n: $(round(p, digits = 3))" for (n, p) in zip(nombres, h_ruido[end, :])], ", "))
+   juntar(dibujar_curvas([n => h[:, k] for (k, n) in enumerate(nombres)]; x = 0:60, xlabel = "generación",
+                         ylabel = "proporción", titulo = "Sin ruido"),
+          dibujar_curvas([n => h_ruido[:, k] for (k, n) in enumerate(nombres)]; x = 0:60, xlabel = "generación",
+                         ylabel = "proporción", titulo = "Con ruido 0,05"))
+   ~~~~
+
+La lección de fondo no es "coopera siempre" ni "traiciona siempre": es que **la estructura de la interacción** (si se repite o no, si los agentes se reconocen entre rondas, si hay errores, quién más hay en la población) determina qué conducta es la buena mucho más que las "personalidades" de los agentes. Y que la cooperación puede **surgir** entre agentes egoístas sin una autoridad que la imponga, si se van a volver a encontrar.
+
+## Coaliciones
+
+Hasta aquí, cada agente actuaba por su cuenta. Pero muchas veces los agentes pueden **aliarse**: varias empresas forman un consorcio para optar a un contrato, unos robots con capacidades distintas se agrupan para una tarea que ninguno puede hacer solo, unos partidos forman un gobierno. Las preguntas son ahora qué grupos se forman y, sobre todo, **cómo se reparte** lo que el grupo consigue.
+
+!!!def:#coalicion Juego de coalición
+   Un **juego de coalición** (o cooperativo con utilidad transferible) está formado por un conjunto $N$ de $n$ jugadores y una **función característica** $v$ que da, para cada **coalición** $S \subseteq N$, el valor $v(S)$ que sus miembros pueden conseguir juntos (con $v(\emptyset) = 0$). Ese valor se puede repartir entre ellos como quieran. El juego es **superaditivo** si unir dos coaliciones disjuntas nunca resta: $v(S \cup T) \ge v(S) + v(T)$; entonces lo más productivo es la **gran coalición** $N$, y la cuestión es cómo repartir $v(N)$.
+
+Un reparto razonable debería dar a cada jugador algo relacionado con lo que **aporta**. Pero lo que aporta un jugador depende de con quién esté: la aportación del único programador de un equipo de diseñadores es enorme; la del tercer programador de un equipo que ya tiene dos, pequeña. La idea de Shapley es promediar sobre todas las formas posibles de formar el equipo.
+
+!!!def:#shapley Valor de Shapley
+   Imaginemos que los jugadores se van uniendo a la gran coalición de uno en uno, en un orden al azar, y que cada uno recibe su **contribución marginal**: lo que aumenta el valor al llegar él. El **valor de Shapley** del jugador $i$ es su contribución marginal **media** sobre los $n!$ órdenes posibles:
+   $$\varphi_i = \frac{1}{n!} \sum_{\text{órdenes } \pi} \Big( v\big(P_i^\pi \cup \{i\}\big) - v\big(P_i^\pi\big) \Big)$$
+   donde $P_i^\pi$ es el conjunto de jugadores que llegan antes que $i$ en el orden $\pi$^[{@shapley1953}. Shapley recibió el premio Nobel de Economía en 2012. Ver [Valor de Shapley](https://es.wikipedia.org/wiki/Valor_de_Shapley).].
+
+!!!teorema:#axiomas-shapley Caracterización del valor de Shapley
+   El valor de Shapley es el **único** reparto que cumple estas cuatro propiedades:
+   * **Eficiencia**: se reparte todo, $\sum_i \varphi_i = v(N)$.
+   * **Simetría**: dos jugadores que aportan lo mismo a cualquier coalición reciben lo mismo.
+   * **Jugador nulo**: un jugador que no aporta nada a ninguna coalición recibe $0$.
+   * **Aditividad**: si se juegan dos juegos, el reparto de la suma es la suma de los repartos.
+
+Es el mismo reparto que, en el capítulo de [Explicabilidad y Equidad](../Explicabilidad_Equidad/index.html#explicaciones_locales/valores_de_shapley), usamos para repartir una predicción entre las características de un ejemplo: allí los jugadores son las características y el valor de una coalición, la predicción media cuando solo se conocen las suyas.
+
+!!!ejemplo:#guantes El juego de los guantes
+   Ana tiene un guante izquierdo; Berta y Carlos, uno derecho cada uno. Un par de guantes vale $1$ y un guante suelto no vale nada, así que $v(S) = 1$ si $S$ contiene a Ana y a alguno de los otros dos, y $0$ en otro caso. En los $3! = 6$ órdenes de llegada, Ana aporta $1$ cuando llega segunda o tercera (en $4$ de ellos) y Berta solo cuando llega justo después de Ana estando Carlos fuera (en $1$, el orden Ana, Berta, Carlos). Por tanto, $\varphi_{Ana} = \frac{4}{6} = \frac{2}{3}$ y $\varphi_{Berta} = \varphi_{Carlos} = \frac{1}{6}$. Lo escaso vale más: los dos guantes derechos compiten entre sí por el único izquierdo.
+
+!!!code: Pruébalo: repartir el valor de un proyecto
+   Cuatro agentes con habilidades distintas pueden desarrollar una aplicación: Ana y Carlos programan, Berta diseña y Dani vende (es la única que conoce a los clientes). Sin alguien que programe no hay producto, y sin Dani no se vende nada: el proyecto vale $60$; el diseño de Berta lo mejora en $30$, y un segundo programador, en $10$. `valor_shapley(jugadores, v)` recorre los $4! = 24$ órdenes de llegada. Observa a Dani: sola no vale nada, $v(\{Dani\}) = 0$, pero se lleva más de la mitad, porque **sin ella ninguna coalición vale nada**. Al revés, cada programador recibe poco, porque el otro puede sustituirlo. Comprueba también el juego de los guantes del [[#guantes]], y prueba a añadir una segunda vendedora.
+
+   ~~~~ Julia live
+   habilidad = Dict(:ana => :programa, :carlos => :programa, :berta => :diseña, :dani => :vende)
+   function valor_proyecto(S)
+       programan = count(a -> habilidad[a] == :programa, S)
+       (programan == 0 || !(:dani in S)) && return 0.0     # sin producto o sin clientes, nada
+       valor = 60.0
+       :berta in S && (valor += 30)                          # el diseño mejora el producto
+       programan == 2 && (valor += 10)                       # dos programadores, algo más
+       return valor
+   end
+   φ = valor_shapley([:ana, :berta, :carlos, :dani], valor_proyecto)
+   for a in [:ana, :berta, :carlos, :dani]
+       println(rpad(a, 8), "v({", a, "}) = ", valor_proyecto(Set([a])), "    Shapley = ", round(φ[a], digits = 2))
+   end
+   println("suma = ", sum(values(φ)), "  = v(todos) = ", valor_proyecto(Set([:ana, :berta, :carlos, :dani])))
+   println("\nGuantes: ", valor_shapley([:ana, :berta, :carlos], S -> :ana in S && length(S) >= 2 ? 1.0 : 0.0))
+   ~~~~
+
+El valor de Shapley tiene aplicaciones lejos de los juegos: el **índice de Shapley-Shubik** mide el poder de cada partido en un parlamento (que no es proporcional a sus escaños), y en aprendizaje automático, el método **SHAP** explica la predicción de un modelo repartiéndola entre los atributos del ejemplo como si fueran jugadores de una coalición^[{@lundberg2017}. Como calcular el valor exacto exige recorrer todas las coaliciones, se estima por muestreo.]. Que un reparto sea justo no garantiza que sea **estable**: otra cuestión es si a algún grupo le conviene separarse de la gran coalición y trabajar por su cuenta. Los repartos que ningún grupo puede mejorar separándose forman el **núcleo** (*core*) del juego, que puede estar vacío.
+
+## Organizaciones: jerarquías, mercados y redes
+
+Una coalición es un acuerdo **puntual**: se forma para un proyecto y se deshace al terminarlo. Pero cuando un sistema tiene muchos agentes que trabajan juntos mucho tiempo, no tiene sentido negociar cada vez quién hace qué y quién habla con quién: el sistema se **organiza**, como lo hace una empresa, un hospital o un ejército.
+
+!!!def:#organizacion Organización
+   Una **organización** de un sistema multiagente es una estructura **persistente** que restringe y guía la interacción de sus agentes. Se describe por:
+   * los **roles**: los papeles que hay que desempeñar (gestor, contratista, vigilante...), con sus responsabilidades, independientemente de qué agente concreto los desempeñe;
+   * los **grupos** y las **relaciones** entre los roles: quién tiene **autoridad** sobre quién y quién se **comunica** con quién;
+   * las **normas**: lo que un agente, por el rol que desempeña, está **obligado** a hacer, tiene **permitido** o tiene **prohibido** ^[Un modelo muy usado es AGR (*Agente-Grupo-Rol*), de {@ferber2003}: un agente desempeña roles dentro de grupos, y solo se comunica con los miembros de sus grupos. Otro, que añade objetivos y normas, es MOISE+ [@hubner2002].]
+
+Separar el **rol** del **agente** es la misma idea que separar la interfaz de la implementación: en el protocolo Contract Net del capítulo anterior, "gestor" y "contratista" son roles, y cualquier robot podría desempeñar el de gestor para una tarea y el de contratista para otra.
+
+Las organizaciones humanas, y también las artificiales, se apoyan en tres formas básicas de coordinación, que ya hemos ido viendo por separado en esta parte ^[La comparación entre mercados y jerarquías es de la economía de las organizaciones: {@williamson1975} (premio Nobel de Economía en 2009), que explica cuándo una empresa hace algo ella misma y cuándo lo compra fuera según los **costes de transacción**. La red como tercera forma es de {@powell1990}. Para los sistemas multiagente, {@horling2004} revisan jerarquías, holarquías, coaliciones, equipos, federaciones, mercados y sociedades.]:
+
+| Forma | Cómo se coordina | Qué hace falta saber | Ejemplo en el libro |
+|:---|:---|:---|:---|
+| **Jerarquía** | Por **autoridad**: un agente decide y los demás obedecen | El que decide necesita la información de todos sus subordinados | El reparto voraz centralizado; las capas de una arquitectura híbrida |
+| **Mercado** | Por **precios**: cada agente ofrece y el mejor precio gana | Cada agente solo conoce su propio coste | Contract Net, las subastas |
+| **Red** (o equipo) | Por **confianza** y **reciprocidad**: los agentes cooperan porque se van a volver a encontrar | Cada agente recuerda lo que han hecho los demás | El dilema iterado, el consenso |
+
+
+Ninguna es mejor en todo. Una jerarquía pura convierte al que decide en un **cuello de botella** (toda la información tiene que llegarle) y en un **punto único de fallo** (si cae, cae todo lo que hay debajo). Un mercado puro necesita muchos mensajes, porque cada decisión se pregunta a todos. Lo habitual son formas **mixtas**: una jerarquía de mercados, o un mercado entre equipos.
+
+!!!code: Pruébalo: un mercado plano o una jerarquía de mercados
+   Seis robots, tres a la izquierda del plano y tres a la derecha, y tareas al azar. En el **mercado plano**, un único gestor subasta cada tarea entre los seis robots con Contract Net. En la **jerarquía**, un jefe general reenvía cada tarea al jefe de su zona (izquierda o derecha), que la subasta solo entre sus tres robots. Reutilizamos `contract_net` de `Comunicacion.jl`. Para $100$ conjuntos de tareas, la media del coste total, del tiempo de finalización y de los mensajes.
+
+   ~~~~ Julia live
+   include("Comunicacion.jl")
+   bases = [(0.1, 0.1), (0.1, 0.5), (0.1, 0.9), (0.9, 0.1), (0.9, 0.5), (0.9, 0.9)]
+   zona(p) = p[1] < 0.5 ? 1 : 2                     # 1 = izquierda, 2 = derecha
+
+   function jerarquia(bases, tareas)
+       rutas = [eltype(tareas)[] for _ in bases]
+       mensajes = length(tareas)                     # el jefe general reenvía cada tarea a su zona
+       for z in 1:2                                  # y en cada zona, un mercado más pequeño
+           robots = findall(b -> zona(b) == z, bases)
+           suyas = filter(t -> zona(t) == z, tareas)
+           isempty(suyas) && continue
+           r = contract_net(bases[robots], suyas)
+           rutas[robots] = r.rutas
+           mensajes += r.mensajes
+       end
+       costes = [coste_ruta(b, r) for (b, r) in zip(bases, rutas)]
+       return (coste_total = sum(costes), tiempo = maximum(costes), mensajes = mensajes, rutas = rutas)
+   end
+
+   println("tareas   organización    coste total   tiempo   mensajes")
+   for n in [12, 30]
+       for (nombre, organizar) in ["mercado plano" => contract_net, "jerarquía" => jerarquia]
+           rs = [organizar(bases, tareas_al_azar(n; semilla = s)) for s in 1:100]
+           media(campo) = round(sum(getfield(r, campo) for r in rs) / 100, digits = 3)
+           println(lpad(n, 5), "    ", rpad(nombre, 16), rpad(media(:coste_total), 14), rpad(media(:tiempo), 9), media(:mensajes))
+       end
+   end
+   tareas = tareas_al_azar(30; semilla = 1)
+   juntar(dibujar_reparto(bases, contract_net(bases, tareas).rutas; titulo = "Mercado plano"),
+          dibujar_reparto(bases, jerarquia(bases, tareas).rutas; titulo = "Jerarquía por zonas"); columnas = 2)
+   ~~~~
+
+La jerarquía ahorra más del $40\,\%$ de los mensajes, a cambio de un coste total entre un $4$ y un $7\,\%$ mayor: una tarea cercana a la frontera entre zonas nunca llega al robot de la otra zona, aunque le cueste menos. Como efecto secundario, el tiempo de finalización baja, porque las zonas obligan a repartir el trabajo. Pero si cae el jefe de una zona, ninguna de sus tareas se asigna, aunque sus tres robots funcionen perfectamente.
+
+Las **normas** son la forma más barata de coordinarse, porque no necesitan ningún mensaje: se acuerdan al diseñar el sistema y cada agente las cumple por su cuenta.
+
+!!!ejemplo:#ley-social Una ley social
+   Unos robots se mueven por los pasillos de un almacén. Si cada uno planifica su camino por su cuenta, dos robots que van en sentidos opuestos por el mismo pasillo pueden chocar, y evitarlo negociando cada cruce exige muchos mensajes. Una norma tan sencilla como "**circula siempre por tu derecha**" elimina los choques frontales sin ninguna comunicación: restringe lo que cada robot puede hacer, pero a cambio hace que los planes de todos sean compatibles ^[{@shoham1995}. Demuestran que, en general, encontrar una ley social útil es un problema NP-completo.].
+
+Una norma así es, en el fondo, un **equilibrio de Nash** elegido de antemano: en el juego de "por qué lado circulo", circular los dos por la derecha y circular los dos por la izquierda son equilibrios (es el juego de **coordinación** de la tabla de juegos clásicos), y la norma solo dice cuál de los dos usar. Por eso las normas buenas se cumplen solas: a nadie le conviene saltárselas si los demás las cumplen.
+
+## La otra mirada: la emergencia
+
+En todo el capítulo hemos mirado los sistemas multiagente **de cerca**: unos pocos agentes racionales que se analizan unos a otros, buscan equilibrios, cooperan si se van a volver a encontrar y forman coaliciones. La otra mirada, la **colectiva**, es la de muchos agentes muy sencillos (sin objetivos, sin modelo de los demás, a veces sin decidir nada) que solo ven lo que tienen cerca, y de cuya interacción surgen comportamientos globales que nadie ha programado: una ciudad que se segrega aunque nadie lo desee, una bandada que se mueve como un solo animal, unas hormigas que encuentran el camino más corto o un atasco que retrocede aunque todos los coches avancen. Ya no se pregunta qué debe hacer cada agente, sino **qué hace el sistema**, y la herramienta para responder ya no es la teoría de juegos, sino la **simulación**. Es la **emergencia**, y la estudiaremos en el capítulo siguiente, [Sistemas Complejos y Emergencia](../Sistemas_Complejos/index.html).
+
+## Referencias
+
+<div class="referencias" data-lecturas="shoham2009,osborne1994,nisan2007,axelrod1984,wooldridge2009"></div>

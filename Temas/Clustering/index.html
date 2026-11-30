@@ -1,0 +1,487 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Algoritmos de Clustering
+
+
+
+
+
+![Densidad de los datos estimada con campanas de Gauss de anchura $h$: con $h$ pequeño, cada punto es casi su propia «montaña»; con $h$ grande, todo se funde en una. Cuántos grupos «hay» depende de la escala a la que se miren los datos.](./img/densidad_nucleos.gif align="right" width=300px)Un **algoritmo de clustering** tiene como objetivo agrupar los objetos de un dataset según su **similaridad**, de forma que los objetos que hay dentro de un grupo (**cluster**) sean más similares que aquellos que caen en grupos distintos. Ya presentamos esta tarea en [Modelos Básicos](../Modelos_Basicos/index.html#clustering_una_tarea_no_supervisada), junto con K-medias, y vimos que un mismo conjunto de datos admite agrupamientos distintos y razonables; en este capítulo la estudiamos a fondo.
+
+!!!side:#
+    Sobre las dificultades inherentes al problema, puede ser interesante [leer este blog](http://alexhwilliams.info/itsneuronalblog/2015/09/11/clustering1/).
+Desde un punto de vista intuitivo, este problema tiene un objetivo muy claro: agrupar adecuadamente un conjunto de datos no etiquetados. A pesar de que intuitivamente no parece ser una idea muy compleja y los humanos agrupamos por similaridad de forma natural, veremos primero que la noción de **clúster/agrupamiento** no puede ser definida con precisión, y es una de las causas por las que se ha propuesto un rango tan amplio de algoritmos de clustering y por qué parece que ninguno de ellos ofrece soluciones satisfactorias de forma general $^#$.
+
+![Los mismos $16$ puntos, agrupados con K-medias en $2$ y en $4$ grupos: los dos agrupamientos son razonables.](./img/ambiguedad_k2_k4.png width=720px)
+
+Para resolver este problema se han desarrollado muchos algoritmos que se diferencian entre sí según qué se entiende por cluster (que, en esencia, viene dado por cómo definimos que dos objetos son más o menos similares) y por la eficiencia computacional a la hora de conseguir la agrupación final.
+
+## Axiomatización del Clustering
+
+!!!side:#
+    A veces nos conformamos con algo que no llega a cumplir todas las propiedades de una **distancia/métrica**, por ejemplo con las **semimétricas**, que no exigen la desigualdad triangular (es lo que haremos aquí).
+Normalmente, para poder hablar de similaridad se suele acudir a algún tipo de **distancia** $^#$, con el fin de poder asociar la similitud de los objetos analizados con la distancia que hay entre ellos. Por ejemplo, si podemos describir el objeto por medio de un vector numérico de propiedades, es entonces habitual tratar con métricas vectoriales (como la **distancia euclídea**) para medir la similitud entre los objetos.
+
+!!!side:#
+    Obsérvese que no necesitamos la desigualdad triangular.
+!!!def:# Distancias
+   Sea $X = \{x_1,\dots , x_n\}$ sea un conjunto de datos. Una función $d:X × X → \mathbb{R}$ es una **función de distancia** si $^#$:
+   * $d(x_i , x_i) ≥ 0$ para todo $x_i ∈ X$.
+   * Para todo $x_i, x_j ∈ X$, $d(x_i, x_j ) > 0$ si y sólo si $x_i \neq x_j$ , y 
+   * Para todo $x_i, x_j ∈ X$, $d(x_i , x_j ) = d(x_j , x_i)$. 
+   
+
+!!!def:# $k$-Clustering
+   Un **$k$-Clustering**, $C = \{C_1, \dots, C_k\}$ de $X$ es una $k$-partición de $X$, es decir, $C_i ∩ C_j = ∅$ para $i \neq j$ y $∪_{i=1}^k C_i = X$. Un **clustering** de $X$ es un $k$-clustering de $X$ para algún $k ≥ 1$.
+   
+   Para $x, y ∈ X$ y un clustering $C$ de $X$, escribimos $x \sim_C y$ siempre que $x$ e $y$ estén en el mismo cluster del clustering $C$ y $x \nsim_C y$, en caso contrario.
+
+!!!def:# Función de Clustering
+   Una **función de clustering** para un dominio $X$ es una función $f$ que toma una función de distancia $d$ sobre $X$ y produce una partición de $X$.
+
+!!!side:#
+    Se puede ver una buena [introducción aquí](http://alexhwilliams.info/itsneuronalblog/2015/10/01/clustering2/).
+{@kleinberg2002} propone tres axiomas que destacan las características que debe presentar un problema de agrupamiento y que pueden considerarse buenas, independientemente del algoritmo utilizado, para encontrar la solución. Estos axiomas son $^#$ :
+
+* **Invarianza por escala**: Un algoritmo de clustering no debe dar resultados distintos si se aplica una escala al conjunto de puntos. Es decir, no depende de la escala del observador, sino de la relación intrínseca entre los puntos.
+
+![Si todas las distancias se multiplican por $2$, el agrupamiento no cambia.](./img/axioma_escala.png width=520px)
+
+!!!def:# Invarianza por Escala
+   Una función $f$ es **invariante por escala** si para cada función de distancia $d$ y $λ > 0$, $f(d) = f(λd)$ (donde $λd$ se define estableciendo, para cada par de puntos del dominio, $x$, $y$, como $λd(x, y) = λ \cdot d(x, y)$).
+
+* **Consistencia**: Un algoritmo de clustering no debe dar resultados distintos si las distancias dentro de cada clúster se reducen, o si las distancias entre clusters se aumentan.
+
+![Cada grupo se hace más compacto y los grupos se alejan entre sí: el agrupamiento no cambia.](./img/axioma_consistencia.png width=520px)
+
+!!!def:# Consistencia
+   Una función de distancia $d'$ es una **variante C-consistente** de $d$, si $d'(x, y) ≤ d(x, y)$ para todo $x \sim_C y$, y $d'(x, y) ≥ d(x, y)$ para todo $x \nsim_C y$.
+
+   Una función f es **consistente** si $f(d) = f(d')$ siempre que $d'$ sea una variante $f(d)$-consistente de $d$.
+
+* **Riqueza**: La función de agrupación debe ser lo suficientemente flexible como para producir cualquier partición/agrupación arbitraria del conjunto de datos de entrada. Es decir, no debe estar sesgado a producir ciertas agrupaciones y evitar otras.
+
+![Algunas particiones de $6$ puntos: para cada una debe haber una distancia con la que la función de clustering la produzca.](./img/axioma_riqueza.png width=420px)
+
+!!!def:# Riqueza
+   Una función $f$ es rica si para cada clustering $C$ de $X$, existe una función de distancia $d$ sobre $X$ tal que $f(d) = C$.
+
+El resultado más interesante del trabajo de Kleinberg es que, pese al claro carácter intuitivo de estos axiomas, no se puede construir una función de clustering que verifique los tres simultáneamente.
+
+La figura siguiente da la intuición de la demostración con $6$ puntos y tres funciones de distancia ($d_1$, $d_2$ y $\lambda d_2$, que aparece en dos recuadros: esa es la contradicción). Supongamos que $f$ cumple los tres axiomas y que, con una distancia $d_1$, pone cada punto en un grupo distinto. Por la **riqueza**, hay otra distancia $d_2$ con la que $f$ forma dos grupos, y por la **invarianza por escala**, $f(\lambda d_2)$ son esos mismos dos grupos para cualquier $\lambda > 0$. Pero si $\lambda$ es lo bastante grande, todas las distancias de $\lambda d_2$ son mayores que las de $d_1$; como con $d_1$ todos los pares de puntos están en grupos distintos, $\lambda d_2$ es una variante $f(d_1)$-consistente de $d_1$, y la **consistencia** obliga a que $f(\lambda d_2)$ vuelva a separar todos los puntos: dos respuestas distintas para la misma distancia.
+
+![Por qué no se pueden cumplir a la vez los tres axiomas (a escala: con $\lambda$ grande, todas las distancias de $\lambda d_2$ superan a las de $d_1$).](./img/imposibilidad.png width=640px)
+
+Y ya que los tres axiomas no pueden verificarse simultáneamente, se pueden diseñar algoritmos de clustering que violan uno de los axiomas mientras se verifican los otros dos. Kleinberg ilustra este punto con tres variantes de AGNES con la **conexión simple** (que veremos más abajo), que solo se diferencian en cuándo dejan de unir clústers:
+
+* **Condición de parada del $k$-cluster**: Dejar de unir clústers cuando ya hay $k$ clústers (viola el axioma de riqueza, ya que el algoritmo nunca devolvería un número de clusters diferente a $k$).
+
+![AGNES (conexión simple) parando cuando quedan $k = 2$ clusters: si los datos tienen tres grupos, une dos de ellos.](./img/parada_k.png width=520px)
+
+* **Condición de parada de la $r$-distancia**: Dejar de unir clústers cuando el par más cercano de ellos está más lejos que $r$ (viola la invarianza de escala, ya que cada clúster contendrá una sola instancia cuando la escala es grande, y un solo clúster con todos los datos cuando la escala es muy pequeña).
+
+![AGNES (conexión simple) parando cuando los clusters más cercanos están a más de $r$: los mismos datos, a otra escala, dan otro agrupamiento.](./img/parada_r.png width=520px)
+
+* **Condición de parada de la escala**: Dejar de unir clústers cuando el par de clústers más cercano está más lejos que una fracción $\alpha$ de la distancia máxima por pares (se satisface la invarianza de escala, pero se viola la consistencia).
+
+![AGNES (conexión simple) parando a distancia $r = \alpha \Delta$ ($\Delta$ = distancia máxima entre puntos): al alejar un grupo crece $\Delta$, y con ella $r$, y se unen los otros dos.](./img/parada_escala.png width=520px)
+
+(Con otras conexiones, como la completa o la media, la parada en $k$ clústers ya no es consistente.)
+
+## Clasificación de Algoritmos de Clustering
+
+Según la forma en que los clusters se relacionan entre sí y con los objetos del dataset, podemos establecer una primera división entre los diversos algoritmos existentes:
+
+* **Clustering Duro**: en el que cada punto debe pertenecer a un solo cluster (por lo que los clusters pasarían a ser algo así como una partición del dataset).
+* **Clustering Blando** (o **difuso**): en el que los puntos pertenecen a los clusters según un grado de confianza (o grado de pertenencia).
+
+Pero a veces también podemos encontrar una clasificación más fina atendiendo a cómo se relacionan con detalle:
+
+* **Partición estricta**: cada punto pertenece exactamente a un cluster.
+* **Partición estricta con outliers**: puede haber puntos que no pertenecen a ningún cluster (los outliers).
+* **Clustering con superposiciones**: un punto puede pertenecer a más de un cluster.
+* **Clustering Jerárquico**: Los clusters se ordenan jerárquicamente de forma que los puntos que pertenecen a un cluster también pertenecen a su cluster padre.
+
+## Algunos representantes
+
+Entre la diversidad de aproximaciones existentes en la literatura vamos a centrarnos en algunas de las más representativas. Concretamente, los algoritmos que veremos a continuación son: 
+
+* **K-medias**: modelo de centroides.
+* **DBSCAN**: modelo de densidad discreto.
+* **AGNES**: modelo jerárquico.
+* **Mezclas gaussianas**: modelo probabilístico, con un clustering blando.
+
+### K-medias
+
+![](./img/kmedias_pasos.gif width=300px align=right)El **algoritmo de $K$-medias** (**K-means**), que vimos en el capítulo anterior (Modelos Básicos), es el representante clásico de los modelos de centroides: fija de antemano el número $K$ de grupos y alterna entre asignar cada punto al centroide más cercano y recalcular cada centroide como la media de sus puntos, hasta que las asignaciones dejan de cambiar. Así minimiza (localmente) la **función potencial**, la suma de las distancias al cuadrado de cada punto a su centroide. Sus dos puntos débiles, que hay que elegir $K$ a priori y que el resultado depende de los centros iniciales, son la motivación de los algoritmos que vemos a continuación, que se basan en ideas distintas: la densidad de los puntos (DBSCAN) y la fusión progresiva de grupos (AGNES).
+
+!!!code: Pruébalo: elegir $K$ con el método del codo
+   Una forma experimental habitual de elegir $K$ es el **método del codo** [@thorndike1953]: se ejecuta K-medias con $K = 1, 2, 3, \dots$ (varias veces cada uno, porque depende de los centros iniciales) y se dibuja el potencial final medio. El potencial siempre baja al aumentar $K$ (con un centroide por punto valdría $0$), pero a partir del número "natural" de grupos baja mucho más despacio: ese "codo" de la curva sugiere el valor de $K$. Aquí, con $200$ puntos generados alrededor de $4$ centros, el codo está en $K = 4$. Con el [servidor del libro](../../Julia/Servidor/index.html) puedes modificarlo y ejecutarlo: cambia el número de centros o aumenta la dispersión de los puntos (el `0.8`), y observa cómo el codo se vuelve menos claro.
+
+   ~~~~ Julia live
+   include("Clust.jl")         # K-medias (de ML_Basicos.jl), codo, DBSCAN y AGNES
+   include("Vis.jl")    # dibujos (carga también Plots)
+   using Random
+
+   # 50 puntos alrededor de cada uno de 4 centros (D es un vector de puntos)
+   Random.seed!(2)
+   centros = [[0.0, 0.0], [4.0, 0.0], [0.0, 4.0], [4.0, 4.0]]
+   D = [c .+ 0.8 .* randn(2) for c in centros for _ in 1:50]
+
+   potenciales = codo(D, 8; repeticiones = 5)
+   juntar(dibujar_puntos(como_matriz(D); titulo = "Los datos"),
+          dibujar_curvas(potenciales; xlabel = "Número de clusters (K)", ylabel = "Potencial medio",
+                         titulo = "Método del codo"))
+   ~~~~
+
+### DBSCAN
+
+**DBSCAN** (**Density-Based Spatial Clustering of Applications with Noise**) es un algoritmo de clustering creado en 1996 por {@ester1996}, no paramétrico, basado en densidades, y que marca como outliers aquellos puntos que no superan un umbral de densidad establecido. Constituye uno de los algoritmos de clustering más usados y citados, y también es relativamente eficiente cuando se usan estructuras de datos adecuadas para su implementación (pudiendo llegar a ser de tiempo $O(n^2)$ en el peor caso).
+
+El algoritmo recibe como dato de entrada dos valores que, juntos, determinan la densidad mínima: 
+* $\varepsilon$, que fija el radio de los entornos que se mirarán alrededor de los puntos del conjunto, y 
+* $MinPts$, que establece el número mínimo de puntos que debe haber en el entorno para que se considere que se supera la densidad mínima.
+
+Con estos parámetros prefijados, el algoritmo opera como sigue:
+
+~~~~~~~~none
+DBSCAN(D, ε, MinPts) [D: Dataset; ε > 0; MinPts >0]
+    C = ∅
+    Para cada P ϵ D no visitado:
+        Marcar P como visitado 
+        N = E(P, ε) 
+        Si tamaño(N) < MinPts:
+            marcar P como OUTLIER (de momento: si después cae en el entorno de un punto
+                                   núcleo, creaCluster lo añade a su cluster como punto frontera)
+        si no:
+            C = C ⋃ {creaCluster(P, N, ε, MinPts)}
+    Devolver C 
+~~~~~~~~
+Donde:
+~~~~~~~~none
+creaCluster(P, N, ε, MinPts) [P ϵ D; N entorno de P; ε > 0; MinPts > 0]
+    Cl = {P}
+    Para cada P' ϵ N:
+        Si P' no ha sido visitado:
+            marcar P' como visitado
+            N' = E(P', ε)
+            Si tamaño(N') ≥ MinPts:
+                N = N ⋃ N'
+        Si P' no está en ningún cluster:
+            Cl = Cl ⋃ {P'}
+    Devolver Cl
+~~~~~~~~
+y
+
+$$ E(P,\varepsilon)=\{P'\in D:\ d(P,P')<\varepsilon\} $$
+
+![Con $MinPts = 4$: los puntos rojos (como $A$) son puntos núcleo, con al menos $4$ puntos en su entorno; $B$ y $C$ no lo son, pero están en el entorno de uno, así que son puntos frontera del mismo cluster; $N$ es ruido.](./img/dbscan2.png width=300px)
+
+![](img/dbscan_pasos.gif align=right width=300px)Esencialmente, el algoritmo comienza por un punto con suficiente densidad y va construyendo un cluster añadiendo puntos cercanos relevantes al mismo. Cuando acaba de construir un cluster, salta a otro punto con suficiente densidad y construye otro cluster independiente. En la animación, DBSCAN ($\varepsilon = 0{,}55$, $MinPts = 4$) recorre una "cara sonriente" de $253$ puntos: cada punto aparece con el color de su cluster cuando se visita (el círculo es el entorno del último visitado), y al final hay $4$ clusters (el contorno, los dos ojos y la boca) y $9$ puntos de ruido (las cruces).
+
+En comparación con K-medias, DBSCAN presenta las siguientes ventajas:
+
+* No es necesario especificar el número de clusters deseado.
+* Puede encontrar clusters con formas geométricas arbitrarias. Gracias al parámetro $MinPts$, se reduce la posibilidad de que aparezcan clusters distintos conectados por una delgada línea de puntos.
+* Tiene capacidad de detectar outliers (y ruido).
+* Solo necesita dos parámetros y no importa el orden de recorrido de los puntos para la construcción final de los clusters (solo puede haber indeterminismo en los puntos fronterizos entre dos clusters distintos, que pueden acabar asignados a uno u otro, pero no es fácil que ocurra, y el número de puntos involucrados es comparativamente bajo).
+* Usando estructuras de datos adecuadas se puede dar una implementación bastante más rápida.
+ 
+A cambio, presenta algunas desventajas, que no son específicas, sino comunes a muchos algoritmos de clustering:
+
+* El uso de distancias equivalentes a la euclídea puede dar resultados indeseados en dimensiones altas.
+* Los valores de $(MinPts,\ \varepsilon)$ se pueden adaptar para tratar conjuntos de densidades específicas, por lo que si hay conjuntos con mucha diferencia en sus densidades, no hay combinación de valores que puedan trabajar adecuadamente para todos ellos a la vez.
+
+Además, se puede usar en datasets que no se representan necesariamente en espacios vectoriales, ya que solo precisa tener definida una distancia entre puntos, no de la representación completa.
+
+!!!code: Pruébalo: K-medias frente a DBSCAN con dos "lunas"
+   Dos medias lunas entrelazadas de $200$ puntos cada una. K-medias (con $K = 2$) asigna cada punto al centroide más cercano, así que sus grupos son siempre "redondeados" (regiones convexas) y corta las lunas por la mitad; DBSCAN sigue la densidad de los puntos y separa cada luna, sin necesidad de decirle cuántos grupos buscar. Con estos parámetros no queda ningún punto de ruido (si los hubiera, se dibujarían pequeños y en gris). Prueba otros valores de $\varepsilon$ y $MinPts$ (por ejemplo, $\varepsilon = 0{,}1$ o $\varepsilon = 0{,}5$) o más ruido en las lunas.
+
+   ~~~~ Julia live
+   include("Clust.jl")
+
+   # Media circunferencia superior y otra inferior desplazada, con algo de ruido
+   function dos_lunas(n; ruido = 0.08)
+       luna1 = [[cos(t), sin(t)] .+ ruido .* randn(2) for t in range(0, π, length = n)]
+       luna2 = [[1 - cos(t), 0.5 - sin(t)] .+ ruido .* randn(2) for t in range(0, π, length = n)]
+       return vcat(luna1, luna2)
+   end
+
+   Random.seed!(1)
+   D_lunas = dos_lunas(200)
+   X_lunas = como_matriz(D_lunas)      # matriz con un punto por fila, para dibujar
+
+   C, Cls, _ = k_medias(D_lunas, 2)
+   etiquetas = dbscan(D_lunas, 0.2, 5)       # ϵ = 0.2, MinPts = 5
+   println("DBSCAN: ", maximum(etiquetas), " clusters y ", count(==(RUIDO), etiquetas), " puntos de ruido")
+
+   juntar(dibujar_puntos(X_lunas, asignaciones(Cls, length(D_lunas)); centros = C, titulo = "K-medias (K = 2)"),
+          dibujar_puntos(X_lunas, etiquetas; ruido = RUIDO, titulo = "DBSCAN (ϵ = 0.2, MinPts = 5)"))
+   ~~~~
+
+### AGNES
+
+Vamos a ver el que se conoce como algoritmo **AGNES** (**Agglomerative Nesting**) [@kaufman1990], que es un algoritmo de **clustering aglomerativo**, es decir, va construyendo una jerarquía creciente de clusters desde los clusters más pequeños posibles, los puntos aislados, hasta el mayor cluster posible, que agrupa todos los puntos del dataset.
+
+En general, este algoritmo sigue los siguientes pasos:
+
+~~~~~~~~none
+AGNES(D,K) [D: Dataset, K > 0]
+    Cls = { {P} : P ϵ D} (un cluster unitario para cada P ϵ D)
+        Mientras |Cls| > K:
+            Sean C1 ≠ C2 en Cls: d(C1,C2) = min {d(Ci,Cj): Ci,Cj ϵ Cls, Ci ≠ Cj}
+            C12 = C1 ⋃ C2
+            Cls = Cls - {C1,C2} ⋃ {C12}
+    Devolver Cls
+~~~~~~~~
+
+![AGNES (conexión simple) sobre $12$ puntos: en cada etapa se unen los dos clusters más cercanos (en rojo, el que se acaba de formar).](./img/agnes_pasos.gif width=300px)
+
+Se pueden introducir variantes en este algoritmo cambiando la forma de medir la distancia entre clusters. Es lo que se conoce como **Métodos de Conexión**: supuesto que tenemos una distancia, $d$, definida entre los puntos del dataset, las distancias entre clusters más habituales son:
+
+1. **Conexión completa**: $d_{max}(C_1,C_2)=max\{d(x_1,x_2):\ x_1\in C_1,\ x_2\in C_2\}$.
+2. **Conexión simple**: $d_{min}(C_1,C_2)=min\{d(x_1,x_2):\ x_1\in C_1,\ x_2\in C_2\}$.
+3. **Conexión media**: $d_{mean}(C_1,C_2)=mean\{d(x_1,x_2):\ x_1\in C_1,\ x_2\in C_2\}$.
+4. **Conexión centroide**: $d_{cent}(C_1,C_2)=d(c_1,c_2)$, donde $c_i=centroide(C_i)$.
+
+Se debe tener en cuenta que no hay ninguna elección mejor que otra, y que diferentes distancias ofrecerán diferentes agrupaciones resultantes.
+
+!!!code: Pruébalo: AGNES con distintos métodos de conexión
+   AGNES (hasta quedarse con $2$ clusters) sobre unas lunas más pequeñas ($75$ puntos cada una: el algoritmo recalcula todas las distancias entre clusters en cada etapa y es lento con muchos puntos). Con la conexión **simple** los clusters crecen "encadenando" puntos cercanos, como en DBSCAN, y separa las lunas; con la **completa** busca grupos compactos, como K-medias, y no las separa. Prueba también `conexion_media` y `conexion_centroide`, o cambia el número de clusters.
+
+   ~~~~ Julia live
+   Random.seed!(2)
+   D_peq = dos_lunas(75)
+
+   figuras = []
+   for conexion in [conexion_simple, conexion_completa]
+       grupos, fusiones = agnes(D_peq, 2; conexion = conexion)
+       push!(figuras, dibujar_puntos(como_matriz(D_peq), asignaciones(grupos, length(D_peq));
+                                     titulo = string(conexion)))
+   end
+   juntar(figuras...)
+   ~~~~
+
+Debido a la complejidad de representar simultáneamente toda la jerarquía de clusters que aparece en este tipo de algoritmos, se han ideado formas esquemáticas para mostrarlos atendiendo al orden y dando una idea de la lejanía que hay entre los diversos clusters que aparecen. La más común de ellas es la que se conoce como **dendrogramas**, que permiten hacerse una idea de todas las agrupaciones de forma bastante sencilla:
+
+![Siete puntos y el dendrograma de AGNES con la conexión media. La línea discontinua corta el dendrograma a distancia $3$: quedan $3$ clusters, con los colores de los puntos.](./img/dendrograma_7puntos.png width=680px)
+
+En este tipo de representaciones, además, la posición de cada unión (aquí, en horizontal; en muchos libros se dibuja en vertical y es su altura) representa la distancia entre los clusters que se unen. Si se corta el dendrograma a una distancia dada, el número de líneas que atraviesa el corte indica cuántos clusters hay en ese nivel jerárquico.
+
+!!!code: Pruébalo: un árbol de la vida con AGNES
+   Trece animales descritos por $23$ caracteres observables, cada uno presente ($1$) o ausente ($0$). La distancia entre dos animales es el número de caracteres en que difieren (`manh` sobre vectores de $0$ y $1$: la **distancia de Hamming**). AGNES con la conexión media es el método **UPGMA** [@sokal1958], uno de los primeros que se usaron para construir **árboles filogenéticos**: cada fusión representa un **antepasado común** hipotético de los dos grupos que une, y su distancia, cuánto han divergido (si los cambios se acumularan a un ritmo constante, lo que se llama **reloj molecular**, sería proporcional al tiempo transcurrido desde que se separaron los dos linajes). `dibujar_dendrograma` coloca cada fusión a su distancia; la línea discontinua es un `corte`: los grupos que quedan a su izquierda son los clusters de ese nivel.
+
+   ~~~~ Julia live
+   include("Clust.jl")          # AGNES (y K-medias, DBSCAN...)
+   include("Vis.jl")     # dibujar_dendrograma
+
+   caracteres = ["vértebras", "pelo", "plumas", "escamas", "leche", "huevos", "pulmones", "branquias",
+                 "4 extremidades", "aletas", "vuela", "acuático", "sangre caliente", "esqueleto óseo",
+                 "exoesqueleto", "6 patas", "tentáculos", "dientes", "pico", "huevo con cáscara",
+                 "placenta", "pulgar oponible", "bípedo"]
+
+   # Cada animal, con la lista de caracteres que tiene
+   animales = [
+       "humano"     => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta", "pulgar oponible", "bípedo"],
+       "chimpancé"  => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta", "pulgar oponible"],
+       "perro"      => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "murciélago" => ["vértebras", "pelo", "leche", "pulmones", "4 extremidades", "vuela", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "delfín"     => ["vértebras", "leche", "pulmones", "aletas", "acuático", "sangre caliente",
+                        "esqueleto óseo", "dientes", "placenta"],
+       "paloma"     => ["vértebras", "plumas", "huevos", "pulmones", "4 extremidades", "vuela", "sangre caliente",
+                        "esqueleto óseo", "pico", "huevo con cáscara", "bípedo"],
+       "pingüino"   => ["vértebras", "plumas", "huevos", "pulmones", "4 extremidades", "sangre caliente",
+                        "esqueleto óseo", "pico", "huevo con cáscara", "bípedo"],
+       "cocodrilo"  => ["vértebras", "escamas", "huevos", "pulmones", "4 extremidades", "esqueleto óseo",
+                        "dientes", "huevo con cáscara"],
+       "rana"       => ["vértebras", "huevos", "pulmones", "4 extremidades", "esqueleto óseo", "dientes"],
+       "salmón"     => ["vértebras", "escamas", "huevos", "branquias", "aletas", "acuático", "esqueleto óseo", "dientes"],
+       "tiburón"    => ["vértebras", "escamas", "branquias", "aletas", "acuático", "dientes"],
+       "abeja"      => ["huevos", "exoesqueleto", "6 patas", "vuela"],
+       "pulpo"      => ["huevos", "branquias", "acuático", "tentáculos", "pico"],
+   ]
+   nombres = first.(animales)
+
+   # Cada animal pasa a ser un vector de 0 y 1 (un punto de D)
+   D_animales = [[c in rasgos ? 1 : 0 for c in caracteres] for (_, rasgos) in animales]
+
+   for (a, b) in [("humano", "chimpancé"), ("humano", "delfín"), ("humano", "salmón"), ("salmón", "pulpo"), ("salmón", "rana")]
+       distintos = manh(D_animales[findfirst(==(a), nombres)], D_animales[findfirst(==(b), nombres)])
+       println(rpad("$a – $b:", 22), distintos, " caracteres distintos")
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   # AGNES hasta un solo cluster (K = 1): la historia de fusiones es el árbol completo
+   Cls_vida, fusiones_vida = agnes(D_animales, 1; conexion = conexion_media, dist = manh)   # UPGMA
+
+   for (c1, c2, c12, d) in fusiones_vida
+       println("d = ", rpad(round(d, digits = 2), 6), join(nombres[c1], ", "), "   +   ", join(nombres[c2], ", "))
+   end
+   dibujar_dendrograma(fusiones_vida; etiquetas = nombres, corte = 5.5,
+                       titulo = "AGNES con conexión media (UPGMA)", xlabel = "caracteres distintos (media)")
+   ~~~~
+
+   El árbol recupera grupos clásicos: los primates se unen los primeros (a un solo carácter de distancia, a la vez que el perro con el murciélago y las dos aves); los mamíferos forman un grupo, con el delfín incluido a pesar de sus aletas (comparte con ellos la leche, la placenta, la sangre caliente...), y las aves se unen al grupo del cocodrilo (las aves son, de hecho, los parientes vivos más cercanos de los cocodrilos). Pero los peces acaban junto a la abeja y el pulpo, y no con el resto de los vertebrados, aunque el salmón solo difiere en $6$ caracteres de la rana y del cocodrilo. Con el pulpo comparten **ausencias** (ni pulmones ni extremidades) y **convergencias** (branquias, vida acuática), parecidos que se deben a la adaptación al mismo medio y no a un antepasado común. Por eso la pareja de peces queda a la misma distancia media del pulpo que de la rana y el cocodrilo ($7$). Lo decide el orden de las fusiones: las aves se unen antes a la rana y el cocodrilo ($6{,}5$), y la media de los peces a ese grupo mayor sube a $10{,}25$, frente a $8{,}5$ con la abeja y el pulpo. Es la diferencia entre agrupar por **similitud global** y reconstruir la **historia evolutiva**, que hoy se hace sobre todo con secuencias de ADN y con métodos que solo cuentan los caracteres nuevos compartidos. Prueba a quitar `"aletas"`, `"acuático"` y `"branquias"` de `caracteres`: los peces pasan a unirse a la rana y el cocodrilo, pero las aves se separan de los reptiles. El árbol depende mucho de qué características se elijan (una decisión de diseño, como vimos en Fundamentos de ML). Cambia también la conexión (`conexion_simple`, `conexion_completa`) o el `corte`.
+
+Este tipo de algoritmos tienen ventajas claras sobre el algoritmo base de K-medias como, por ejemplo, que, salvo con la conexión centroide (que calcula medias), no necesita que los datasets se representen en espacios vectoriales, ya que solo precisa de la existencia de una distancia entre puntos, no de proyectarlos completamente. Por contra, no es especialmente adecuado cuando el dataset es muy grande, porque hay que calcular muchas distancias cruzadas.
+
+Existen variantes similares que siguen el proceso contrario: partiendo del cluster formado por todos los elementos del dataset, van dividiendo sucesivamente los clusters presentes para separar aquellos en los que se encuentra mayor disimilaridad entre sus elementos.
+
+### Mezclas gaussianas (EM)
+
+K-medias tiene dos limitaciones que vienen de la misma idea, asignar cada punto al centroide más cercano: sus grupos son **redondos** (todos los puntos a la misma distancia de un centroide son igual de suyos, en cualquier dirección) y sus asignaciones son **duras** (un punto a medio camino entre dos grupos tiene que elegir uno). Un **modelo de mezcla** mira los datos de otra forma, **probabilística**, como en el capítulo de [Razonamiento Probabilístico](../Razonamiento_Probabilistico/index.html): supone que cada punto sale de uno de $K$ grupos, elegido al azar, y que cada grupo genera sus puntos con una distribución propia. En una **mezcla de gaussianas**, esa distribución es una normal multivariante con su media $\mu_k$ y su **matriz de covarianza** $\Sigma_k$, que da la **forma** del grupo: redonda, alargada, inclinada... La densidad de un punto es
+
+$$p(x) = \sum_{k=1}^{K} \pi_k\, \mathcal{N}(x \mid \mu_k, \Sigma_k),$$
+
+donde $\pi_k$ es el **peso** del grupo $k$ (la proporción de puntos que genera; los pesos suman $1$). Agrupar es estimar los $\pi_k$, $\mu_k$ y $\Sigma_k$ a partir de los datos y, después, calcular para cada punto la **probabilidad de que haya salido de cada grupo**: un clustering **blando**.
+
+El problema es circular, como el de K-medias: si supiéramos de qué grupo sale cada punto, estimar cada gaussiana sería fácil (la media y la covarianza de sus puntos); y si conociéramos las gaussianas, sabríamos de qué grupo es más probable cada punto. El **algoritmo EM** (*Expectation-Maximization*) [@dempster1977] rompe el círculo alternando las dos cosas, pero sin decidir del todo:
+
+!!!alg:# EM para una mezcla de gaussianas
+   ~~~~none
+   EM(D, K)
+      Inicio: medias μₖ (por ejemplo, de K-medias), pesos πₖ = 1/K, covarianzas Σₖ
+      Repetir hasta que la log-verosimilitud apenas mejore:
+         Paso E: para cada punto xᵢ y cada grupo k, su RESPONSABILIDAD
+                 γᵢₖ = πₖ N(xᵢ | μₖ, Σₖ) / Σⱼ πⱼ N(xᵢ | μⱼ, Σⱼ)
+         Paso M: con Nₖ = Σᵢ γᵢₖ,
+                 πₖ = Nₖ / N
+                 μₖ = Σᵢ γᵢₖ xᵢ / Nₖ
+                 Σₖ = Σᵢ γᵢₖ (xᵢ - μₖ)(xᵢ - μₖ)ᵀ / Nₖ
+   ~~~~
+
+La **responsabilidad** $\gamma_{ik}$ es la probabilidad de que el punto $i$ haya salido del grupo $k$ (la regla de Bayes, con los pesos como probabilidades a priori), y en el paso M cada gaussiana se reestima con **todos** los puntos, cada uno contando según su responsabilidad. Se puede demostrar que ninguna iteración disminuye la **log-verosimilitud** de los datos, $\sum_i \log p(x_i)$, así que EM converge, aunque, como K-medias, a un máximo **local** que depende del inicio. Por eso conviene repetirlo con inicios distintos y quedarse con la mezcla más verosímil. K-medias es, de hecho, un caso límite de EM: el que se obtiene con gaussianas redondas, todas iguales y cada vez más estrechas, en el que las responsabilidades pasan a ser $0$ o $1$.
+
+Dos detalles prácticos. Una gaussiana puede «encogerse» sobre un solo punto y hacer la verosimilitud infinita; se evita sumando un valor pequeño a la diagonal de cada $\Sigma_k$. Y el número de grupos se puede elegir con el **criterio de información bayesiano** [@schwarz1978], $\text{BIC} = -2 \log L + p \log N$, donde $p$ es el número de parámetros de la mezcla: la verosimilitud siempre mejora con más grupos, pero el término $p \log N$ castiga la complejidad, y se elige el $K$ de menor BIC.
+
+!!!code:# Julia
+   <details>
+   La sección 5 de [`Clust.jl`](../../Julia/IALib/Clust.jl): `em_gaussianas(D, K; repeticiones)` devuelve la mezcla (pesos, medias, covarianzas y la log-verosimilitud tras cada iteración); `responsabilidades(modelo, D)` da la matriz de responsabilidades, `asignar_mezcla(modelo, D)` la asignación dura (la componente más responsable de cada punto) y `bic_mezcla(modelo, D)` el BIC. `dibujar_gaussianas` de `Vis.jl` dibuja los puntos con las elipses de cada gaussiana.
+
+   ~~~~Julia linenumbers
+   function responsabilidades(modelo::MezclaGaussianas, D)
+       K = length(modelo.pesos)
+       γ = [modelo.pesos[k] * densidad_normal(x, modelo.medias[k], modelo.covarianzas[k]) for x in D, k in 1:K]
+       return γ ./ max.(sum(γ, dims = 2), floatmin(Float64))
+   end
+
+   # (dentro de em_gaussianas, en cada iteración)
+       # Paso E: responsabilidades (N × K)
+       γ = responsabilidades(modelo, D)
+       # Paso M: reestimar cada gaussiana con todos los puntos, ponderados
+       Nk = vec(sum(γ, dims = 1))
+       pesos = Nk ./ N
+       medias = [sum(γ[i, k] .* D[i] for i in 1:N) ./ Nk[k] for k in 1:K]
+       covarianzas = [sum(γ[i, k] .* ((D[i] .- medias[k]) * (D[i] .- medias[k])') for i in 1:N) ./ Nk[k] +
+                      regularizacion * I(d) for k in 1:K]
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: grupos alargados y asignaciones blandas
+   $500$ puntos de tres gaussianas de formas distintas: una alargada e inclinada ($250$ puntos), una redonda ($150$) y una pequeña y densa ($100$), con la redonda solapándose con la alargada. K-medias parte el grupo alargado en dos, porque solo sabe hacer grupos redondos, y acierta en torno al $73\,\%$ de los puntos (con la mejor correspondencia entre grupos y clases); EM recupera las tres formas y acierta el $97\,\%$, y sus pesos estimados son casi las proporciones reales ($0{,}5$, $0{,}3$ y $0{,}2$). La log-verosimilitud no baja en ninguna iteración. El segundo bloque marca los puntos **dudosos**, aquellos en los que ninguna gaussiana tiene una responsabilidad de al menos $0{,}9$: están en la zona de solape, que es donde K-medias tenía que elegir a ciegas.
+
+   ~~~~ Julia live
+   using LinearAlgebra
+   Random.seed!(4)
+   giro = [cos(π/4) -sin(π/4); sin(π/4) cos(π/4)]
+   alargada = giro * [3.0 0.0; 0.0 0.3]               # una gaussiana alargada e inclinada
+   D_mezcla = vcat([alargada * randn(2) for _ in 1:250],
+                   [[2.5, -1.0] .+ randn(2) for _ in 1:150],
+                   [[-1.0, 3.0] .+ 0.4 .* randn(2) for _ in 1:100])
+   origen = vcat(fill(1, 250), fill(2, 150), fill(3, 100))    # de qué gaussiana sale cada punto
+
+   # Acierto de una agrupación: con la mejor correspondencia entre sus grupos y los orígenes
+   acierto_grupos(g, real) = maximum(sum(p[g[i]] == real[i] for i in eachindex(real)) / length(real)
+                                     for p in ([1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]))
+
+   Random.seed!(1)
+   _, grupos_km, _ = k_medias(D_mezcla, 3)
+   asignacion_km = asignaciones(grupos_km, length(D_mezcla))
+   mezcla = em_gaussianas(D_mezcla, 3; semilla = 1, repeticiones = 5)
+   asignacion_em = asignar_mezcla(mezcla, D_mezcla)
+   println("Acierto: K-medias ", round(acierto_grupos(asignacion_km, origen), digits = 3),
+           "   EM ", round(acierto_grupos(asignacion_em, origen), digits = 3))
+   println("Pesos estimados: ", round.(mezcla.pesos, digits = 3))
+
+   X_mezcla = como_matriz(D_mezcla)
+   juntar(dibujar_puntos(X_mezcla, asignacion_km; titulo = "K-medias"),
+          dibujar_gaussianas(X_mezcla, asignacion_em, mezcla.medias, mezcla.covarianzas; titulo = "EM"),
+          dibujar_curvas(mezcla.log_verosimilitud; xlabel = "iteración", ylabel = "log-verosimilitud",
+                         titulo = "EM nunca empeora"); columnas = 2)
+   ~~~~
+
+   ~~~~ Julia live
+   γ = responsabilidades(mezcla, D_mezcla)
+   dudosos = findall(vec(maximum(γ, dims = 2)) .< 0.9)
+   println(length(dudosos), " puntos dudosos. Algunos, con sus responsabilidades:")
+   for i in dudosos[1:min(5, end)]
+       println("  punto ", round.(D_mezcla[i], digits = 2), " → ", round.(γ[i, :], digits = 2))
+   end
+   dibujar_puntos(X_mezcla, asignacion_em; resaltar = dudosos, titulo = "Puntos con responsabilidad máxima < 0,9")
+   ~~~~
+
+!!!code: Pruébalo: elegir $K$ con el BIC, e Iris
+   El primer bloque ajusta mezclas con $K = 1, \dots, 6$ a los mismos datos y dibuja su BIC: el mínimo está en $K = 3$, el número de gaussianas con que se generaron. El segundo agrupa las $150$ flores de Iris (con sus $4$ medidas, sin la especie) y compara con las especies reales: EM, con $5$ repeticiones, acierta el $96{,}7\,\%$, más que K-medias, porque los grupos de Iris son alargados y se solapan. Una sola ejecución de EM puede quedarse en un máximo local mucho peor (prueba con `repeticiones = 1` y distintas semillas).
+
+   ~~~~ Julia live
+   Ks = 1:6
+   bics = [bic_mezcla(em_gaussianas(D_mezcla, K; semilla = 1, repeticiones = 3), D_mezcla) for K in Ks]
+   println("K con menor BIC: ", Ks[argmin(bics)])
+   dibujar_curvas(bics; x = Ks, xlabel = "número de gaussianas K", ylabel = "BIC", marcadores = true,
+                  titulo = "Elegir K con el BIC")
+   ~~~~
+
+   ~~~~ Julia live
+   iris = leer_dataset("iris")
+   D_iris = [collect(Float64, fila[1:4]) for fila in eachrow(iris)]
+   especies = unique(iris[:, 5])
+   especie = [findfirst(==(e), especies) for e in iris[:, 5]]
+
+   Random.seed!(2)
+   _, grupos_iris, _ = k_medias(D_iris, 3)
+   mezcla_iris = em_gaussianas(D_iris, 3; semilla = 1, repeticiones = 5)
+   println("Iris: K-medias ", round(acierto_grupos(asignaciones(grupos_iris, 150), especie), digits = 3),
+           "   EM ", round(acierto_grupos(asignar_mezcla(mezcla_iris, D_iris), especie), digits = 3))
+   ~~~~
+
+El algoritmo EM no es solo para gaussianas: sirve siempre que un modelo tenga **variables ocultas** (aquí, de qué grupo sale cada punto) y sea fácil de estimar si se conocieran. Así se aprenden también, por ejemplo, los parámetros de los modelos ocultos de Markov del capítulo de Razonamiento Probabilístico cuando no se conocen los estados (el algoritmo de Baum-Welch), o los de una red bayesiana con datos incompletos.
+
+## Métricas para Clustering
+
+Determinar la calidad de los resultados proporcionados por un algoritmo de clustering no es un problema fácil. 
+
+!!!def:# Medidas de Calidad
+   Una **medida de calidad** de un clustering es una función que recibe un clustering $C$ sobre $(X, d)$ (donde $d$ es una función de distancia sobre $X$) y devuelve un número real no negativo.
+
+Cuando se analizan los resultados de una clusterización se deben tener en cuenta varios aspectos para la validación de los resultados del algoritmo:
+
+* La determinación de la tendencia de agrupación de los datos (es decir, si existe realmente una estructura no aleatoria).
+* Determinar el número correcto de clústers.
+* Evaluar la calidad de los resultados de la agrupación sin información externa.
+* Comparar los resultados obtenidos con la información externa.
+* Comparar dos agrupaciones distintas para determinar cuál es mejor.
+
+Las tres primeras cuestiones se abordan mediante una validación interna o no supervisada, ya que no se utiliza información externa. La cuarta cuestión se resuelve mediante una validación externa o supervisada. Por último, la última cuestión puede abordarse mediante técnicas de validación supervisada y no supervisada.
+
+!!!side:#
+    Se puede encontrar un resumen de las métricas más habituales para clustering en {@palacio2019}.
+En la literatura se ha propuesto una amplia gama de métricas para cuantificar la calidad de los resultados de la agrupación $^#$: 
+
+* Las **métricas de validación interna** no requieren información externa. Estas métricas se centran en la medición de la cohesión y la separación de los clusters, en el análisis estadístico de la matriz de proximidad o en el estudio del dendrograma generado por los algoritmos de clustering jerárquico (un ejemplo es el potencial que vimos).
+* Las **métricas de validación externa** recurren a información externa para evaluar la calidad de los resultados de clustering. Tenemos a nuestra disposición un gran número de métricas de validación externa, que van desde los conjuntos de coincidencia hasta la correlación entre pares y los índices teóricos de información.
+
+Las métricas de validación, internas y externas, también son útiles cuando se comparan los resultados proporcionados por diferentes algoritmos de clustering (o el mismo algoritmo con diferentes conjuntos de valores de parámetros). Encontrar la mejor configuración de los parámetros de un algoritmo se conoce como ajuste de hiperparámetros. Este proceso suele ser necesario, por ejemplo, para determinar el número óptimo de clusters (el método del codo lo hace con el potencial, una métrica interna).
+
+Muchas veces, un proceso de clusterización es correcto en la medida en que facilite la tarea posterior de realizar otros procesos de optimización/aprendizaje sobre la transformación que producen o la agrupación que proponen, por lo que la clusterización se convierte en una primera fase de extracción de información de los datos para posteriormente medir su eficacia de forma conjunta con un clasificador/regresor supervisado del que sí podemos medir su eficacia de forma más objetiva.
+
+Aunque, por supuesto, el problema de clustering no es el único problema de Aprendizaje No Supervisado, sí es el más común y usado. Esa es la razón por la que se presenta en esta página como único ejemplo de este tipo de algoritmos en el uso de métricas de rendimiento, pero el lector no debe llevarse la falsa idea de que no hay otros problemas en esta clasificación ni otras métricas para ellos.
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#clusterizacion).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="jain2010,xu2005,jain1988,kaufman1990,hastie2009"></div>

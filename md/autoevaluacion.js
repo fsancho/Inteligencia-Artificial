@@ -1,0 +1,456 @@
+/* =====================================================================
+   autoevaluacion.js — «¿Lo has entendido?»: preguntas de autoevaluación al final de cada sección
+   (lo carga md/tema.js en todas las páginas; PLAN_ASISTENTE.md, fase 5)
+
+   Las preguntas están junto a la página (index.html → index.preguntas.js, window.LIBRO_PREGUNTAS =
+   {secciones: {ancla: [pregunta, ...]}}), las escribe herramientas/asistente/preguntas.jl y solo lleva las
+   REVISADAS por el autor. Tras dibujar la página, al final de cada sección que tiene preguntas (justo antes del
+   encabezado siguiente) pone un recuadro plegable. Tres tipos:
+     - opcion:   cuatro botones; al elegir, se marca la correcta y se explica por qué (y qué error refleja la elegida);
+     - codigo:   lo mismo, con un fragmento de Julia («¿qué devuelve?»);
+     - numerica: una casilla (admite coma decimal) con su tolerancia; tras un fallo, se puede ver la solución.
+   Cada explicación enlaza al principio de la sección («Repasa la sección»). Lo acertado se recuerda SOLO en este
+   navegador (localStorage), para mostrar «2 de 3» en el recuadro.
+
+   MODO AUTOR (?autor en la dirección; ?autor=0 lo quita; se recuerda, igual que en el mapa): carga además el
+   BORRADOR (herramientas/asistente/preguntas/<carpeta>.js, que no se publica) y muestra todas, con su estado
+   (revisada o no, comprobada, dudosa, fallo) y la nota de la comprobación automática.
+   ===================================================================== */
+
+(function () {
+    'use strict';
+
+    var RAIZ = new URL('../', document.currentScript.src).href;       // la raíz del libro
+    var AQUI = new URL('./', document.currentScript.src).href;        // md/
+
+    var hecho = false;
+    trasDibujar(function () { if (!hecho) { hecho = true; empezar(); } });
+
+    function trasDibujar(fn) {            // el mismo despachador que ejecutable.js, ayuda.js, cursos.js...
+        if (!window.libroTrasDibujar) {
+            window.libroTrasDibujar = [];
+            var despachar = function () {
+                window.libroTrasDibujar.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
+            };
+            window.markdeepOptions = window.markdeepOptions || [];
+            if (Array.isArray(window.markdeepOptions)) {
+                window.markdeepOptions.push({postRenderCallback: despachar});
+            } else {
+                var anterior = window.markdeepOptions.postRenderCallback;
+                window.markdeepOptions.postRenderCallback = function () { if (anterior) { anterior(); } despachar(); };
+            }
+        }
+        window.libroTrasDibujar.push(fn);
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function guardado(clave, defecto) {
+        try { var v = localStorage.getItem(clave); return v === null ? defecto : JSON.parse(v); } catch (e) { return defecto; }
+    }
+    function guardar(clave, valor) {
+        try { localStorage.setItem(clave, JSON.stringify(valor)); } catch (e) { /* sin almacenamiento */ }
+    }
+
+    // ¿Modo autor? (?autor lo activa, ?autor=0 lo quita; se recuerda en este navegador)
+    function modoAutor() {
+        try {
+            var q = new URLSearchParams(location.search);
+            if (q.has('autor')) { localStorage.setItem('libro-autor', q.get('autor') === '0' ? '0' : '1'); }
+            return localStorage.getItem('libro-autor') === '1';
+        } catch (e) { return false; }
+    }
+
+    function cargarScript(src) {
+        return new Promise(function (ok, mal) {
+            var s = document.createElement('script');
+            s.src = src; s.onload = ok; s.onerror = mal;
+            document.head.appendChild(s);
+        });
+    }
+
+    // La carpeta de la página dentro de Temas/ (Temas/<carpeta>/index.html), o null
+    function carpetaDeLaPagina() {
+        var ruta = location.href.split(/[?#]/)[0];
+        if (ruta.indexOf(RAIZ) !== 0) { return null; }
+        // (la portada enlaza la carpeta, «Temas/X/», sin index.html)
+        var m = /^Temas\/([^/]+)\/(index\.html?)?$/.exec(decodeURIComponent(ruta.slice(RAIZ.length)) || '');
+        return m ? m[1] : null;
+    }
+
+    // ---------------------------------------------------------------- cargar las preguntas de un capítulo
+    // Las preguntas publicadas (Temas/<carpeta>/index.preguntas.js) y, en modo autor, el borrador. Todas asignan la misma
+    // variable global, así que se cargan de una en una (cola). Devuelve {ancla: {preguntas, desfasada}} y si es borrador.
+    var cola = Promise.resolve();
+    var V = '?v=' + encodeURIComponent(document.lastModified);
+    function cargarCarpeta(carpeta, autor) {
+        var trabajo = cola.then(function () {
+            window.LIBRO_PREGUNTAS = undefined; window.LIBRO_PREGUNTAS_BORRADOR = undefined;
+            var url = autor ? RAIZ + 'herramientas/asistente/preguntas/' + encodeURIComponent(carpeta) + '.js'
+                            : RAIZ + 'Temas/' + encodeURIComponent(carpeta) + '/index.preguntas.js';
+            return cargarScript(url + V).then(function () {
+                var d = autor ? window.LIBRO_PREGUNTAS_BORRADOR : window.LIBRO_PREGUNTAS;
+                if (!d || !d.secciones) { return null; }
+                var secciones = {};
+                Object.keys(d.secciones).forEach(function (ancla) {
+                    var s = d.secciones[ancla];        // (publicas: lista; borrador: {titulo, desfasada, preguntas})
+                    secciones[ancla] = Array.isArray(s) ? {preguntas: s, desfasada: false} : {preguntas: s.preguntas || [], desfasada: !!s.desfasada};
+                });
+                return {secciones: secciones, borrador: autor};
+            }, function () {
+                // (sin borrador, p. ej. en la web publicada: las publicadas)
+                return autor ? cargarCarpetaYa(carpeta) : null;
+            });
+        });
+        cola = trabajo.catch(function () {});
+        return trabajo;
+    }
+    function cargarCarpetaYa(carpeta) {
+        window.LIBRO_PREGUNTAS = undefined;
+        return cargarScript(RAIZ + 'Temas/' + encodeURIComponent(carpeta) + '/index.preguntas.js' + V).then(function () {
+            var d = window.LIBRO_PREGUNTAS;
+            if (!d || !d.secciones) { return null; }
+            var secciones = {};
+            Object.keys(d.secciones).forEach(function (a) { secciones[a] = {preguntas: d.secciones[a], desfasada: false}; });
+            return {secciones: secciones, borrador: false};
+        }, function () { return null; });
+    }
+
+    var estiloPuesto = false;
+    function ponerEstilo() {
+        if (estiloPuesto) { return; }
+        estiloPuesto = true;
+        var link = document.createElement('link');
+        link.rel = 'stylesheet'; link.href = AQUI + 'autoevaluacion.css';
+        document.head.appendChild(link);
+    }
+
+    // El progreso (lo acertado) se guarda por capítulo: el mismo en la página del capítulo y en los cursos
+    var progresos = {};
+    function progresoDe(carpeta) {
+        var clave = 'autoevaluacion:' + carpeta;
+        if (!progresos[carpeta]) { progresos[carpeta] = {clave: clave, datos: guardado(clave, {})}; }
+        return progresos[carpeta];
+    }
+
+    function empezar() {
+        var autor = modoAutor();
+        var carpeta = carpetaDeLaPagina();
+        if (carpeta) { empezarCapitulo(carpeta, autor); return; }
+        // Un curso de itinerario (Mapa/curso.html, de Mapa/curso.js) marca dónde van las preguntas
+        if (document.querySelector('.autoeval-sitio, .autoeval-concepto')) { empezarCurso(autor); }
+    }
+
+    // La página de un capítulo: un recuadro al final de cada sección que tiene preguntas
+    function empezarCapitulo(carpeta, autor) {
+        cargarCarpeta(carpeta, autor).then(function (datos) {
+            if (!datos) { return; }
+            ponerEstilo();
+            Object.keys(datos.secciones).forEach(function (ancla) {
+                var s = datos.secciones[ancla];
+                if (!s.preguntas.length) { return; }
+                var p = puntoDeInsercion(ancla);
+                if (!p) { console.warn('autoevaluacion: no encuentro la sección', ancla); return; }
+                var caja = crearCaja(s.preguntas, {
+                    titulo: '¿Lo has entendido?', autor: datos.borrador, desfasada: s.desfasada,
+                    progreso: progresoDe(carpeta), repaso: function () { return '#' + ancla; }
+                });
+                p.padre.insertBefore(caja, p.antes);
+            });
+            dibujarFormulas(document.querySelectorAll('.autoeval'));
+        });
+    }
+
+    // Un curso de itinerario: tras cada sección, sus preguntas («¿Lo has entendido?»); en cada concepto de «Antes de
+    // seguir», hasta dos preguntas de ese concepto («¿Lo recuerdas?»). Las de cada capítulo, cargadas una vez.
+    var MAX_RECUERDO = 2;
+    function empezarCurso(autor) {
+        var sitios = Array.prototype.slice.call(document.querySelectorAll('.autoeval-sitio'));
+        var conceptos = Array.prototype.slice.call(document.querySelectorAll('.autoeval-concepto'));
+        var carpetaDe = function (el) { return (el.getAttribute('data-pagina') || '').split('/')[0]; };
+        var carpetas = [];
+        sitios.concat(conceptos).forEach(function (el) { var c = carpetaDe(el); if (c && carpetas.indexOf(c) < 0) { carpetas.push(c); } });
+        var cargas = {};
+        carpetas.forEach(function (c) { cargas[c] = cargarCarpeta(c, autor); });
+        var capitulo = function (c, ancla) { return RAIZ + 'Temas/' + c + '/index.html#' + ancla; };
+
+        sitios.forEach(function (sitio) {
+            var c = carpetaDe(sitio);
+            cargas[c].then(function (datos) {
+                if (!datos) { sitio.remove(); return; }
+                var anclas = (sitio.getAttribute('data-anclas') || '').split(/\s+/).filter(Boolean);
+                var preguntas = [], desfasada = false, deAncla = {};
+                anclas.forEach(function (a) {
+                    var s = datos.secciones[a];
+                    if (!s) { return; }
+                    desfasada = desfasada || s.desfasada;
+                    s.preguntas.forEach(function (q) { preguntas.push(q); deAncla[q.id] = a; });
+                });
+                if (!preguntas.length) { sitio.remove(); return; }
+                ponerEstilo();
+                // «Repasa la sección»: al principio de la sección en este mismo curso
+                var seccion = sitio.closest('section');
+                var objetivo = seccion && seccion.querySelector('a.target[name]');
+                var aqui = objetivo ? '#' + objetivo.getAttribute('name') : null;
+                sitio.replaceWith(crearCaja(preguntas, {
+                    titulo: '¿Lo has entendido?', autor: datos.borrador, desfasada: desfasada, progreso: progresoDe(c),
+                    repaso: function (q) { return aqui || capitulo(c, deAncla[q.id]); }
+                }));
+                dibujarFormulas(document.querySelectorAll('.autoeval'));
+            });
+        });
+
+        conceptos.forEach(function (marca) {
+            var c = carpetaDe(marca), id = marca.getAttribute('data-concepto');
+            cargas[c].then(function (datos) {
+                if (!datos) { marca.remove(); return; }
+                var elegidas = [], deAncla = {};
+                Object.keys(datos.secciones).forEach(function (a) {
+                    datos.secciones[a].preguntas.forEach(function (q) {
+                        if ((q.conceptos || []).indexOf(id) >= 0) { elegidas.push(q); deAncla[q.id] = a; }
+                    });
+                });
+                if (!elegidas.length) { marca.remove(); return; }
+                // primero las de «recordar» y «aplicar» (lo mínimo para seguir), luego las demás
+                var orden = {recordar: 0, aplicar: 1, analizar: 2};
+                elegidas.sort(function (x, y) { return (orden[x.nivel] || 1) - (orden[y.nivel] || 1); });
+                ponerEstilo();
+                var caja = crearCaja(elegidas.slice(0, MAX_RECUERDO), {
+                    titulo: '¿Lo recuerdas?', mini: true, autor: datos.borrador, progreso: progresoDe(c),
+                    repaso: function (q) { return capitulo(c, deAncla[q.id]); }, textoRepaso: '↗ Repásalo en su capítulo'
+                });
+                marca.replaceWith(caja);
+                dibujarFormulas([caja]);
+            });
+        });
+    }
+
+    // ---------------------------------------------------------------- para otras páginas (el mapa de conceptos)
+    // LibroAutoevaluacion.ponerConcepto(contenedor, pagina, id, max) añade al contenedor un recuadro «¿Lo entiendes?»
+    // con hasta `max` preguntas del concepto `id` (de las de su capítulo, `pagina` = «Carpeta/index.html») y devuelve
+    // una promesa con cuántas hay en total (0 = no añade nada). El contenedor necesita la clase «md» (los estilos).
+    window.LibroAutoevaluacion = {
+        ponerConcepto: function (contenedor, pagina, id, max) {
+            var c = String(pagina || '').split('/')[0];
+            if (!c) { return Promise.resolve(0); }
+            var autor = modoAutor();
+            return cargarCarpeta(c, autor).then(function (datos) {
+                if (!datos) { return 0; }
+                var elegidas = [], deAncla = {};
+                Object.keys(datos.secciones).forEach(function (a) {
+                    datos.secciones[a].preguntas.forEach(function (q) {
+                        if ((q.conceptos || []).indexOf(id) >= 0) { elegidas.push(q); deAncla[q.id] = a; }
+                    });
+                });
+                if (!elegidas.length || !contenedor.isConnected) { return elegidas.length; }
+                ponerEstilo();
+                var caja = crearCaja(elegidas.slice(0, max || 3), {
+                    titulo: '¿Lo entiendes?', mini: true, autor: datos.borrador, progreso: progresoDe(c),
+                    repaso: function (q) { return RAIZ + 'Temas/' + c + '/index.html#' + deAncla[q.id]; },
+                    textoRepaso: '↗ Repásalo en su capítulo'
+                });
+                contenedor.appendChild(caja);
+                caja.addEventListener('toggle', function () { if (caja.open) { dibujarFormulas([caja]); } });
+                return elegidas.length;
+            });
+        }
+    };
+
+    // ---------------------------------------------------------------- dónde va el recuadro
+    // El ancla de una sección es un <a class="target" name="…"> justo antes de su encabezado; el recuadro va al final
+    // de la sección: antes del siguiente encabezado (con su ancla), o al final del contenedor.
+    function puntoDeInsercion(ancla) {
+        var objetivo = null;
+        document.querySelectorAll('a.target[name], a[name]').forEach(function (a) {
+            if (!objetivo && a.getAttribute('name') === ancla) { objetivo = a; }
+        });
+        if (!objetivo) { return null; }
+        var h = objetivo.nextElementSibling;
+        if (!h || !/^H[1-6]$/.test(h.tagName)) { h = objetivo.parentElement && /^H[1-6]$/.test(objetivo.parentElement.tagName) ? objetivo.parentElement : objetivo; }
+        var n = h.nextElementSibling;
+        while (n) {
+            // markdeep 2 envuelve cada sección en un <section>: si la sección tiene subsecciones, el recuadro va antes de
+            // la primera (el texto propio acaba ahí); si no, al final de su <section>
+            if (n.tagName === 'SECTION') { return {padre: n.parentElement, antes: n, encabezado: h}; }
+            if (/^H[1-4]$/.test(n.tagName)) {
+                var antes = n.previousElementSibling;
+                return {padre: n.parentElement, antes: antes && antes.matches('a.target') ? antes : n, encabezado: h};
+            }
+            if (n.matches('a.target') && n.nextElementSibling && /^H[1-4]$/.test(n.nextElementSibling.tagName)) {
+                return {padre: n.parentElement, antes: n, encabezado: h};
+            }
+            n = n.nextElementSibling;
+        }
+        return {padre: h.parentElement, antes: null, encabezado: h};
+    }
+
+    // ---------------------------------------------------------------- el recuadro
+    // o = {titulo, mini, autor, desfasada, progreso: {clave, datos}, repaso: q → href, textoRepaso}
+    function crearCaja(preguntas, o) {
+        var progreso = o.progreso.datos;
+        var caja = document.createElement('details');
+        caja.className = 'autoeval' + (o.mini ? ' autoeval-mini' : '');
+        var resumen = document.createElement('summary');
+        caja.appendChild(resumen);
+        if (o.autor && o.desfasada) {
+            caja.appendChild(nodo('<p class="autoeval-autor">⚠ Sección cambiada desde que se generaron: preguntas DESFASADAS.</p>'));
+        }
+        function actualizarResumen() {
+            var bien = preguntas.filter(function (q) { return progreso[q.id] === true; }).length;
+            resumen.innerHTML = '<span class="autoeval-titulo">' + esc(o.titulo) + '</span> ' +
+                '<span class="autoeval-cuenta">' + preguntas.length + ' pregunta' + (preguntas.length > 1 ? 's' : '') +
+                (bien ? ' · ' + (bien === preguntas.length ? '✓ ' + (preguntas.length > 1 ? 'todas acertadas' : 'acertada') : bien + ' acertada' + (bien > 1 ? 's' : '')) : '') +
+                '</span>';
+        }
+        actualizarResumen();
+        preguntas.forEach(function (q, i) {
+            caja.appendChild(pregunta(q, i, o.repaso(q), o.textoRepaso, o.autor, function (acierto) {
+                if (acierto) { progreso[q.id] = true; } else if (progreso[q.id] !== true) { progreso[q.id] = false; }
+                guardar(o.progreso.clave, progreso);
+                actualizarResumen();
+            }));
+        });
+        return caja;
+    }
+
+    function nodo(html) {
+        var d = document.createElement('div');
+        d.innerHTML = html;
+        return d.firstElementChild;
+    }
+
+    // Texto con un Markdown mínimo: `código`, **negrita**, *cursiva*, fórmulas $…$ y $$…$$ (para MathJax: \( \), \[ \])
+    function texto(t) {
+        var guardadas = [];
+        function aparte(s) { guardadas.push(s); return '\u0000' + (guardadas.length - 1) + '\u0000'; }
+        var h = String(t || '');
+        h = h.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, function (_, c) { return aparte('<pre class="autoeval-codigo">' + esc(c.replace(/\s+$/, '')) + '</pre>'); });
+        h = h.replace(/`([^`\n]+)`/g, function (_, c) { return aparte('<code>' + esc(c) + '</code>'); });
+        h = h.replace(/\$\$([\s\S]+?)\$\$/g, function (_, m) { return aparte('\\[' + esc(m) + '\\]'); });
+        h = h.replace(/\$([^$\n]+?)\$/g, function (_, m) { return aparte('\\(' + esc(m) + '\\)'); });
+        h = esc(h).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+        h = h.replace(/\u0000(\d+)\u0000/g, function (_, k) { return guardadas[+k]; });
+        return h.split(/\n{2,}/).map(function (p) {
+            return /^<pre/.test(p) ? p : '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+        }).join('');
+    }
+
+    function numero(s) {
+        var t = String(s).trim().replace(/\s/g, '').replace(',', '.');
+        return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? parseFloat(t) : NaN;
+    }
+    function conComa(x) {
+        var s = (Math.round(x * 1e6) / 1e6).toString();
+        return s.replace('.', ',');
+    }
+
+    var ETIQUETAS_ESTADO = {ok: '✔ comprobada', dudosa: '⚠ dudosa', fallo: '✗ fallo'};
+
+    function pregunta(q, i, repasoHref, textoRepaso, autor, alResponder) {
+        var div = document.createElement('div');
+        div.className = 'autoeval-pregunta';
+        var html = '<div class="autoeval-enunciado"><span class="autoeval-num">' + (i + 1) + '.</span>' + texto(q.enunciado) + '</div>';
+        if (q.codigo) { html += '<pre class="autoeval-codigo">' + esc(q.codigo) + '</pre>'; }
+        if (autor) {
+            html += '<div class="autoeval-autor">' +
+                '<span class="autoeval-estado ' + esc(q.comprobacion_estado || '') + '">' + esc(ETIQUETAS_ESTADO[q.comprobacion_estado] || q.comprobacion_estado || '') + '</span> ' +
+                (q.revisado ? '<span class="autoeval-revisada">revisada</span> ' : '<span class="autoeval-sin-revisar">sin revisar</span> ') +
+                esc(q.tipo) + (q.nivel ? ' · ' + esc(q.nivel) : '') + (q.reparada ? ' · reparada' : '') +
+                (q.conceptos && q.conceptos.length ? ' · ' + esc(q.conceptos.join(', ')) : '') +
+                (q.comprobacion_nota ? '<br>' + esc(q.comprobacion_nota) : '') + '</div>';
+        }
+        div.innerHTML = html;
+        var explicacion = document.createElement('div');
+        explicacion.className = 'autoeval-explicacion';
+        explicacion.hidden = true;
+        var externo = !/^#/.test(repasoHref);
+        var repasar = '<p class="autoeval-repasar"><a href="' + esc(repasoHref) + '"' + (externo ? ' target="_blank" rel="noopener"' : '') + '>' +
+            esc(textoRepaso || (externo ? '↗ Repasa la sección en su capítulo' : '↑ Repasa la sección')) + '</a></p>';
+
+        function explicar(acierto, extra) {
+            explicacion.innerHTML = '<p class="autoeval-veredicto ' + (acierto ? 'bien' : 'mal') + '">' +
+                (acierto ? '✓ Correcto.' : '✗ No es correcto.') + '</p>' + (extra || '') + texto(q.explicacion) + (acierto ? '' : repasar);
+            explicacion.hidden = false;
+            dibujarFormulas([explicacion]);
+        }
+
+        if (q.tipo === 'numerica') {
+            var fila = nodo('<div class="autoeval-numerica"><input type="text" inputmode="decimal" placeholder="Tu respuesta" aria-label="Tu respuesta">' +
+                '<button type="button">Comprobar</button> <button type="button" class="autoeval-ver" hidden>Ver la solución</button></div>');
+            var entrada = fila.querySelector('input'), boton = fila.querySelectorAll('button')[0], ver = fila.querySelectorAll('button')[1];
+            var comprobar = function () {
+                var x = numero(entrada.value);
+                if (isNaN(x)) { entrada.classList.add('mal'); return; }
+                var acierto = Math.abs(x - q.respuesta) <= (q.tolerancia || 1e-6) + 1e-12;
+                entrada.classList.toggle('bien', acierto); entrada.classList.toggle('mal', !acierto);
+                if (acierto) { explicar(true, '<p>La respuesta es <strong>' + conComa(q.respuesta) + '</strong>.</p>'); }
+                else { explicacion.hidden = true; ver.hidden = false; }
+                alResponder(acierto);
+            };
+            boton.addEventListener('click', comprobar);
+            entrada.addEventListener('keydown', function (e) { if (e.key === 'Enter') { comprobar(); } });
+            ver.addEventListener('click', function () {
+                explicar(false, '<p>La respuesta es <strong>' + conComa(q.respuesta) + '</strong>.</p>');
+                ver.hidden = true;
+            });
+            div.appendChild(fila);
+        } else {
+            var lista = document.createElement('div');
+            lista.className = 'autoeval-opciones';
+            (q.opciones || []).forEach(function (o, k) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'autoeval-opcion';
+                // (el texto, en un solo elemento: el botón es flex y si no cada trozo y cada fórmula serían una columna)
+                b.innerHTML = '<span class="autoeval-letra">' + 'ABCD'[k] + '</span><span class="autoeval-texto">' +
+                    (q.tipo === 'codigo' ? '<code>' + esc(o) + '</code>' : texto(o).replace(/^<p>|<\/p>$/g, '')) + '</span>';
+                b.addEventListener('click', function () {
+                    var acierto = k + 1 === q.correcta;
+                    lista.querySelectorAll('button').forEach(function (x, j) {
+                        x.classList.remove('bien', 'mal', 'elegida');
+                        if (j + 1 === q.correcta) { x.classList.add('bien'); }
+                    });
+                    b.classList.add('elegida');
+                    if (!acierto) { b.classList.add('mal'); }
+                    var err = !acierto && q.errores && q.errores[k] ? '<p class="autoeval-error"><strong>' + 'ABCD'[k] + ':</strong> ' +
+                        texto(q.errores[k]).replace(/^<p>|<\/p>$/g, '') + '</p>' : '';
+                    explicar(acierto, err);
+                    alResponder(acierto);
+                });
+                lista.appendChild(b);
+            });
+            div.appendChild(lista);
+        }
+        div.appendChild(explicacion);
+        return div;
+    }
+
+    // ---------------------------------------------------------------- fórmulas
+    var mathjax = null;
+    function conMathJax() {
+        if (window.MathJax && MathJax.typesetPromise) { return Promise.resolve(); }
+        if (mathjax) { return mathjax; }
+        mathjax = new Promise(function (ok, mal) {
+            if (!window.MathJax || !window.MathJax.startup) {
+                window.MathJax = {loader: {load: ['input/tex', 'output/chtml', '[tex]/mathtools']},
+                                  tex: {packages: {'[+]': ['mathtools']}, tags: 'ams'}};
+                var s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js';     // el mismo que markdeep
+                s.onerror = mal;
+                document.head.appendChild(s);
+            }
+            (function esperar() {
+                if (window.MathJax && MathJax.startup && MathJax.startup.promise) { MathJax.startup.promise.then(ok, mal); }
+                else { setTimeout(esperar, 100); }
+            })();
+        });
+        return mathjax;
+    }
+    function dibujarFormulas(nodos) {
+        var lista = Array.prototype.slice.call(nodos);
+        if (!lista.length) { return; }
+        conMathJax().then(function () { return MathJax.typesetPromise(lista); }).catch(function () {});
+    }
+})();

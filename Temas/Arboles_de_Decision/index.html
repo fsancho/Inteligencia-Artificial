@@ -1,0 +1,1162 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Árboles de Decisión
+
+
+
+Entre todos los posibles mecanismos para generar predicciones de manera fiable, una de las que más destaca es la creación de **árboles de decisión**, que proporcionan un conjunto de reglas sencillas que, aplicadas sobre los atributos/propiedades de los ejemplos nuevos, propone qué clasificación es la más adecuada.
+
+!!!side:#
+   El método más sencillo y habitual es considerar como pregunta el valor que toma ese atributo, y poner una rama de salida para cada uno de los posibles valores que puede tomar el atributo asociado.
+!!!def:# Árbol de Decisión
+   Formalmente, un **árbol de decisión** es un árbol (grafo) que tiene como raíz un **nodo-pregunta**, y está formado por un conjunto de **nodos de decisión** (interiores) y de **nodos-respuesta** (hojas):
+
+   * Cada **nodo de decisión** está asociado a uno de los atributos y tiene 2 o más ramas que salen de él (dependiendo de las posibles respuestas a esa pregunta) $^#$.
+
+   * Un **nodo hoja/respuesta** está asociado a la clasificación que se quiere proporcionar, y devuelve la respuesta del árbol con respecto al ejemplo de entrada.
+
+   ```diagram
+                     .------------------.
+                     |    nodo raíz     |
+                     |  (1.ª pregunta)  |
+                     '--------+---------'
+              .---------------+---------------.
+     valor a  |                               |  valor b
+              v                               v
+      .---------------.               .---------------.
+      | nodo decisión |               | nodo decisión |
+      '-------+-------'               '-------+-------'
+         .----+-----.                    .----+-----.
+         |          |                    |          |
+         v          v                    v          v
+     .------.  .---------------.     .------.   .------.
+     | hoja |  | nodo decisión |     | hoja |   | hoja |
+     '------'  '-------+-------'     '------'   '------'
+                  .----+-----.
+                  |          |
+                  v          v
+              .------.   .------.
+              | hoja |   | hoja |
+              '------'   '------'
+   ```
+
+!!!side:#nota2
+   Es el ejemplo más habitual de demostración para árboles de decisión.
+!!!side:#
+   En la figura, los nodos de decisión (en azul muy claro) preguntan por un atributo, y las hojas (con un color para cada clase) dan la respuesta; sobre cada rama aparece el valor del atributo que la sigue, y entre paréntesis, cuántos ejemplos de la tabla llegan a cada nodo. Es el dibujo que hace `dibujar_id3` de la librería del libro.
+!!!ejemplo:# Jugar al Golf
+   La siguiente tabla $^{#nota2}$ recoge ejemplos observados a lo largo del tiempo respecto a las condiciones meteorológicas (`Outlook`: el cielo; `Temp`: la temperatura; `Humidity`: la humedad; `Wind`: el viento) y la idoneidad de jugar al golf o no (`Play`). Son los datos del fichero `Golf.csv` de las prácticas:
+
+   | Día | Outlook  | Temp | Humidity | Wind   | **Play** |
+   |:---:|----------|------|----------|--------|:--------:|
+   | 1   | Sunny    | Hot  | High     | Weak   | No       |
+   | 2   | Sunny    | Hot  | High     | Strong | No       |
+   | 3   | Overcast | Hot  | High     | Weak   | Yes      |
+   | 4   | Rain     | Mild | High     | Weak   | Yes      |
+   | 5   | Rain     | Cool | Normal   | Weak   | Yes      |
+   | 6   | Rain     | Cool | Normal   | Strong | No       |
+   | 7   | Overcast | Cool | Normal   | Strong | Yes      |
+   | 8   | Sunny    | Mild | High     | Weak   | No       |
+   | 9   | Sunny    | Cool | Normal   | Weak   | Yes      |
+   | 10  | Rain     | Mild | Normal   | Weak   | Yes      |
+   | 11  | Sunny    | Mild | Normal   | Strong | Yes      |
+   | 12  | Overcast | Mild | High     | Strong | Yes      |
+   | 13  | Overcast | Hot  | Normal   | Weak   | Yes      |
+   | 14  | Rain     | Mild | High     | Strong | No       |
+
+   La tabla es simplemente un conjunto de anotaciones de algunas condiciones meteorológicas que se han dado en días anteriores, y la opinión de individuos que determinaron si el día fue adecuado o no para jugar.
+
+   El árbol de la figura siguiente muestra un posible mecanismo coherente con los datos para poder tomar decisiones para esta tarea de clasificación $^#$: para un día nuevo, se empieza preguntando por el cielo; si está cubierto (`Overcast`), se juega; si hace sol (`Sunny`), depende de la humedad, y si llueve (`Rain`), del viento.
+
+   ![Figura [golf_arbol]: El árbol de decisión del Golf, construido con ID3 a partir de la tabla.](img/golf_arbol.png width=70%)
+
+Se pueden dar ejemplos que muestren que no siempre se puede conseguir un árbol de decisión capaz de predecir los ejemplos con una fiabilidad del 100%, porque no hay seguridad de que los datos no contengan contradicciones, pero cuanto mejor sea la batería de ejemplos de los que disponemos, mejor se comportará el árbol que podemos construir a partir de ellos.
+
+## El algoritmo ID3
+
+Evidentemente, la construcción del árbol de decisión no es única, y si aplicamos una estrategia u otra a la hora de decidir en qué orden se hacen las preguntas sobre los atributos podemos encontrar árboles muy dispares. De entre todos los posibles árboles, estamos interesados en encontrar aquellos que cumplan las mejores características como máquinas de predicción, e intentaremos dar un mecanismo automático de construcción del árbol a partir de los ejemplos.
+
+!!!side:#
+   Aunque el mérito se le asocia a Quinlan, la verdad es que de forma paralela aparecieron varios métodos de construcción que eran prácticamente equivalentes.
+![](img/shannon_mfo.jpg align="left" width=170px)En el año 1979, J. Ross Quinlan $^#$ presentó [@quinlan1979] un método heurístico para construir árboles de decisión pequeños (con pocas preguntas hasta llegar a la respuesta), aunque sin garantía de que sean los más pequeños posibles: como veremos, encontrar el árbol óptimo es un problema NP-completo. Para ello, hizo uso de elementos de **Teoría de la Información**, desarrollada por C. Shannon en 1948 [@shannon1948].  
+
+El algoritmo de construcción que presentó se llamó **ID3** [@quinlan1986], y hasta el momento ha sido el más utilizado y en el que se han basado la mayoría de las mejoras posteriores introducidas por el mismo Quinlan y por otros autores. Nosotros vamos a comenzar viendo cómo aplicar ID3, pero pasaremos rápidamente a ver algunas mejoras que se pueden hacer y que están incluidas en una versión de nombre **C4.5**.
+
+El algoritmo ID3 construye un árbol de decisión de arriba a abajo, de forma directa, sin hacer uso de backtracking, y basándose únicamente en los ejemplos iniciales proporcionados. Para seleccionar el atributo más útil en cada paso (el nodo de decisión) usa el concepto de **Ganancia de Información**, y sigue un método voraz para decidir la pregunta que mayor ganancia ofrece en cada paso, es decir, aquella que permite separar mejor los ejemplos actuales respecto a la clasificación final.
+
+Para poder aplicar el algoritmo hemos de comenzar sabiendo cómo se mide la ganancia de información, y para ello hay que introducir el concepto de **Entropía de Shannon**, que mide el grado de **incertidumbre** de una muestra de ejemplos.
+
+!!!side:#
+   Se corresponde al 100% con lo que en capítulos anteriores hemos denominado un **DataFrame**.
+
+!!!note:Elementos de ID3
+   Antes de entrar en esos detalles, vamos a ver los elementos principales en los que se basa el método ID3:
+
+   * Las **entradas del algoritmo ID3** son un conjunto de *ejemplos* descritos mediante una serie de pares *atributo-valor*. Podemos pensar en ellos como una tabla en la que cada fila representa un ejemplo completo, y cada columna tiene el valor almacenado de cada uno de sus posibles atributos $^#$. 
+
+   * Uno de esos atributos debe almacenar la **clasificación** (o **clase**) atribuida al ejemplo, y que es el objetivo de predicción. 
+
+   * La **salida del algoritmo ID3** será un *árbol de decisión* que separe los ejemplos de acuerdo a las clases a las que pertenecen.
+
+   Por ejemplo, en la siguiente tabla unas obras de arte se describen por su tipo, lugar, estilo y marco (los atributos), y se clasifican por su autor (la clase):
+
+   | Ejemplo  | Tipo      | Lugar    | Estilo   | Marco | **Autor** |
+   |----------|-----------|----------|----------|-------|:---------:|
+   | $E_{1}$  | grabado   | España   | moderno  | sí    | A         |
+   | $E_{2}$  | óleo      | Portugal | moderno  | no    | A         |
+   | $E_{3}$  | óleo      | Francia  | moderno  | sí    | B         |
+   | $E_{4}$  | óleo      | España   | moderno  | no    | A         |
+   | $E_{5}$  | acuarela  | España   | clásico  | no    | A         |
+   | $E_{6}$  | acuarela  | Francia  | clásico  | sí    | B         |
+   | $E_{7}$  | acuarela  | España   | moderno  | sí    | A         |
+   | $E_{8}$  | acuarela  | Portugal | clásico  | sí    | B         |
+
+En definitiva, el algoritmo responde a un esquema clásico de clasificación en el que se imponen dos requisitos para las clases:
+
+* **Clases predefinidas**: Se parte de un problema de aprendizaje supervisado en el que el atributo con la clasificación está perfectamente identificado y se conoce para todos los ejemplos iniciales.
+
+!!!side:#
+   La versión que veremos aquí, más cercana a C4.5 que a ID3, permite trabajar con atributos con valores continuos (las clases siguen siendo discretas), como veremos al final de esta entrada.
+* **Clases discretas**: En el ID3 original se exige que haya un conjunto discreto y finito de clases que sirven para clasificar claramente todos los ejemplos presentados $^#$. 
+
+!!!side:#
+   Aunque los casos de juguete que usaremos para explicar el proceso requieren apenas una decena de ejemplos para dar resultados satisfactorios.
+Además, se supone que el número de ejemplos presentados tiene que ser muy superior al de posibles clases, ya que el proceso de aprendizaje que vamos a ver se basa en un análisis estadístico que puede arrojar errores excesivos en caso contrario. Un problema real puede requerir cientos o miles de ejemplos de entrenamiento $^#$.
+
+### Entropía de Shannon
+
+Comencemos, pues, viendo los elementos de Teoría de la Información que necesitamos para dar forma a ID3 y sus variantes.
+
+En una muestra de ejemplos muy _homogénea_ (respecto de la clasificación, es decir, que casi todas las muestras pertenecen a la misma clase) es más fácil cometer un pequeño error respondiendo simplemente esa clase como predicción a cualquier de sus ejemplos. Pero, ¿cómo se mide la homogeneidad de la muestra?
+
+Lo primero que se hace desde la Teoría de la Información es relacionar la homogeneidad de la muestra con la _incertidumbre_ existente a la hora de identificar la clase de cualquiera de sus elementos. El primer objetivo es dar una medida de la incertidumbre de una colección de ejemplos, $S$. A esa medida de incertidumbre se le denominada **entropía**. Así:
+
+!!!side:#
+   Si elegimos al azar cualquiera de ellos, tenemos seguridad absoluta acerca de la clasificación correcta.
+* Una **muestra completamente homogénea** (es decir, en la que todos se clasifican igual) tiene incertidumbre mínima, ya que no hay duda acerca de cuál es la clasificación de cualquiera de sus elementos $^#$. En este caso, fijaremos:
+$$E(S)=0$$
+
+* Una **muestra igualmente distribuida**, es decir, que tiene el mismo número de ejemplos de cada posible clasificación, muestra una incertidumbre máxima, en el sentido de que es la peor situación para poder saber a priori cuál sería la clasificación de cualquiera de sus ejemplos elegido al azar. Así pues, en este caso (con dos clases) fijaremos:
+$$E(S)=1$$
+(con $k$ clases equidistribuidas, la entropía máxima que obtendremos será $\log_2 k$).
+
+Con estos requisitos, y algunas propiedades más que hemos de añadir para que se comporte bien, Shannon llegó a la conclusión de que la mejor función matemática que mide este grado de incertidumbre es la siguiente:
+
+!!!side:#
+   Recordemos que 
+   $$log_2(a)=\log_{10}(a) / \log_{10}(2)$$
+   y que, debido a que no está definido el $\log_x(0)$, tomaremos siempre que $0 \log_2(0) = 0$ en la suma anterior.
+!!!def:# Entropía (de Shannon)
+   La **entropía** de una muestra de ejemplos que se pueden clasificar a partir de un conjunto de clases se define como $^#$:
+   $$E(S)=\sum_{c\in C}-p_c \log_2(p_c)$$
+
+   donde \(S\) es el conjunto de muestras (el sistema analizado), \(C=\{c_1,\dots,c_n\}\) es el conjunto de diferentes clasificaciones que usamos, y cada \(p_c\) es la proporción de ejemplos que hay de la clasificación \(c\) en la muestra.
+
+
+!!!side:#
+   La figura siguiente muestra la variación de la función entropía en función de la proporción $p$ de una de las dos opciones (la otra es $1 - p$):
+   ![](img/entropia_binaria.png width=100%)
+!!!def:# Entropía Binaria
+   En el caso particular de una clasificación binaria (que podríamos denotar como ejemplos positivos / negativos), la fórmula anterior queda como:
+   
+   $$E(S)=-P \log_2(P) - N \log_2(N)$$
+   
+   donde $P$ y $N$ son, respectivamente, la proporción de ejemplos positivos y negativos $^#$.  
+
+!!!ejemplo:#
+   En el ejemplo presentado en la tabla anterior, hay $9$ días en los que se jugó (`Yes`) y $5$ en los que no (`No`), así que la entropía que tiene el sistema respecto a la clasificación de si se juega al golf o no es:
+
+   $$E(Play) = -\frac{9}{14}\log_2\frac{9}{14} - \frac{5}{14}\log_2\frac{5}{14} = 0{,}940$$
+
+!!!code: Pruébalo: la entropía de una muestra
+   `entropia(y)` recibe directamente el vector de clases de la muestra (de cualquier tipo) y calcula $E(S)$ con las proporciones de cada clase. En la figura, la entropía de muestras de $100$ ejemplos con $k$ positivos, para $k = 0, \dots, 100$: es la curva de la entropía binaria, $0$ en los extremos (muestra homogénea) y $1$ en el centro ($50\,\%$ de cada clase).
+
+   ~~~~ Julia live
+   include("ID3.jl")           # árboles de decisión
+   include("Vis.jl")    # dibujos
+
+   println(entropia(["Sí", "Sí", "Sí", "Sí"]))       # muestra homogénea → 0
+   println(entropia(["Sí", "No", "Sí", "No"]))       # mitad y mitad → 1
+   println(entropia(["Sí", "Sí", "Sí", "No"]))       # 75 % y 25 % → 0.811
+   println(entropia(["A", "B", "C", "D"]))           # 4 clases equiprobables → 2 (= log₂ 4)
+
+   golf = leer_dataset("Golf")
+   println("Golf: E(D) = ", round(entropia(golf.Play), digits = 3), "   (", count(==("Yes"), golf.Play),
+           " Yes y ", count(==("No"), golf.Play), " No)")
+
+   ks = 0:100
+   dibujar_curvas(["entropía" => (ks ./ 100, [entropia(vcat(fill("+", k), fill("-", 100 - k))) for k in ks])];
+                  xlabel = "proporción de positivos", ylabel = "E(S)", titulo = "Entropía binaria")
+   ~~~~
+
+
+### Aplicación de la Entropía a ID3
+
+Una vez definida matemáticamente la incertidumbre/entropía, tenemos más fácil entender qué es la **información** según la Teoría de la Información. Decimos que tenemos información acerca de un sistema cuando estamos más alejados de la **incertidumbre**, cuando podemos predecir con mayor fiabilidad el estado del sistema. En este sentido, la **ganancia de información** consiste en un decremento de la entropía/incertidumbre del sistema.
+
+En general, cuando dividimos la muestra según los valores de un atributo, la entropía media de las sub-muestras (ponderada por su tamaño) nunca es mayor que la de la muestra original: la ganancia de información es siempre $\geq 0$. Alguna sub-muestra concreta puede tener más entropía que la original (en el Golf, la rama `Temp = Hot`, con $2$ `Yes` y $2$ `No`, tiene entropía $1 > 0{,}940$), pero en conjunto la incertidumbre no aumenta. Así pues:
+
+!!!note
+   Dividir las muestras según los valores de sus atributos parece ser una buena forma de conseguir reducir la incertidumbre y aumentar nuestro conocimiento del sistema.
+
+¿Qué atributo crea las ramas más homogéneas y, por tanto, proporciona una ganancia de información mayor? Respondiendo a esta pregunta obtendríamos cuál sería la mejor pregunta posible en un determinado momento, para ello podemos usar la entropía asociada a cada atributo (respecto del atributo **Objetivo** que ofrece la clasificación), donde la entropía asociada a un atributo $X$ se podría calcular como una entropía ponderada por el tamaño de cada sub-muestra:
+
+!!!def:# Entropía asociada a atributo y Ganancia de Información
+   Si $T$ es el atributo objetivo y $X$ es un atributo del conjunto de muestras $D$, la **entropía asociada a** $X$ **respecto al objetivo** $T$ es:
+
+   $$E(T,X)=\sum_{v\in X}p(v)\,E(T,D_v)$$
+
+   donde $D_v$ son los ejemplos de $D$ con $X = v$ y $p(v) = |D_v|/|D|$. Y la ganancia de información que aportaría dividir respecto a los valores de ese atributo vendría dada por:
+
+   $$Gain(T,X)=E(T,D)-E(T,X)$$
+
+Así pues, el mecanismo que nos permite seleccionar respecto qué atributo puede ser más conveniente hacer la división vendrá dado por:
+
+~~~~~~~~none
+SELECCION_ATRIBUTO(D,T) [D: Dataset; T: Objetivo; Att: Atributos de D]
+   Para cada X ∈ Att:
+      Para cada v ∈ X: D_v = {e ∈ D: X(e) = v}
+      E(T,X)  = ∑_{v ∈ X} p(v) E(T,D_v) (Entropía de X respecto a T)
+      GI(T,X) = E(T,D) - E(T,X)
+   Devolver A = argmax{GI(T,X) : X ∈ Att}
+~~~~~~~~
+
+El algoritmo ID3 consiste en ejecutar recursivamente este procedimiento sobre los diversos Datasets que se van generando hasta llegar al caso de entropía nula (o se verifique la condición de parada que se considere adecuada, por ejemplo, que el tamaño del conjunto de muestras en ese momento no supere un tamaño mínimo). En el siguiente pseudocódigo, el caso $D$ expandible representa el caso en el que el dataset requiere más exploración:
+
+~~~~~~~~none
+ID3(D,T)
+   Si D expandible:                    (nodo decisión)
+      X = SELECCION_ATRIBUTO(D,T)
+      Crear Nodo_X
+      Para cada v ∈ X:
+         Arbol_v = ID3(D_v,T)
+         Conectar Nodo_X --v--> Arbol_v
+   si no:                              (nodo respuesta)
+      Nodo_X = argmax{|D_t| : t ∈ T}
+   Devolver Nodo_X
+~~~~~~~~
+
+El procedimiento de parada (es decir, decidir cuándo un nodo es expandible) más extremo es considerar que solo una rama con entropía $0$ se convierte en una hoja (nodo-respuesta), ya que representa una muestra completamente homogénea, en la que todos los ejemplos tienen la misma clasificación. Si no es así, la rama debe seguir subdividiéndose con el fin de clasificar mejor sus nodos. Pero se pueden considerar procedimientos adicionales de cuando $D$ es de parada:
+
+* Incertidumbre: $E(T,D) < \tau$.
+* Tamaño Muestras: $|D| < n$.
+* Profundidad árbol: $prof(D) > d$.
+* Tamaño árbol: $|ID3| > N$.
+* ...
+
+!!!ejemplo:#golf_paso
+   Veamos el proceso que hay que seguir para dar un paso completo en el ejemplo anterior. Escribiremos $E(a, b)$ para la entropía de una muestra con $a$ ejemplos positivos (`Yes`) y $b$ negativos (`No`). Recordemos que inicialmente, antes de realizar ninguna división por atributos, la entropía del sistema es:
+
+   $$E(Play) = E(9, 5) = -\frac{9}{14}\log_2\frac{9}{14} - \frac{5}{14}\log_2\frac{5}{14} = 0{,}940$$
+
+   Calculemos la ganancia que obtendríamos si hiciéramos una división usando el primer atributo (`Outlook`). Contamos cuántos días de cada clase hay para cada valor del atributo (la **tabla de contingencia**) y calculamos la entropía de cada rama:
+
+   | Outlook  | Yes | No | Total | Entropía de la rama  |
+   |----------|:---:|:--:|:-----:|:--------------------:|
+   | Sunny    | 2   | 3  | 5     | $E(2,3) = 0{,}971$   |
+   | Overcast | 4   | 0  | 4     | $E(4,0) = 0$         |
+   | Rain     | 3   | 2  | 5     | $E(3,2) = 0{,}971$   |
+   |          | 9   | 5  | 14    |                      |
+
+   La entropía asociada a `Outlook` es la media de las entropías de las ramas, ponderada por su tamaño, y la ganancia es lo que baja la entropía:
+
+   $$E(Play, Outlook) = \frac{5}{14}\,0{,}971 + \frac{4}{14}\,0 + \frac{5}{14}\,0{,}971 = 0{,}694$$
+
+   $$Gain(Play, Outlook) = 0{,}940 - 0{,}694 = 0{,}246$$
+
+   (con más decimales, $0{,}9403 - 0{,}6935 = 0{,}2467 \approx 0{,}247$, que es el valor de la tabla siguiente y el que da la librería). Y se repite con cada uno de los atributos que tienen los ejemplos (entre corchetes, los días `Yes` y `No` de cada valor):
+
+   | Atributo $X$ | Ramas $[Yes, No]$                                  | $E(Play, X)$ | $Gain(Play, X)$ |
+   |--------------|----------------------------------------------------|:------------:|:---------------:|
+   | **Outlook**  | Sunny $[2,3]$, Overcast $[4,0]$, Rain $[3,2]$      | $0{,}694$    | $\mathbf{0{,}247}$ |
+   | Temp         | Hot $[2,2]$, Mild $[4,2]$, Cool $[3,1]$             | $0{,}911$    | $0{,}029$       |
+   | Humidity     | High $[3,4]$, Normal $[6,1]$                        | $0{,}788$    | $0{,}152$       |
+   | Wind         | Weak $[6,2]$, Strong $[3,3]$                        | $0{,}892$    | $0{,}048$       |
+
+   Y nos quedamos con el atributo que proporciona mayor ganancia (en este caso, `Outlook`), con lo que tenemos construido el primer paso del árbol de decisión, identificando el primer nodo de decisión. La rama `Overcast` ya es homogénea (sus $4$ días son `Yes`) y se convierte en una hoja; las otras dos quedan pendientes (en blanco, con el reparto de sus días):
+
+   ![Figura [golf_paso1]: El árbol del Golf tras el primer paso de ID3.](img/golf_paso1.png width=70%)
+
+   A continuación nos situamos en cada uno de los subconjuntos de ejemplos que define cada valor del atributo seleccionado y repetimos el proceso, construyendo poco a poco el árbol completo de decisión. En el ejemplo, un nodo que tenga entropía $0$ se convierte en un nodo respuesta, ya que representa una muestra homogénea en el que la clasificación final es la misma para todos los ejemplos que contiene. Por ejemplo, en la rama `Sunny` quedan $5$ días, con entropía $E(2,3) = 0{,}971$:
+
+   | Día | Temp | Humidity | Wind   | **Play** |
+   |:---:|------|----------|--------|:--------:|
+   | 1   | Hot  | High     | Weak   | No       |
+   | 2   | Hot  | High     | Strong | No       |
+   | 8   | Mild | High     | Weak   | No       |
+   | 9   | Cool | Normal   | Weak   | Yes      |
+   | 11  | Mild | Normal   | Strong | Yes      |
+
+   Las ganancias de los atributos que quedan son $Gain(Temp) = 0{,}571$, $Gain(Humidity) = 0{,}971$ y $Gain(Wind) = 0{,}020$: gana `Humidity`, que además separa perfectamente los días (los de humedad alta son `No` y los de humedad normal, `Yes`), así que sus dos ramas son hojas:
+
+   ![Figura [golf_paso2]: El árbol del Golf tras expandir la rama `Sunny`.](img/golf_paso2.png width=70%)
+
+   En la rama `Rain` ocurre lo mismo con `Wind` (ganancia $0{,}971$, frente a $0{,}020$ de `Temp` y de `Humidity`): los días con viento fuerte son `No` y los de viento flojo, `Yes`. Con ella, el árbol está terminado: es el de la [[#golf_arbol]].
+
+!!!note
+   Uno de los aspectos más interesantes que ofrecen los árboles de decisión como máquinas de predicción es que permiten explicar por qué un determinado ejemplo se clasifica de una cierta forma (ofrece un mecanismo de lo que se conoce como **IA explicable**), y podemos extraer un procedimiento que se implementa fácilmente en cualquier sistema haciendo uso de reglas condicionales. Por ejemplo, el árbol anterior tiene una traducción en el siguiente conjunto de reglas:
+
+   ~~~~none
+   R1: Si Outlook = Overcast                    entonces Play = Yes
+   R2: Si Outlook = Rain  y Wind = Strong       entonces Play = No
+   R3: Si Outlook = Rain  y Wind = Weak         entonces Play = Yes
+   R4: Si Outlook = Sunny y Humidity = High     entonces Play = No
+   R5: Si Outlook = Sunny y Humidity = Normal   entonces Play = Yes
+   ~~~~
+
+   Hay una regla por cada hoja: sus condiciones son las preguntas del camino que va de la raíz a esa hoja.
+
+!!!code: Pruébalo: el árbol del Golf con ID3
+   El [[#golf_paso]] con la librería [`ID3.jl`](../../Julia/IALib/ID3.jl) (y el dataset `Golf.csv`). El primer bloque calcula la entropía de los datos y la ganancia de información de cada atributo (compáralas con las de la tabla del ejemplo: gana `Outlook`); el segundo construye el árbol completo (entre paréntesis, el número de ejemplos que llegan a cada nodo), y el tercero explica una predicción: resalta el camino que sigue un día concreto desde la raíz hasta la hoja. Con el [servidor del libro](../../Julia/Servidor/index.html) puedes modificarlos y ejecutarlos: cambia el día (otra fila de los datos), o quita algún atributo de la lista `atributos` y observa cómo cambia el árbol.
+
+   ~~~~ Julia live
+   include("ID3.jl")           # árboles de decisión
+   include("Vis.jl")    # dibujos (carga también Plots)
+
+   datos = leer_dataset("Golf")                   # DataFrame con los 14 días
+   atributos = [:Outlook, :Temp, :Humidity, :Wind]
+   objetivo = :Play
+
+   println("E(D) = ", round(entropia(datos[:, objetivo]), digits = 3))
+   for a in atributos
+       println("GI($a) = ", round(GI(datos, a, objetivo), digits = 3))
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   arbol_golf = id3_train(datos, atributos, objetivo)
+   dibujar_id3(arbol_golf; titulo = "Golf (14 ejemplos)")
+   ~~~~
+
+   ~~~~ Julia live
+   fila = 1                   # Sunny, Hot, High, Weak
+   dia = datos[fila, :]
+   println("Predicción para el día $fila: ", ID3_predict(arbol_golf, dia))
+   dibujar_id3(arbol_golf; camino = camino_prediccion(arbol_golf, dia), titulo = "Camino seguido por el día $fila")
+   ~~~~
+
+
+!!!ejemplo:#presion
+   Tras haber visto el esquema de ejecución con el ejemplo anterior, vamos a presentar un ejemplo completo de construcción de un árbol de decisión aplicando el algoritmo.
+
+   El dataset, $D_0$, sobre el que trabajaremos es el siguiente:
+
+   | Nº Paciente | Presión Arterial | Urea en Sangre | Gota  | Hipotiroidismo | Administrar Tratamiento |
+   |-------------|------------------|----------------|-------|----------------|-------------------------|
+   | 1           | Alta             | Alta           | true  | false          | false                   |   
+   | 2           | Alta             | Alta           | true  | true           | false                   |   
+   | 3           | Normal           | Alta           | true  | false          | true                    |   
+   | 4           | Baja             | Normal         | true  | false          | true                    |   
+   | 5           | Baja             | Baja           | false | false          | true                    |   
+   | 6           | Baja             | Baja           | false | true           | false                   |   
+   | 7           | Normal           | Baja           | false | true           | true                    |   
+   | 8           | Alta             | Normal         | true  | false          | false                   |   
+   | 9           | Alta             | Baja           | false | false          | true                    |   
+   | 10          | Baja             | Normal         | false | false          | true                    |   
+   | 11          | Alta             | Normal         | false | true           | true                    |   
+   | 12          | Normal           | Normal         | true  | true           | true                    |   
+   | 13          | Normal           | Alta           | false | false          | true                    |   
+   | 14          | Baja             | Normal         | true  | true           | false                   |    
+
+   donde `AT=Administrar Tratamiento` es el atributo objetivo (un problema de clasificación binario). Hemos añadido una columna inicial con el número de fila (`número de paciente`) para facilitar el seguimiento de qué pacientes se trasladan a qué datasets tras cada nodo de decisión, pero no intervendrá (obviamente) en el proceso de decisión.
+
+   **Elección del primer atributo de máxima ganancia**:
+
+   La entropía del dataset original (respecto al atributo objetivo) es:
+
+   $$E(AT,D_0)= -\frac{5}{14} log_2(\frac{5}{14}) - \frac{9}{14} log_2(\frac{9}{14})=0{,}940$$
+
+   y las cuatro ganancias de información que se obtendrían con los atributos del dataframe $D_0$ son:
+
+   1. `Presión Arterial` ( `PA` ): $Gain_{D_0}(AT,PA)=0{,}940-\frac{5}{14} 0{,}971 - \frac{4}{14} 0 - \frac{5}{14} 0{,}971 = 0{,}246$
+      1. `Alta` $[2+,3-]$: $E=0{,}971$
+      2. `Normal` $[4+,0-]$: $E=0$
+      3. `Baja` $[3+,2-]$: $E=0{,}971$
+   2. `Gota` ( `G` ): $Gain_{D_0}(AT,G)=0{,}940-\frac{7}{14} 0{,}985 -\frac{7}{14} 0{,}592 = 0{,}151$
+      1. `Sí` $[3+,4-]$: $E=0{,}985$
+      2. `No` $[6+,1-]$: $E=0{,}592$
+   3. `Urea en Sangre` ( `U` ): $Gain_{D_0}(AT,U)=0{,}940-\frac{4}{14} 1-\frac{6}{14} 0{,}918-\frac{4}{14} 0{,}811=0{,}029$
+      1. `Alta` $[2+,2-]$: $E=1$
+      2. `Normal` $[4+,2-]$: $E=0{,}918$
+      3. `Baja` $[3+,1-]$: $E=0{,}811$
+   4. `Hipotiroidismo` ( `H` ): $Gain_{D_0}(AT,H)= 0{,}940 -\frac{6}{14} 1-\frac{8}{14} 0{,}811=0{,}048$
+      1. `Sí` $[3+,3-]$: $E=1$
+      2.  `No` $[6+,2-]$: $E=0{,}811$
+      
+   La máxima ganancia se obtiene con `Presión Arterial`, que se convierte en el primer nodo de decisión, con tres ramas de salida (una para cada valor del atributo: `Alta`, `Normal` y `Baja`). Para cada una de estas tres ramas hemos de construir un árbol de decisión con el resto de atributos siguiendo el mismo proceso que se ha seguido con el dataset original, pero considerando solo aquellas muestras que verifican el valor correspondiente para el atributo `PA`.
+
+   Nota: La rama correspondiente al valor `PA=Normal` desemboca en un nodo de respuesta, ya que el dataset correspondiente tiene entropía nula (para todas sus muestras la decisión es la misma, `true`). En las figuras y en las tablas siguientes, como en el fichero `Presion.csv` de las prácticas, `true` y `false` se escriben `Sí` y `No`.
+
+   ![Figura [presion_paso1]: El árbol de los pacientes tras elegir el primer atributo.](img/presion_paso1.png width=70%)
+
+   Las dos ramas pendientes reciben estos pacientes (sin la columna `Presión Arterial`, que ya no se usa):
+
+   $D_1 = D_{PA=Alta}$:
+
+   | Paciente | Urea en Sangre | Gota | Hipotiroidismo | **AT** |
+   |:--------:|----------------|:----:|:--------------:|:------:|
+   | 1        | Alta           | Sí   | No             | No     |
+   | 2        | Alta           | Sí   | Sí             | No     |
+   | 8        | Normal         | Sí   | No             | No     |
+   | 9        | Baja           | No   | No             | Sí     |
+   | 11       | Normal         | No   | Sí             | Sí     |
+
+   $D_2 = D_{PA=Baja}$:
+
+   | Paciente | Urea en Sangre | Gota | Hipotiroidismo | **AT** |
+   |:--------:|----------------|:----:|:--------------:|:------:|
+   | 4        | Normal         | Sí   | No             | Sí     |
+   | 5        | Baja           | No   | No             | Sí     |
+   | 6        | Baja           | No   | Sí             | No     |
+   | 10       | Normal         | No   | No             | Sí     |
+   | 14       | Normal         | Sí   | Sí             | No     |
+
+   **Elección del segundo atributo de máxima ganancia**:
+
+   Para el dataset $D_1=D_{PA=Alta}$ la entropía respecto del atributo objetivo es:
+
+   $$E(AT,D_1)= -\frac{2}{5} log_2(\frac{2}{5}) - \frac{3}{5} log_2(\frac{3}{5})=0{,}971$$
+
+   y las tres ganancias de información que se obtendrían con los atributos que quedan en el dataframe $D_1$ son:
+
+   1. `Gota` ( `G` ): $Gain_{D_1}(AT,G)=0{,}971-\frac{3}{5} 0 -\frac{2}{5} 0 = 0{,}971$
+      1. `Sí` $[0+,3-]$: $E=0$
+      2. `No` $[2+,0-]$: $E=0$
+   2. `Urea en Sangre` ( `U` ): $Gain_{D_1}(AT,U)=0{,}971-\frac{2}{5} 0-\frac{2}{5} 1-\frac{1}{5} 0=0{,}571$
+      1. `Alta` $[0+,2-]$: $E=0$
+      2. `Normal` $[1+,1-]$: $E=1$
+      3. `Baja` $[1+,0-]$: $E=0$
+   3. `Hipotiroidismo` ( `H` ): $Gain_{D_1}(AT,H)= 0{,}971 -\frac{2}{5} 1-\frac{3}{5} 0{,}918=0{,}020$
+      1. `Sí` $[1+,1-]$: $E=1$
+      2. `No` $[1+,2-]$: $E=0{,}918$
+      
+   La máxima ganancia se obtiene con `Gota`, que proporciona el siguiente nodo de decisión del que salen dos ramas (para cada uno de sus valores: `Sí`, `No`), de las que cuelgan dos nodos de respuesta, ya que los datasets asociados tienen entropía nula.
+
+   **Elección del tercer atributo de máxima ganancia**:
+
+   Para el dataset $D_2=D_{PA=Baja}$ la entropía respecto del atributo objetivo es:
+
+   $$E(AT,D_2)= -\frac{3}{5} log_2(\frac{3}{5}) - \frac{2}{5} log_2(\frac{2}{5})=0{,}971$$
+
+   y las tres ganancias de información que se obtendrían con los atributos que quedan en el dataframe $D_2$ son:
+
+   1. `Gota` ( `G` ): $Gain_{D_2}(AT,G)=0{,}971-\frac{2}{5} 1 -\frac{3}{5} 0{,}918 = 0{,}020$
+      1. `Sí` $[1+,1-]$: $E=1$
+      2. `No` $[2+,1-]$: $E=0{,}918$
+   2. `Urea en Sangre` ( `U` ): $Gain_{D_2}(AT,U)=0{,}971-\frac{3}{5} 0{,}918-\frac{2}{5} 1=0{,}020$
+      1. `Alta` $[0+,0-]$: No considerable.
+      2. `Normal` $[2+,1-]$: $E=0{,}918$
+      3. `Baja` $[1+,1-]$: $E=1$
+   3. `Hipotiroidismo` ( `H` ): $Gain_{D_2}(AT,H)= 0{,}971 -\frac{2}{5} 0-\frac{3}{5} 0=0{,}971$
+      1. `Sí` $[0+,2-]$: $E=0$
+      2. `No` $[3+,0-]$: $E=0$
+      
+   La máxima ganancia se obtiene con `Hipotiroidismo`, que proporciona el siguiente nodo de decisión del que salen dos ramas (para cada uno de sus valores: `Sí`, `No`), de las que cuelgan dos nodos de respuesta, ya que los datasets asociados tienen entropía nula.
+
+   En este momento el árbol tiene ya todas sus ramas, por lo que el procedimiento ha terminado y se ha generado el siguiente árbol de decisión:
+
+   ![Figura [presion_arbol]: El árbol de decisión de los pacientes, construido con ID3.](img/presion_arbol.png width=65%)
+
+!!!code: Pruébalo: el [[#presion]], calculado por ID3
+   El mismo problema con la librería (dataset `Presion.csv`, cuyos campos están separados por espacios): las cuatro ganancias de información del primer paso y el árbol completo, que deben coincidir con las cuentas hechas a mano (salvo en la tercera cifra decimal: $0{,}247$ y $0{,}152$ en lugar de $0{,}246$ y $0{,}151$, porque a mano se han redondeado las entropías intermedias). Prueba a calcular las ganancias dentro de una rama, por ejemplo con `D1 = datos_presion[datos_presion[:, 1] .== "Alta", :]`.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   datos_presion = leer_dataset("Presion"; delim = ' ')
+   atributos_presion = propertynames(datos_presion)[1:4]
+   objetivo_presion = propertynames(datos_presion)[end]
+
+   for a in atributos_presion
+       println("GI($a) = ", round(GI(datos_presion, a, objetivo_presion), digits = 3))
+   end
+   arbol_presion = id3_train(datos_presion, atributos_presion, objetivo_presion)
+   dibujar_id3(arbol_presion; titulo = "Administrar tratamiento")
+   ~~~~
+
+## Extensiones de ID3
+
+!!!side:#
+   Preferir siempre las hipótesis más sencillas que describan los datos.
+Como hemos visto, la heurística que sigue ID3 es realmente la misma que se seguiría en una búsqueda (ID3 busca el camino de preguntas que mejor dividen el conjunto de datos inicial) y antepone los árboles que tengan atributos con mayor información más cerca de la raíz, así como los árboles más cortos, siguiendo el principio de la **navaja de Ockham** $^#$. También, por la heurística que emplea, favorece atributos con muchos valores.
+
+Ya desde sus inicios, Quinlan se dio cuenta de que el algoritmo ID3 era una primera aproximación que no cubría todos los casos que podíamos encontrar. Entre otros, se pueden destacar las siguientes carencias:
+
+* Está bien definido para **atributos categóricos** (aquellos que tienen un rango finito de valores) pero, así presentado, no es aplicable a atributos que pueden tomar una cantidad infinita de posibles valores (por ejemplo, atributos numéricos continuos).
+
+* No siempre devuelve el _mejor_ árbol posible. Al basarse en un **método voraz** que optimiza cada paso por separado, es posible que haya otras opciones en el orden de preguntas que, aunque inicialmente no sean las óptimas localmente y no aporten la mayor ganancia inmediata, sí pueden ofrecer un resultado global mejor en un recorrido a más larga distancia (muy parecido a lo que ocurre en todos los problemas de búsqueda).
+
+* Por último, no se comporta bien con ejemplos para los que se desconoce el valor de alguno de sus atributos, lo que se conoce como **valores faltantes**.
+
+!!!side:#
+   Poco después presenta el algoritmo **C5.0**, más rápido y con más opciones, que se distribuyó con licencia comercial (desde 2011, su versión de un solo hilo es software libre).
+Para resolver estos problemas, el propio Quinlan propone el **algoritmo C4.5** [@quinlan1993] como una extensión del ID3 $^#$. Veremos a continuación cómo se pueden resolver los problemas anteriores de una forma relativamente sencilla (y, aunque quizás no sean las opciones óptimas, sí serán de fácil implementación).
+
+### Atributos con muchos valores: el ratio de ganancia
+
+Como decíamos, la ganancia de información favorece a los atributos con muchos valores: cuantas más ramas genera un atributo, más pequeñas (y, por tanto, más homogéneas) son las submuestras, y menor es la entropía que queda. El caso extremo es un **identificador** (un número de cliente, una fecha completa...): si cada ejemplo tiene un valor distinto, cada rama tiene un único ejemplo, su entropía es $0$ y la ganancia es la máxima posible, $Gain(T,X) = E(T,D)$. El árbol resultante clasifica perfectamente los datos de entrenamiento con una sola pregunta, pero es inútil con datos nuevos, cuyos identificadores no ha visto nunca.
+
+C4.5 corrige este sesgo dividiendo la ganancia por una medida de cuánto "trocea" los datos el atributo:
+
+!!!def:# Información de la división y Ratio de Ganancia
+   La **información de la división** de un atributo $X$ es la entropía de la distribución de sus **valores** (no de las clases):
+   $$SplitInfo(X) = -\sum_{v\in X} p(v)\log_2 p(v)$$
+   donde $p(v)$ es la proporción de ejemplos con $X = v$. El **ratio de ganancia** es:
+   $$GainRatio(T,X) = \frac{Gain(T,X)}{SplitInfo(X)}$$
+
+   Con un atributo numérico, $SplitInfo$ es la entropía de la división en dos ($\leq c$ / $> c$), y la librería se queda con el corte de mayor ratio, que puede no ser el de mayor ganancia: en iris, el largo del sépalo tiene su mejor ganancia en $5{,}55$ y su mejor ratio en $5{,}45$.
+
+Un atributo que divide los datos en $k$ partes iguales tiene $SplitInfo(X) = \log_2 k$, de modo que cuantas más ramas genera (y más equilibradas son), más se penaliza su ganancia. Para un identificador con $n$ ejemplos, $SplitInfo = \log_2 n$.
+
+!!!ejemplo:#
+   En el ejemplo del Golf, $Outlook$ tiene $3$ valores con proporciones $5/14$, $4/14$ y $5/14$, así que $SplitInfo(Outlook) = 1{,}577$ y $GainRatio(Play, Outlook) = 0{,}247/1{,}577 = 0{,}156$, mientras que $Humidity$, con dos valores al $50\,\%$, tiene $SplitInfo = 1$ y conserva su ganancia, $0{,}152$. $Outlook$ sigue siendo la mejor pregunta, pero por mucho menos margen.
+
+   Si añadimos al dataset Iris ($150$ flores) una columna con un identificador distinto para cada flor, su ganancia de información es $1{,}585$ (la entropía total: con él se clasifica todo), muy por encima de la de los mejores atributos reales, las dos medidas del pétalo ($0{,}918$, empatadas: las dos separan las $50$ setosas), e ID3 lo elegiría como raíz. Con el ratio de ganancia, el identificador baja a $1{,}585/\log_2 150 = 0{,}219$, y el largo del pétalo (o el ancho, que empata con él), cuya mejor división separa $50$ flores de $100$, sube a $0{,}918/0{,}918 = 1$.
+
+!!!note
+   El ratio de ganancia tiene su propio sesgo: favorece las divisiones muy desequilibradas (con un $SplitInfo$ muy pequeño). Por eso C4.5 solo lo aplica entre los atributos cuya ganancia de información no está por debajo de la media (la librería de prácticas no incluye esta restricción). Y, en cualquier caso, lo más sensato es eliminar los identificadores antes de entrenar.
+
+!!!code: Pruébalo: un identificador engaña a la ganancia de información
+   Se añade a *iris* una columna `id` con un valor distinto para cada flor. Su ganancia de información es la máxima posible (la entropía total), por encima de la de cualquier medida real, mientras que su ratio de ganancia es pequeño. En el segundo bloque se entrenan dos árboles: con la ganancia, la raíz es el identificador y, con flores nuevas (cuyos `id` no ha visto nunca), el árbol no tiene rama para ellas y responde siempre la clase mayoritaria del entrenamiento (virginica), que en este test es solo $1$ de cada $5$ flores: acierta un $20\,\%$, menos que respondiendo al azar; con el ratio de ganancia (`normalizar = true`), la raíz es una medida del pétalo.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+
+   iris_id = leer_dataset("iris")
+   rename!(iris_id, [:largo_sepalo, :ancho_sepalo, :largo_petalo, :ancho_petalo, :especie])
+   iris_id.id = ["F$i" for i in 1:nrow(iris_id)]        # un identificador distinto para cada flor
+   atributos_id = [:id, :largo_sepalo, :ancho_sepalo, :largo_petalo, :ancho_petalo]
+
+   for a in atributos_id
+       println(rpad(a, 14), "GI = ", rpad(round(GI(iris_id, a, :especie), digits = 3), 8),
+               "ratio = ", round(ratio_ganancia(iris_id, a, :especie), digits = 3))
+   end
+   ~~~~
+
+   ~~~~ Julia live
+   entrenamiento_id, test_id = train_test_split(iris_id, 0.8; semilla = 42)
+   arbol_gi    = id3_train(entrenamiento_id, atributos_id, :especie)
+   arbol_ratio = id3_train(entrenamiento_id, atributos_id, :especie; normalizar = true)
+
+   println("Con la ganancia:  raíz = ", rpad(arbol_gi.atributo, 14), "acierto en test = ",
+           round(accuracy(test_id.especie, ID3_predict(arbol_gi, test_id)), digits = 3))
+   println("Con el ratio:     raíz = ", rpad(arbol_ratio.atributo, 14), "acierto en test = ",
+           round(accuracy(test_id.especie, ID3_predict(arbol_ratio, test_id)), digits = 3))
+   ~~~~
+
+
+### Otras medidas de impureza: el índice de Gini
+
+La entropía no es la única forma de medir lo **impura** (mezclada) que es una muestra. El algoritmo **CART** (*Classification And Regression Trees*) [@breiman1984], que es el que usan muchas librerías actuales, utiliza el **índice de Gini**:
+
+!!!def:# Índice de Gini
+   $$Gini(S) = 1 - \sum_{i=1}^{k} p_i^2$$
+   donde $p_i$ es la proporción de ejemplos de la clase $i$ en $S$. Es la probabilidad de equivocarse al clasificar un ejemplo de $S$ elegido al azar con una clase elegida también al azar según esas proporciones.
+
+Se comporta como la entropía: vale $0$ si la muestra es homogénea y es máximo si está equidistribuida ($1/2$ con dos clases, $1 - 1/k$ con $k$ clases). La pregunta elegida es la que más reduce el índice de Gini (con la misma fórmula que la ganancia, cambiando $E$ por $Gini$), y en la práctica ambos criterios suelen elegir los mismos atributos; Gini tiene la ventaja de que no requiere calcular logaritmos. En el Golf, $Gini(D) = 1 - (9/14)^2 - (5/14)^2 = 0{,}459$, y la mayor reducción vuelve a ser la de $Outlook$ ($0{,}116$). CART, además, hace siempre divisiones **binarias** (como las que usa la librería con los atributos numéricos, que veremos al final del capítulo) y permite construir **árboles de regresión**, en los que las hojas predicen un número (la media de sus ejemplos) y la impureza se mide con la varianza.
+
+!!!code:# Julia
+   <details>
+   La librería [`ID3.jl`](../../Julia/IALib/ID3.jl) incluye estos criterios: `gini(y)`, `info_division(valores)`, `ratio_ganancia(D, X, T)` y `ganancia_gini(D, X, T)`. Además, `GI` e `id3_train` admiten las opciones `impureza = gini` y `normalizar = true` (ratio de ganancia), por ejemplo `id3_train(D, atributos, objetivo; normalizar = true)`. El ejemplo del identificador está en la sección 8 de [`Decision.jl`](../../Julia/Practicas/Arboles_de_Decision/Decision.jl): con la ganancia de información (y con Gini) la raíz del árbol es el identificador y el acierto en test cae al $20\,\%$, mientras que con el ratio de ganancia la raíz es el largo del pétalo (empatado con el ancho; gana el que va antes en la lista) y el acierto es del $96{,}7\,\%$.
+
+   ~~~~Julia linenumbers
+   function gini(y)
+      if length(y) == 0
+         return 0.0
+      end
+      p = collect(values(StatsBase.proportionmap(y)))   # proporción de cada clase
+      return 1 - sum(p .^ 2)
+   end
+
+   # Información de la división: la entropía de los VALORES del atributo
+   info_division(valores) = entropia(valores)
+
+   ratio_ganancia(data, atributo, obj) = GI(data, atributo, obj; normalizar = true)
+   ganancia_gini(data, atributo, obj)  = GI(data, atributo, obj; impureza = gini)
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: entropía, Gini y ratio de ganancia en el Golf
+   Los tres criterios para los cuatro atributos del Golf: los tres eligen `Outlook` para la raíz. En la figura, la entropía y el índice de Gini de una muestra con dos clases según la proporción de positivos: tienen una forma parecida (las dos son $0$ con muestras homogéneas y máximas al $50\,\%$), aunque no son proporcionales: lejos del $50\,\%$, la entropía es relativamente más alta.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   include("Vis.jl")
+
+   golf = leer_dataset("Golf")
+   println("E(D) = ", round(entropia(golf.Play), digits = 3), "   Gini(D) = ", round(gini(golf.Play), digits = 3))
+   for a in [:Outlook, :Temp, :Humidity, :Wind]
+       println(rpad(a, 10), "GI = ", rpad(round(GI(golf, a, :Play), digits = 3), 7),
+               "reducción de Gini = ", rpad(round(ganancia_gini(golf, a, :Play), digits = 3), 7),
+               "ratio = ", round(ratio_ganancia(golf, a, :Play), digits = 3))
+   end
+
+   ks = 0:100
+   muestras = [vcat(fill("+", k), fill("-", 100 - k)) for k in ks]     # 100 ejemplos, k positivos
+   dibujar_curvas(["entropía" => (ks ./ 100, entropia.(muestras)), "Gini" => (ks ./ 100, gini.(muestras))];
+                  xlabel = "proporción de positivos", ylabel = "impureza", titulo = "Dos medidas de impureza")
+   ~~~~
+
+
+### Tratamiento de la Información Faltante
+
+Respecto a la falta de información en algunos atributos de algunos ejemplos, la solución más directa es hacer uso en cada paso de aquellos ejemplos en los que sí hay información respecto al atributo que se está estudiando, de manera que tanto para el cálculo de la entropía como de las probabilidades asociadas se tengan en cuenta los que tienen ese atributo conocido. Es una ligera modificación del ID3 que se podría haber incluido directamente.
+
+### Variantes no voraces
+
+Respecto a encontrar variantes no voraces que den soluciones óptimas globales, es un problema sin solución eficiente. Se sabe que este problema, el de la optimalidad global en los árboles de decisión, es un problema **NP**-completo [@hyafil1976], es decir, que está dentro de un importante conjunto para los que no se conoce solución eficiente (en el mejor de los casos, solo exponencial) y para los que es muy probable que dicha solución no exista. Así que podremos aplicar algunas heurísticas para mejorar un poco ID3 (es lo que hacen C4.5 y C5.0), pero sabiendo que no conseguiremos una solución óptima en todos los casos, salvo invirtiendo una cantidad excesiva de recursos computacionales.
+
+### Tratamiento de atributos con infinitos valores
+
+Es mucho más interesante el tratamiento del problema de los atributos con infinitos valores. En el caso general, el problema consiste en ver qué pregunta se puede hacer respecto de estos atributos para dividir el conjunto de ejemplos de la forma más homogénea posible. 
+
+Evidentemente, si disponemos de infinitos valores, se pueden hacer infinitas preguntas, por lo que el método de buscar entre todas ellas la que maximiza la ganancia es, a priori, inviable. Pero disponemos de algunas posibles soluciones dependiendo de qué estructura tenga ese atributo:
+
+* ![](img/nubes_atributo.png align="right" width=320px)Si el atributo es de tipo general (depende de varias dimensiones, o no es un conjunto ordenado), podemos aplicar métodos de clusterización (por ejemplo, algo parecido al algoritmo de K-medias) para poder saber en qué clusters se puede dividir de forma eficiente, y entonces utilizar como preguntas la pertenencia a un cluster o no. Con este método podemos fijar el número de bolsas a priori, o hacerlo de forma dinámica, por lo que realmente estamos proyectando el atributo con infinitos valores en un nuevo atributo categórico. 
+
+* Aunque este método también se puede utilizar cuando el atributo toma valores en un conjunto numérico ordenado, como por ejemplo los números naturales o reales, para estos casos existe otra solución que normalmente funciona mejor y no requiere un preprocesamiento de los datos (como sí hace el anterior). Si un atributo continuo toma $N$ valores distintos en el dataset actual, $v_1 < \dots < v_N$, podemos trabajar únicamente con las $N-1$ preguntas de la forma $x \leq c_i$, con $c_i = (v_i + v_{i+1})/2$ el punto medio entre dos valores consecutivos (la pregunta $x \leq v_N$ no divide nada), y conseguir resultados suficientemente buenos. Además, aunque pueden parecer muchas preguntas, hay métodos para que el cálculo de la ganancia de información se pueda hacer sencilla y reutilizando los casos ya calculados, por ejemplo, una solución habitual pasa por ordenar los ejemplos en función de este atributo, y analizar dónde se producen los cambios de clasificación.
+   ~~~~~~~~none
+   MEJOR_CORTE(D, X, T)        [X numérico]
+      v_1 < ... < v_N: valores distintos de X en D
+      Para i = 1, ..., N-1:  c_i = (v_i + v_{i+1}) / 2
+      Devolver el c_i con mayor GI de la pregunta "X ≤ c_i"
+   ~~~~~~~~
+
+   Este corte se busca en cada nodo, con los ejemplos que llegan a él. En SELECCION_ATRIBUTO, un atributo numérico compite con la ganancia de su mejor corte, y no se elimina al bajar: más abajo puede volver a preguntarse con otro corte.
+
+Por ejemplo, el árbol de la [[#riesgo_arbol]] lo ha construido la librería del libro con $200$ personas inventadas, descritas por su edad y su peso (numéricos) y por si fuman o no (categórico), y clasificadas según una regla que el árbol no conoce: riesgo alto para los menores de $18$ años que pesan más de $60$ kg y para los mayores de $30$ que fuman, y bajo para los demás. El árbol recupera la regla con preguntas binarias $x \leq c$ (la edad aparece dos veces en la misma rama, con cortes distintos) y sitúa cada corte entre dos valores de los datos: por eso el del peso no es exactamente $60$, sino el punto medio entre los dos pesos de la muestra que quedan a cada lado de la frontera (y es distinto en cada rama, porque cada una tiene sus propios ejemplos).
+
+![Figura [riesgo_arbol]: Un árbol con atributos numéricos (edad, peso) y categóricos (fumador).](img/riesgo_arbol.png width=70%)
+
+!!!code: Pruébalo: un árbol con atributos numéricos (Iris)
+   El dataset Iris ($150$ flores de $3$ especies) usando solo dos atributos numéricos: el largo y el ancho del pétalo. `id3_train` prueba, para cada atributo numérico, las preguntas $x \leq c$ con $c$ en el punto medio entre valores consecutivos, y se queda con la de mayor ganancia (un mismo atributo puede volver a usarse más abajo con otro corte). Como cada pregunta es una recta vertical u horizontal, el árbol divide el plano en **rectángulos**: el fondo de la primera figura es la especie que predice el árbol en cada punto. Se entrena con dos tercios de los datos y se mide el acierto con el resto. Prueba con los atributos del sépalo (`[:largo_sepalo, :ancho_sepalo]`), donde las especies se mezclan mucho más.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   include("Vis.jl")
+
+   iris = leer_dataset("iris")
+   rename!(iris, [:largo_sepalo, :ancho_sepalo, :largo_petalo, :ancho_petalo, :especie])
+   atributos_iris = [:largo_petalo, :ancho_petalo]
+
+   entrenamiento, test = train_test_split(iris, 0.66; semilla = 42)
+   arbol_iris = id3_train(entrenamiento, atributos_iris, :especie)
+   println("Acierto en test: ", round(accuracy(test[:, :especie], ID3_predict(arbol_iris, test)), digits = 3))
+
+   # dibujar_frontera pasa una matriz de puntos (uno por fila): la convertimos en tabla
+   predecir_puntos(Xm) = ID3_predict(arbol_iris, DataFrame(Xm, atributos_iris))
+   display(dibujar_frontera(predecir_puntos, Matrix(iris[:, atributos_iris]), iris[:, :especie];
+                            resolucion = 100, titulo = "Regiones del árbol",
+                            xlabel = string(atributos_iris[1]), ylabel = string(atributos_iris[2])))
+   dibujar_id3(arbol_iris; titulo = "El árbol")
+   ~~~~
+
+### Tratamiento del ruido
+
+Hay otra consideración importante: si hay ruido en los datos, el árbol que crece hasta que todas sus hojas son homogéneas aprende también ese ruido (**sobreajuste**) y falla más con datos nuevos. Cada ejemplo con la etiqueta equivocada acaba aislado en una hoja propia, al final de una cadena de preguntas que solo sirven para él. Hay dos maneras de evitarlo, y las dos sacrifican algo de acierto en el entrenamiento para ganarlo con datos nuevos: **parar antes** de que el árbol llegue a esas hojas (*prepoda*) o construir el árbol completo y **podarlo después** (*pospoda*, o simplemente **poda**).
+
+#### Parar antes
+
+ID3 deja de dividir un nodo cuando su muestra es homogénea o cuando no quedan preguntas útiles. Parar antes consiste en añadir otras condiciones que conviertan el nodo en una hoja, con la clase mayoritaria de sus ejemplos, aunque todavía se pudiera dividir. Las más habituales son tres:
+
+* que el nodo tenga **pocos ejemplos** (menos de un mínimo fijado), porque las decisiones que se toman con muy pocos ejemplos son poco fiables;
+* que el árbol haya alcanzado una **profundidad máxima**, es decir, que el camino desde la raíz ya haya hecho un número máximo de preguntas;
+* que la mejor pregunta tenga una **ganancia demasiado pequeña**, por debajo de un umbral.
+
+Son fáciles de aplicar y abaratan la construcción, pero tienen dos inconvenientes. El primero es que hay que fijar un umbral sin saber de antemano cuál conviene. El segundo, más de fondo, es que deciden mirando **un solo paso**: una pregunta con poca ganancia puede ser la que permite hacer, justo debajo, preguntas muy buenas. Con el **XOR** (la clase es *sí* cuando exactamente uno de dos atributos binarios vale $1$), ninguna de las dos preguntas gana nada por sí sola en la raíz, y sin embargo, tras cualquiera de ellas, la otra separa las clases por completo. Un umbral de ganancia mínima pararía en la raíz y no aprendería nada. Además, la ganancia de un nodo profundo se mide con pocos ejemplos, que se separan con facilidad, así que suele ser más alta que la de la raíz: un umbral que no corta nada arriba puede no cortar tampoco abajo.
+
+!!!code: Pruébalo: cuándo dejar de dividir
+   `id3_train(D, atributos, objetivo, min_muestras)` no divide un nodo con menos de `min_muestras` ejemplos (lo convierte en hoja con la clase mayoritaria); las opciones `max_profundidad` y `min_ganancia` aplican los otros dos criterios. Con el dataset de vinos ($178$ vinos, $13$ medidas químicas, $3$ clases): con `min_muestras = 2` el árbol crece hasta acertar todo el entrenamiento. Al exigir más ejemplos, el acierto apenas cambia mientras el árbol todavía puede separar bien las clases, pero si se exige demasiado se queda tan pequeño que falla también en el entrenamiento (infraajuste). Este dataset tiene poco ruido, así que aquí parar antes no mejora el acierto en test; con datos más ruidosos sí suele hacerlo. El segundo bloque dibuja el árbol completo y el que se obtiene con `min_muestras = 50`.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   include("Vis.jl")
+
+   vinos = leer_dataset("wine")
+   atributos_vinos = propertynames(vinos)[2:14]        # la columna 1 (Class) es la clase
+   entrenamiento_v, test_v = train_test_split(vinos, 0.8; semilla = 42)
+
+   valores_min = 2:8:122
+   acierto_tr, acierto_test = Float64[], Float64[]
+   for m in valores_min
+       a = id3_train(entrenamiento_v, atributos_vinos, :Class, m)
+       push!(acierto_tr,   accuracy(entrenamiento_v.Class, ID3_predict(a, entrenamiento_v)))
+       push!(acierto_test, accuracy(test_v.Class,          ID3_predict(a, test_v)))
+   end
+   dibujar_curvas(["entrenamiento" => (valores_min, acierto_tr), "test" => (valores_min, acierto_test)];
+                  xlabel = "min_muestras", ylabel = "acierto", marcadores = true,
+                  titulo = "Vinos: acierto según el mínimo de ejemplos para dividir")
+   ~~~~
+
+   ~~~~ Julia live
+   display(dibujar_id3(id3_train(entrenamiento_v, atributos_vinos, :Class); titulo = "min_muestras = 2"))
+   display(dibujar_id3(id3_train(entrenamiento_v, atributos_vinos, :Class, 50); titulo = "min_muestras = 50"))
+   ~~~~
+
+#### Podar después
+
+La alternativa es dejar crecer el árbol completo, que ya no corre el riesgo de parar demasiado pronto, y **podarlo** después: sustituir algunos subárboles por una hoja. Para decidir cuáles, no sirven los ejemplos de entrenamiento, en los que el árbol completo no se equivoca nunca. Hace falta un tercer conjunto de ejemplos, el de **validación**, que no se usa para construir el árbol y tampoco es el de test, que se reserva para la evaluación final (si se podara mirando el test, el acierto en test dejaría de ser una estimación honesta).
+
+La forma más sencilla es la **poda por error reducido** (*Reduced Error Pruning*) [@quinlan1987]. Se recorre el árbol desde las hojas hacia la raíz, y cada nodo de decisión se compara con la hoja que lo sustituiría (con la clase mayoritaria de los ejemplos de entrenamiento que llegaban a él): si, con los ejemplos de validación que llegan al nodo, la hoja no comete más errores que el subárbol, se poda. En caso de empate también se poda, porque a igual error se prefiere el árbol más pequeño. Como los hijos se deciden antes que el padre, un subárbol cuyas preguntas se han ido podando acaba, a su vez, compitiendo con una sola hoja.
+
+!!!alg:# Poda por error reducido
+   ~~~~none
+   PODAR(nodo, V)                    [V: los ejemplos de validación que llegan a nodo]
+      Si nodo es una hoja: devolver sus errores en V
+      Para cada rama v del nodo:  e_v = PODAR(hijo_v, V_v)
+      e_subárbol = ∑ e_v
+      e_hoja     = errores en V respondiendo la clase mayoritaria de nodo
+      Si e_hoja ≤ e_subárbol:
+         convertir nodo en una hoja con su clase mayoritaria
+         devolver e_hoja
+      si no: devolver e_subárbol
+   ~~~~
+
+Un nodo al que no llega ningún ejemplo de validación no tiene ningún error que defender, así que se poda; por eso el conjunto de validación no puede ser muy pequeño. Ese es el precio de este método: los ejemplos que se apartan para validar dejan de servir para construir el árbol, algo que se nota cuando hay pocos datos.
+
+!!!code:# Julia
+   <details>
+   La poda está en la sección 4 de [`ID3.jl`](../../Julia/IALib/ID3.jl). `podar!(nodo, validacion, objetivo)` es el algoritmo anterior, que modifica el árbol; `podar(arbol, validacion, objetivo)` lo aplica a una copia, para poder comparar el árbol completo con el podado. Con `traza = true` escribe cada poda. `tamano_arbol(arbol)` da el número de nodos, de hojas y la profundidad.
+
+   ~~~~Julia linenumbers
+   function podar!(nodo::Treenode, validacion::DataFrame, objetivo::Symbol; traza = false)
+       if es_hoja(nodo)
+           return errores_como_hoja(validacion, objetivo, nodo.hoja)
+       end
+
+       # 1. Se podan antes los hijos, cada uno con los ejemplos de validación que bajan por su rama
+       ramas_validacion = [rama_de(nodo, validacion[i, :]) for i in 1:nrow(validacion)]
+       errores_subarbol = 0
+       for (valor, hijo) in ramas(nodo)
+           errores_subarbol += podar!(hijo, validacion[ramas_validacion .== Ref(valor), :], objetivo; traza)
+       end
+       # (los ejemplos con un valor no visto al entrenar no bajan por ninguna rama: el
+       #  nodo les responde su clase mayoritaria, como en ID3_predict)
+       sin_rama = [!haskey(nodo.hijos, v) for v in ramas_validacion]
+       errores_subarbol += errores_como_hoja(validacion[sin_rama, :], objetivo, nodo.mayoritaria)
+
+       # 2. ¿Y si este nodo fuera una hoja?
+       errores_hoja = errores_como_hoja(validacion, objetivo, nodo.mayoritaria)
+       if errores_hoja <= errores_subarbol
+           nodo.hoja        = nodo.mayoritaria      # el nodo pasa a ser una hoja...
+           nodo.atributo    = nothing
+           nodo.punto_corte = nothing
+           nodo.hijos       = Dict{Any, Treenode}() # ...y su subárbol desaparece
+           return errores_hoja
+       end
+       return errores_subarbol
+   end
+   ~~~~
+
+   (En la librería, la función escribe además cada poda si se le pide con `traza = true`.)
+   </details>
+
+!!!code: Pruébalo: podar el árbol del círculo
+   Los $400$ puntos del cuadrado $[-2, 2]^2$ que usaremos también con los bosques aleatorios: de la clase *dentro* si están en un círculo y *fuera* si no, con un $10\,\%$ de etiquetas cambiadas al azar. Se reparten en tres conjuntos: $60\,\%$ para entrenar, $20\,\%$ para validar (y podar) y $20\,\%$ para el test. El árbol completo tiene $99$ nodos y acierta todo el entrenamiento, pero solo el $76\,\%$ del test: ha aprendido el ruido, que se ve en el primer dibujo como rectángulos sueltos. Podado se queda en $21$ nodos, acierta menos en el entrenamiento y bastante más en el test (el $87{,}5\,\%$). El segundo bloque dibuja el árbol podado.
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   include("Vis.jl")
+
+   # 400 puntos al azar; "dentro" si están en el círculo x₁² + x₂² < 1.6, con un 10 % de ruido
+   Random.seed!(3)
+   X = 4 .* rand(400, 2) .- 2
+   y = [X[i, 1]^2 + X[i, 2]^2 < 1.6 ? "dentro" : "fuera" for i in 1:400]
+   ruido = randperm(400)[1:40]          # 40 índices distintos (sin repetir)
+   y[ruido] = [v == "dentro" ? "fuera" : "dentro" for v in y[ruido]]
+   circulo = DataFrame(x1 = X[:, 1], x2 = X[:, 2], clase = y)
+   atributos_c = [:x1, :x2]
+
+   # Tres conjuntos: 60 % entrenamiento, 20 % validación, 20 % test
+   entrenamiento_p, resto = train_test_split(circulo, 0.6; semilla = 1)
+   validacion_p, test_p   = train_test_split(resto, 0.5; semilla = 1)
+
+   arbol_p = id3_train(entrenamiento_p, atributos_c, :clase)   # el árbol completo
+   podado  = podar(arbol_p, validacion_p, :clase)              # una copia podada
+
+   acierto_en(a, datos) = round(accuracy(datos.clase, ID3_predict(a, datos)), digits = 3)
+   for (nombre, a) in ["completo" => arbol_p, "podado" => podado]
+       t = tamano_arbol(a)
+       println(rpad(nombre, 9), t.nodos, " nodos (", t.hojas, " hojas, profundidad ", t.profundidad, ")   acierto: ",
+               "entrenamiento ", acierto_en(a, entrenamiento_p), ", validación ", acierto_en(a, validacion_p),
+               ", test ", acierto_en(a, test_p))
+   end
+
+   Xtr, ytr = Matrix(entrenamiento_p[:, atributos_c]), entrenamiento_p.clase
+   juntar(dibujar_frontera(Xm -> ID3_predict(arbol_p, DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 60, titulo = "Árbol completo"),
+          dibujar_frontera(Xm -> ID3_predict(podado, DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 60, titulo = "Árbol podado"))
+   ~~~~
+
+   ~~~~ Julia live
+   dibujar_id3(podado; titulo = "El árbol podado")
+   ~~~~
+
+!!!code: Pruébalo: podar frente a parar antes, y ¿ha sido suerte?
+   El primer bloque compara la poda con el criterio de parada más sencillo, la profundidad máxima, en los mismos datos: los árboles con profundidad máxima $k$ mejoran al principio y luego empeoran en test, y el mejor de ellos se queda en el $82{,}5\,\%$, por debajo del árbol podado. Además, para elegir ese $k$ habría que mirar la validación, igual que para podar. El segundo bloque repite el experimento con $30$ conjuntos de datos distintos (cambiando la semilla): la poda mejora el acierto en test en $26$ de ellos, en $6{,}6$ puntos de media, y deja el árbol en la quinta parte de su tamaño.
+
+   ~~~~ Julia live
+   profundidades = 1:12
+   test_k = [acierto_en(id3_train(entrenamiento_p, atributos_c, :clase; max_profundidad = k), test_p) for k in profundidades]
+   val_k  = [acierto_en(id3_train(entrenamiento_p, atributos_c, :clase; max_profundidad = k), validacion_p) for k in profundidades]
+   dibujar_curvas(["validación" => (profundidades, val_k), "test" => (profundidades, test_k),
+                   "test del árbol podado" => (profundidades, fill(acierto_en(podado, test_p), length(profundidades)))];
+                  xlabel = "profundidad máxima", ylabel = "acierto", marcadores = true,
+                  titulo = "Parar antes (profundidad máxima) frente a podar")
+   ~~~~
+
+   ~~~~ Julia live
+   mejoras, nodos_completo, nodos_podado = Float64[], Int[], Int[]
+   for s in 1:30
+       Random.seed!(100 + s)                      # otro conjunto de datos, con el mismo círculo y el mismo ruido
+       Xs = 4 .* rand(400, 2) .- 2
+       ys = [Xs[i, 1]^2 + Xs[i, 2]^2 < 1.6 ? "dentro" : "fuera" for i in 1:400]
+       r = randperm(400)[1:40]
+       ys[r] = [v == "dentro" ? "fuera" : "dentro" for v in ys[r]]
+       datos = DataFrame(x1 = Xs[:, 1], x2 = Xs[:, 2], clase = ys)
+       ent, resto_s = train_test_split(datos, 0.6; semilla = s)
+       val, tst     = train_test_split(resto_s, 0.5; semilla = s)
+       completo = id3_train(ent, atributos_c, :clase)
+       recortado = podar(completo, val, :clase)
+       push!(mejoras, acierto_en(recortado, tst) - acierto_en(completo, tst))
+       push!(nodos_completo, tamano_arbol(completo).nodos)
+       push!(nodos_podado, tamano_arbol(recortado).nodos)
+   end
+   println("La poda mejora el test en ", count(>(0), mejoras), " de 30, lo empeora en ", count(<(0), mejoras),
+           "; mejora media: ", round(100 * sum(mejoras) / 30, digits = 1), " puntos")
+   println("Nodos: ", round(sum(nodos_completo) / 30, digits = 1), " de media sin podar, ",
+           round(sum(nodos_podado) / 30, digits = 1), " podado")
+   ~~~~
+
+#### Otras formas de podar
+
+La poda por error reducido es fácil de entender y de programar, pero gasta ejemplos en el conjunto de validación. Los dos algoritmos de árboles más usados podan de otra manera:
+
+* **C4.5** hace una **poda pesimista**, sin conjunto de validación [@quinlan1993]. Estima el error de cada nodo con los propios ejemplos de entrenamiento, pero lo corrige al alza (toma el extremo superior de un intervalo de confianza para la proporción de errores), porque en esos ejemplos el árbol es demasiado optimista. Un subárbol se poda si su error estimado no es menor que el de una hoja. C4.5 también puede podar las **reglas** que se obtienen del árbol, condición a condición.
+* **CART** hace una **poda por coste-complejidad** [@breiman1984]. Penaliza el tamaño del árbol: el coste de un árbol $T$ es su error más un término proporcional a su número de hojas, $R_\alpha(T) = R(T) + \alpha \cdot |\text{hojas}(T)|$. Al aumentar $\alpha$ desde $0$ se obtiene una secuencia de árboles cada vez más pequeños, en la que cada uno sale del anterior podando el «eslabón más débil» (el subárbol que menos error evita por cada hoja que añade), y el $\alpha$ final se elige con validación cruzada. Es la poda que suelen ofrecer las librerías actuales, y la proponemos como el proyecto [Poda por coste-complejidad](../../Julia/Proyectos/index.html#mdp-poda-ccp).
+
+
+## Ensembles: Bosques Aleatorios
+
+Los árboles de decisión tienen una debilidad importante: son muy **inestables**. Pequeños cambios en los datos de entrenamiento (quitar o añadir unos pocos ejemplos) pueden cambiar la pregunta de la raíz y, con ella, todo el árbol. Dicho en términos de **sesgo** y **varianza**: tienen poco sesgo (pueden representar casi cualquier frontera de decisión) pero mucha varianza (lo que aprenden depende mucho de la muestra concreta). Una forma muy eficaz de reducirla es no confiar en un solo árbol, sino en muchos: un **ensemble** (*conjunto*) de modelos que combinan sus predicciones, igual que se reduce el error de una medida repitiéndola varias veces y promediando.
+
+Para que el conjunto aporte algo, los árboles tienen que ser **distintos** entre sí (si todos fueran iguales, votarían lo mismo). El **Bosque Aleatorio** (*Random Forest*) [@breiman2001] consigue esa diversidad con dos fuentes de azar:
+
+1. **Bagging** (*Bootstrap AGGregatING*) [@breiman1996]: cada árbol se entrena con una **muestra bootstrap** de los datos, es decir, $n$ ejemplos elegidos **con reemplazamiento** de entre los $n$ originales. En cada muestra, algunos ejemplos aparecen repetidos y otros (en torno a un tercio) no aparecen.
+2. **Atributos al azar**: al elegir la pregunta de cada nodo, solo se consideran unos pocos atributos elegidos al azar (habitualmente, $\sqrt{m}$ de los $m$ atributos). Así se evita que todos los árboles empiecen por el mismo atributo dominante.
+
+Para clasificar un ejemplo nuevo, cada árbol da su respuesta y gana la clase **más votada** (en regresión, se promedian las predicciones). Los árboles del bosque se dejan crecer sin podar: cada uno sobreajusta a su manera, pero sus errores, al ser distintos, se compensan en la votación.
+
+```diagram
+                           .--------------.
+                           |  n ejemplos  |
+                           '------+-------'
+             .--------------------+--------------------.
+             |                    |                    |
+             v                    v                    v
+      .-------------.      .-------------.      .-------------.
+      | bootstrap 1 |      | bootstrap 2 | ...  | bootstrap N |
+      '------+------'      '------+------'      '------+------'
+             |                    |                    |
+             v                    v                    v
+             *                    *                    *
+            / \                  / \                  / \
+           *   *                *   *                *   *
+          / \                      / \              / \
+         *   *                    *   *            *   *
+
+          vota A               vota B               vota A
+             |                    |                    |
+             '--------------------+--------------------'
+                                  |
+                                  v
+                      gana la clase más votada: A
+```
+
+!!!alg:# Bosque Aleatorio
+   ~~~~none
+   BOSQUE(D, T, N, k)
+      Para i = 1, ..., N:
+         Dᵢ ← muestra de |D| ejemplos de D, con reemplazamiento
+         Árbolᵢ ← ID3(Dᵢ, T), eligiendo en cada nodo la mejor pregunta
+                  entre k atributos tomados al azar
+      Devolver {Árbol₁, ..., Árbol_N}
+
+   PREDECIR(Bosque, x) = clase más votada entre Árbolᵢ(x), i = 1, ..., N
+   ~~~~
+
+Se pierde algo de **interpretabilidad** (ya no hay un único árbol que leer), pero se gana mucha precisión y robustez, y los bosques aleatorios siguen siendo hoy uno de los métodos más eficaces para datos tabulares.
+
+La otra gran familia de ensembles es el **boosting**, que entrena los árboles uno tras otro en lugar de por separado: lo veremos en la sección siguiente.
+
+!!!code:# Julia
+   <details>
+   La librería [`ID3.jl`](../../Julia/IALib/ID3.jl) incluye un bosque aleatorio sencillo: `bosque_train(D, atributos, objetivo; n_arboles, atributos_por_nodo)` entrena los árboles con `id3_train` (que admite la opción `atributos_por_nodo` para elegir los atributos al azar en cada nodo) y `bosque_predict` hace la votación. En la sección 9 de [`Decision.jl`](../../Julia/Practicas/Arboles_de_Decision/Decision.jl) se compara, con el dataset de vinos, un árbol con un bosque de $25$ árboles (es el último bloque del Pruébalo siguiente).
+
+   ~~~~Julia linenumbers
+   function bosque_train(data::DataFrame, atributos::Vector{Symbol}, objetivo::Symbol;
+                         n_arboles::Int = 25, atributos_por_nodo::Int = 0,
+                         min_muestras::Int = 2, semilla = nothing)
+      if !isnothing(semilla)
+         Random.seed!(semilla)
+      end
+      if atributos_por_nodo == 0
+         atributos_por_nodo = max(1, round(Int, sqrt(length(atributos))))
+      end
+      n = nrow(data)
+      bosque = Treenode[]
+      for _ in 1:n_arboles
+         muestra = data[rand(1:n, n), :]          # bootstrap: n ejemplos con reemplazamiento
+         arbol = id3_train(muestra, atributos, objetivo, min_muestras; atributos_por_nodo)
+         push!(bosque, arbol)
+      end
+      return bosque
+   end
+
+   # Cada árbol vota una clase para cada ejemplo; gana la clase más votada
+   function bosque_predict(bosque::Vector{Treenode}, data::DataFrame)
+      votos = [ID3_predict(arbol, data) for arbol in bosque]   # un vector por árbol
+      return [mode([v[i] for v in votos]) for i in 1:nrow(data)]
+   end
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: un árbol frente a un bosque aleatorio
+   Primero, el *bagging*: en una muestra bootstrap (con reemplazamiento) de $n$ ejemplos, alrededor de un tercio se quedan fuera (en promedio, $n/e$, porque la probabilidad de que un ejemplo no salga en ninguna de las $n$ extracciones es $(1 - 1/n)^n \approx 1/e$). Después, los $400$ puntos del círculo con ruido que hemos podado antes (de la clase *dentro* si están en un círculo y *fuera* si no, con un $10\,\%$ de etiquetas cambiadas al azar). Se entrena con el $70\,\%$ un árbol y un bosque de $30$ árboles (`bosque_train`; con $2$ atributos, cada nodo mira solo $1$, elegido al azar). El fondo de cada figura es la clase que predice el modelo: el árbol solo aproxima el círculo con rectángulos y además aprende el ruido (los rectángulos sueltos); cada árbol del bosque se equivoca **de forma distinta**, y la votación de todos dibuja un círculo mucho más limpio. El tercer bloque mide el acierto en test del bosque formado por los $k$ primeros árboles (`bosque[1:k]`), y el cuarto repite la comparación con los vinos.
+
+   ~~~~ Julia live
+   Random.seed!(1)
+   n = 1000
+   muestra = rand(1:n, n)              # n índices elegidos CON reemplazamiento
+   println("Ejemplos distintos en la muestra: ", length(unique(muestra)))
+   println("Ejemplos que se quedan fuera:      ", n - length(unique(muestra)), "   (n/e ≈ ", round(Int, n / ℯ), ")")
+   ~~~~
+
+   ~~~~ Julia live
+   include("ID3.jl")
+   include("Vis.jl")
+
+   # 400 puntos al azar; "dentro" si están en el círculo x₁² + x₂² < 1.6, con un 10 % de ruido
+   Random.seed!(3)
+   X = 4 .* rand(400, 2) .- 2
+   y = [X[i, 1]^2 + X[i, 2]^2 < 1.6 ? "dentro" : "fuera" for i in 1:400]
+   ruido = randperm(400)[1:40]          # 40 índices distintos (sin repetir)
+   y[ruido] = [v == "dentro" ? "fuera" : "dentro" for v in y[ruido]]
+   circulo = DataFrame(x1 = X[:, 1], x2 = X[:, 2], clase = y)
+
+   entrenamiento_c, test_c = train_test_split(circulo, 0.7; semilla = 1)
+   atributos_c = [:x1, :x2]
+   arbol_solo = id3_train(entrenamiento_c, atributos_c, :clase)
+   bosque = bosque_train(entrenamiento_c, atributos_c, :clase; n_arboles = 30, semilla = 1)
+   println("Acierto en test:  un árbol = ", round(accuracy(test_c.clase, ID3_predict(arbol_solo, test_c)), digits = 3),
+           "   bosque = ", round(accuracy(test_c.clase, bosque_predict(bosque, test_c)), digits = 3))
+
+   # dibujar_frontera pasa una matriz de puntos (uno por fila): la convertimos en tabla
+   Xtr, ytr = Matrix(entrenamiento_c[:, atributos_c]), entrenamiento_c.clase
+   juntar(dibujar_frontera(Xm -> ID3_predict(arbol_solo, DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 50, titulo = "Un árbol"),
+          dibujar_frontera(Xm -> ID3_predict(bosque[1], DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 50, titulo = "Árbol 1 del bosque"),
+          dibujar_frontera(Xm -> ID3_predict(bosque[2], DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 50, titulo = "Árbol 2 del bosque"),
+          dibujar_frontera(Xm -> bosque_predict(bosque, DataFrame(Xm, atributos_c)), Xtr, ytr;
+                           resolucion = 50, titulo = "Bosque de 30 árboles (votación)"); columnas = 2)
+   ~~~~
+
+   ~~~~ Julia live
+   # El bosque formado por los k primeros árboles, para k = 1, ..., 30
+   ks = 1:30
+   aciertos = [accuracy(test_c.clase, bosque_predict(bosque[1:k], test_c)) for k in ks]
+   acierto_arbol = accuracy(test_c.clase, ID3_predict(arbol_solo, test_c))
+   dibujar_curvas(["bosque" => (ks, aciertos), "un árbol" => (ks, fill(acierto_arbol, length(ks)))];
+                  xlabel = "número de árboles", ylabel = "acierto en test", titulo = "¿Cuántos árboles hacen falta?")
+   ~~~~
+
+   ~~~~ Julia live
+   # Los vinos: 13 atributos numéricos, así que cada nodo mira round(√13) = 4 al azar
+   vinos = leer_dataset("wine")
+   atributos_vinos = propertynames(vinos)[2:14]
+   entrenamiento_v, test_v = train_test_split(vinos, 0.8; semilla = 42)
+
+   arbol_vinos  = id3_train(entrenamiento_v, atributos_vinos, :Class)
+   bosque_vinos = bosque_train(entrenamiento_v, atributos_vinos, :Class; n_arboles = 25, semilla = 1)
+   println("Un árbol:             ", round(accuracy(test_v.Class, ID3_predict(arbol_vinos, test_v)), digits = 3))
+   println("Bosque de 25 árboles: ", round(accuracy(test_v.Class, bosque_predict(bosque_vinos, test_v)), digits = 3))
+   ~~~~
+
+
+En el capítulo de [Recomendación y Detección de Anomalías](../Recomendacion_Anomalias/index.html) veremos otro bosque, el **bosque de aislamiento**, en el que los cortes no se eligen para separar clases, sino al azar, para ver qué datos quedan aislados antes.
+
+## Boosting
+
+Un bosque aleatorio entrena sus árboles **por separado**, cada uno con su muestra, y los hace votar por igual: reduce la varianza promediando árboles grandes que se equivocan de formas distintas. El **boosting** sigue la idea contraria: entrena los árboles **uno tras otro**, y cada árbol nuevo se fija en lo que los anteriores hacen mal. Sus árboles son pequeños, a menudo de una sola pregunta (un **tocón**, *stump*): **aprendices débiles**, que por sí solos aciertan poco más que el azar. La predicción es una **suma ponderada** de todos ellos, y lo que reduce, sobre todo, es el sesgo: muchos árboles simples, cada uno corrigiendo a los anteriores, pueden dibujar fronteras que ninguno de ellos podría.
+
+### AdaBoost
+
+En **AdaBoost** [@freund1997], cada ejemplo de entrenamiento tiene un **peso**, al principio igual para todos. En cada ronda se entrena un árbol pequeño teniendo en cuenta esos pesos, se mide su error ponderado y, según ese error, se decide la fuerza con que votará. Después, los ejemplos que ha clasificado mal **ganan peso**, de modo que el árbol siguiente se esforzará más con ellos.
+
+!!!alg:# AdaBoost (SAMME)
+   ~~~~none
+   ADABOOST(D, T, K clases)
+      pesos wᵢ = 1/n para cada ejemplo i
+      Para t = 1, ..., T:
+         hₜ ← árbol pequeño entrenado con D teniendo en cuenta los pesos
+         εₜ ← suma de los pesos de los ejemplos que hₜ clasifica mal
+         αₜ ← log((1 - εₜ) / εₜ) + log(K - 1)        (fuerza de su voto)
+         wᵢ ← wᵢ · e^αₜ para cada ejemplo i mal clasificado; normalizar los pesos
+      PREDECIR(x) = la clase c con mayor suma de αₜ entre los árboles que votan c
+   ~~~~
+
+Un árbol con poco error vota con mucha fuerza; uno que acierta poco más que el azar (con $K$ clases, $\varepsilon_t$ cerca de $1 - 1/K$) vota con fuerza casi nula. El término $\log(K-1)$ es el de la versión **SAMME** [@zhu2009], que generaliza el AdaBoost original de dos clases (con $K = 2$, desaparece). Hay dos formas de que un árbol «tenga en cuenta los pesos»: usarlos al calcular la entropía de cada pregunta, o entrenarlo con una muestra de $n$ ejemplos elegidos al azar con probabilidad proporcional a su peso, en la que los ejemplos pesados aparecen varias veces. La librería usa la segunda, porque así `id3_train` sirve sin cambios: es como el *bagging* de un bosque, pero con una muestra que se inclina hacia los ejemplos difíciles.
+
+!!!code:# Julia
+   <details>
+   La sección 8 de [`ID3.jl`](../../Julia/IALib/ID3.jl). `adaboost_train(D, atributos, objetivo; n_arboles, profundidad)` devuelve el modelo, con sus árboles, sus fuerzas $\alpha_t$ y la historia de los pesos; `adaboost_predict(modelo, D; n)` hace la votación ponderada, con los $n$ primeros árboles si se indica.
+
+   ~~~~Julia linenumbers
+   function adaboost_train(data::DataFrame, atributos::Vector{Symbol}, objetivo::Symbol;
+                           n_arboles::Int = 50, profundidad::Int = 1, semilla = nothing)
+       semilla === nothing || Random.seed!(semilla)
+       n = nrow(data)
+       y = data[:, objetivo]
+       clases = sort(unique(y), by = string)
+       K = length(clases)
+       w = fill(1.0 / n, n)
+       arboles, alfas, errores, historia = Treenode[], Float64[], Float64[], Vector{Float64}[]
+       intentos = 0
+       while length(arboles) < n_arboles && intentos < 10n_arboles
+           intentos += 1
+           muestra = data[muestra_ponderada(w, n), :]
+           arbol = id3_train(muestra, atributos, objetivo; max_profundidad = profundidad)
+           fallos = ID3_predict(arbol, data) .!= y
+           ε = sum(w[fallos])
+           ε >= 1 - 1 / K && continue                     # no mejora al azar: otra muestra
+           ε = max(ε, 1e-10)                              # (un árbol perfecto: α grande, pero finita)
+           α = log((1 - ε) / ε) + log(K - 1)
+           w[fallos] .*= exp(α)                           # los fallos ganan peso...
+           w ./= sum(w)                                   # ...y los pesos vuelven a sumar 1
+           push!(arboles, arbol); push!(alfas, α); push!(errores, ε); push!(historia, copy(w))
+       end
+       return AdaBoost(arboles, alfas, clases, errores, historia)
+   end
+   ~~~~
+   </details>
+
+!!!code: Pruébalo: AdaBoost con el círculo con ruido
+   El mismo círculo con ruido y el mismo reparto ($70\,\%$ para entrenar) que el bosque de la sección anterior, ahora con AdaBoost y $200$ tocones (árboles de una sola pregunta). Un tocón solo puede cortar el plano con una recta vertical u horizontal y acierta el $60\,\%$ del test; la suma ponderada de $100$ tocones acierta el $89\,\%$, más que el árbol completo ($76\,\%$) y que el bosque ($79\,\%$). Pero con $200$ el acierto en test **baja**: AdaBoost sigue esforzándose con los ejemplos que no consigue clasificar, que son, sobre todo, los mal etiquetados. El segundo bloque lo muestra: de los $30$ ejemplos con más peso al final, la mayoría son de los que tienen la etiqueta cambiada. El tercero compara los cuatro métodos con los vinos.
+
+   ~~~~ Julia live
+   ada = adaboost_train(entrenamiento_c, atributos_c, :clase; n_arboles = 200, profundidad = 1, semilla = 1)
+   ks = [1, 5, 10, 20, 50, 100, 150, 200]
+   acierto_ent  = [accuracy(entrenamiento_c.clase, adaboost_predict(ada, entrenamiento_c; n = k)) for k in ks]
+   acierto_test = [accuracy(test_c.clase, adaboost_predict(ada, test_c; n = k)) for k in ks]
+   println("Tocones: ", join(["$k → $(round(a, digits = 3))" for (k, a) in zip(ks, acierto_test)], "   "))
+   println("Un árbol completo: ", round(accuracy(test_c.clase, ID3_predict(arbol_solo, test_c)), digits = 3),
+           "   bosque de 30: ", round(accuracy(test_c.clase, bosque_predict(bosque, test_c)), digits = 3))
+
+   juntar(dibujar_curvas(["entrenamiento" => (ks, acierto_ent), "test" => (ks, acierto_test)];
+                         xlabel = "número de tocones", ylabel = "acierto", marcadores = true, titulo = "AdaBoost"),
+          dibujar_frontera(Xm -> adaboost_predict(ada, DataFrame(Xm, atributos_c); n = 100), Xtr, ytr;
+                           resolucion = 50, titulo = "AdaBoost con 100 tocones"))
+   ~~~~
+
+   ~~~~ Julia live
+   # ¿Dónde está el peso al final? Mal etiquetado: la clase no es la que da la regla del círculo
+   mal_etiquetado = [(x1^2 + x2^2 < 1.6 ? "dentro" : "fuera") != c
+                     for (x1, x2, c) in zip(entrenamiento_c.x1, entrenamiento_c.x2, entrenamiento_c.clase)]
+   pesos_finales = ada.pesos[end]
+   n_mal = count(mal_etiquetado)
+   mas_pesados = sortperm(pesos_finales, rev = true)[1:n_mal]
+   println("Ejemplos mal etiquetados: ", n_mal, " de ", nrow(entrenamiento_c),
+           " (", round(100 * n_mal / nrow(entrenamiento_c), digits = 1), " %)")
+   println("De los ", n_mal, " con más peso, mal etiquetados: ", count(mal_etiquetado[mas_pesados]))
+   println("Peso total de los mal etiquetados: ", round(100 * sum(pesos_finales[mal_etiquetado]), digits = 1), " %")
+   dibujar_puntos(Xtr, ytr; resaltar = mas_pesados, titulo = "Los $n_mal ejemplos con más peso tras 200 rondas")
+   ~~~~
+
+   ~~~~ Julia live
+   # Los vinos: árbol, bosque y AdaBoost con tocones y con árboles de dos preguntas
+   for (nombre, prediccion) in [
+           "Un árbol" => ID3_predict(arbol_vinos, test_v),
+           "Bosque de 25 árboles" => bosque_predict(bosque_vinos, test_v),
+           "AdaBoost, 50 tocones" => adaboost_predict(adaboost_train(entrenamiento_v, atributos_vinos, :Class;
+                                                                      n_arboles = 50, semilla = 1), test_v),
+           "AdaBoost, 50 árboles de 2 preguntas" => adaboost_predict(adaboost_train(entrenamiento_v, atributos_vinos, :Class;
+                                                                      n_arboles = 50, profundidad = 2, semilla = 1), test_v)]
+       println(rpad(nombre, 38), round(accuracy(test_v.Class, prediccion), digits = 3))
+   end
+   ~~~~
+
+Esa es la debilidad conocida de AdaBoost: es **sensible al ruido** en las etiquetas, porque un ejemplo mal etiquetado nunca deja de fallarse y su peso no deja de crecer. Con datos limpios, en cambio, suele ser excelente (con el mismo círculo sin ruido, $200$ tocones aciertan el $98\,\%$ del test). Como en la poda, el número de rondas es un parámetro que conviene elegir con un conjunto de validación.
+
+### Gradient boosting
+
+El **gradient boosting** [@friedman2001] lleva la idea más lejos y la conecta con el descenso por gradiente del capítulo de [Búsqueda por Optimización](../Optimizacion/index.html). Lo vemos en su forma más sencilla, para **predecir números** (regresión) con el error cuadrático. El modelo es una suma de árboles, $F(x) = F_0 + \eta \sum_t h_t(x)$, y cada árbol nuevo se entrena para predecir los **residuos**, $r_i = y_i - F(x_i)$: lo que les falta a los anteriores para acertar. Como los residuos son el gradiente negativo del error cuadrático $\frac12 (y - F)^2$ respecto a $F$, sumar un árbol que los aproxima es dar un paso de descenso por gradiente, en el que cada paso es un árbol. La **tasa de aprendizaje** $\eta$ hace esos pasos pequeños: hacen falta más árboles, pero se generaliza mejor.
+
+!!!alg:# Gradient boosting (regresión, error cuadrático)
+   ~~~~none
+   GRADIENT_BOOSTING(D, T, η)
+      F₀ ← media de y;   F(x) ← F₀
+      Para t = 1, ..., T:
+         rᵢ ← yᵢ - F(xᵢ) para cada ejemplo i          (residuos)
+         hₜ ← árbol de regresión pequeño que predice r a partir de x
+         F(x) ← F(x) + η · hₜ(x)
+      Devolver F
+   ~~~~
+
+Para predecir números hacen falta **árboles de regresión**, como los de CART: cada hoja predice la **media** de los ejemplos que llegan a ella, y en cada nodo se elige la pregunta $x \leq c$ que más reduce la suma de los cuadrados de los errores (la varianza hace el papel de la entropía). En la librería, `arbol_regresion(D, atributos, objetivo; max_profundidad)` los construye con la misma estructura `Treenode` que ID3, así que se predicen con `ID3_predict` y se dibujan con `dibujar_id3`; `gradient_boosting_train` y `gradient_boosting_predict` los combinan.
+
+!!!code: Pruébalo: gradient boosting con una sinusoide
+   $300$ puntos de la curva $y = \sin x$ con ruido (de varianza $0{,}09$, el menor error cuadrático medio que puede conseguir un modelo en el test), con el $70\,\%$ para entrenar. El primer bloque dibuja la suma de los árboles tras $1$, $5$, $20$ y $100$ árboles de regresión de dos preguntas, con $\eta = 0{,}1$: cada árbol añade un pequeño escalón, y la suma se va pegando a la curva. El segundo compara el error en test según el número de árboles con $\eta = 0{,}1$ y con $\eta = 1$: con pasos grandes, el modelo memoriza enseguida el entrenamiento (su error llega a $0$) y empeora en el test; con pasos pequeños, el error en test baja hasta cerca del ruido, y solo después, muy despacio, empieza a sobreajustar. Un único árbol de regresión, con la mejor profundidad, se queda lejos.
+
+   ~~~~ Julia live
+   using Statistics
+   Random.seed!(1)
+   xs = sort(6 .* rand(300))
+   seno = DataFrame(x = xs, y = sin.(xs) .+ 0.3 .* randn(300))
+   ent_s, test_s = train_test_split(seno, 0.7; semilla = 1)
+   gb = gradient_boosting_train(ent_s, [:x], :y; n_arboles = 200, eta = 0.1, profundidad = 2)
+
+   malla = DataFrame(x = range(0, 6, length = 300))
+   curvas = ["sen x" => (malla.x, sin.(malla.x))]
+   for k in (1, 5, 20, 100)
+       push!(curvas, (k == 1 ? "1 árbol" : "$k árboles") => (malla.x, gradient_boosting_predict(gb, malla; n = k)))
+   end
+   fig = dibujar_curvas(curvas; xlabel = "x", ylabel = "y", titulo = "Gradient boosting: la suma de los árboles")
+   scatter!(fig, ent_s.x, ent_s.y; markersize = 2, color = :gray, label = "entrenamiento")   # (Plots)
+   fig
+   ~~~~
+
+   ~~~~ Julia live
+   ecm(prediccion, datos) = mean((datos.y .- prediccion) .^ 2)
+   gb_rapido = gradient_boosting_train(ent_s, [:x], :y; n_arboles = 200, eta = 1.0, profundidad = 2)
+   ns = [1, 5, 10, 20, 50, 100, 150, 200]
+   lento  = [ecm(gradient_boosting_predict(gb, test_s; n = k), test_s) for k in ns]
+   rapido = [ecm(gradient_boosting_predict(gb_rapido, test_s; n = k), test_s) for k in ns]
+   println("η = 0,1: mínimo en test ", round(minimum(lento), digits = 4), " con ", ns[argmin(lento)], " árboles; con 200, ", round(lento[end], digits = 4))
+   println("η = 1:   error en entrenamiento con 200 árboles ", round(gb_rapido.errores[end], digits = 4), "; en test, ", round(rapido[end], digits = 4))
+   for p in (2, 4, 8)
+       a = arbol_regresion(ent_s, [:x], :y; max_profundidad = p)
+       println("Un árbol de regresión de profundidad $p: ", round(ecm(Float64.(ID3_predict(a, test_s)), test_s), digits = 4))
+   end
+   dibujar_curvas(["η = 0,1" => (ns, lento), "η = 1" => (ns, rapido), "ruido (mínimo posible)" => (ns, fill(0.09, length(ns)))];
+                  xlabel = "número de árboles", ylabel = "error cuadrático medio en test", marcadores = true,
+                  titulo = "La tasa de aprendizaje del gradient boosting")
+   ~~~~
+
+Con otras funciones de error (la entropía cruzada para clasificar, por ejemplo) la idea es la misma: cada árbol se ajusta al gradiente negativo del error respecto a la predicción actual. Las implementaciones que se usan en la práctica, como **XGBoost** [@chen2016] o **LightGBM** [@ke2017], añaden regularización, técnicas para buscar los cortes muy deprisa y tratamiento de los valores que faltan, y son, junto con los bosques aleatorios, los métodos que mejores resultados suelen dar con datos tabulares.
+
+## Conclusión
+
+Como conclusión, desde el punto de vista de la búsqueda, ID3 busca hipótesis en un espacio de búsqueda completo. En cada momento, mantiene una hipótesis única, suponiendo que el clasificador se puede representar como una disyunción de conjunciones. Esto le hace perder oportunidades, como, por ejemplo, tener mecanismos para seleccionar el siguiente ejemplo, pero le hace ser más eficiente. Al utilizar un procedimiento voraz (cada atributo seleccionado para el nodo de decisión es el mejor en ese momento), no realiza retrocesos, por lo que puede caer en mínimos locales. Sin embargo, si no hay ruido en los datos y se tienen todos los atributos relevantes, siempre llega a un árbol que clasifica correctamente todos los ejemplos de entrenamiento, aunque no necesariamente el más pequeño.
+
+Por otro lado, la heurística se basa en cálculos agrupados sobre el conjunto de entrenamiento presente en cada etapa, lo que hace que la elección de cada pregunta sea poco sensible a un ejemplo erróneo aislado. Pero, si se deja crecer el árbol hasta que todas las hojas sean homogéneas, acaba aprendiendo también el ruido (lo hemos visto con el círculo): es el sobreajuste que corrigen la poda, los criterios de parada y los bosques aleatorios.
+
+Por todas estas características, ID3 ha sido una de las técnicas más utilizadas en las aplicaciones de análisis de datos y de aprendizaje automático aplicado a tareas tan diversas como predicción de enfermedades, control de robots, o caracterización de clientes en bancos o entidades de seguros, y hoy en día los árboles de decisión (en la práctica, de tipo CART; en la librería del libro, los de ID3) siguen teniendo relevancia como unidad simple para construir métodos combinados de aprendizaje, como los **bosques aleatorios** y el **boosting** que acabamos de ver.
+
+En comparación con las redes neuronales, grandes representantes del ML actual, los algoritmos derivados de ID3 (o similares) presentan mucha más eficiencia tanto a nivel computacional como en el uso de datasets de entrenamiento mucho más reducidos. A cambio, con datos no estructurados (imágenes, sonido, texto) y muchos ejemplos no suelen alcanzar la precisión de las redes; con datos tabulares, en cambio, los ensembles de árboles (bosques y boosting) siguen estando entre los mejores métodos, como hemos visto.
+
+<div class="repaso-infografia">🖼 Para repasar: [el capítulo en una infografía](../../Compl/Infografias/index.html#arboles_de_decision).</div>
+
+## Referencias
+
+<div class="referencias" data-lecturas="quinlan1993,hastie2009,mitchell1997"></div>

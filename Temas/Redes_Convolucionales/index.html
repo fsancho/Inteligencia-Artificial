@@ -1,0 +1,1107 @@
+<meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/IALib'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
+# Redes Neuronales Convolucionales
+
+
+
+En el [capítulo de Redes Neuronales](../Redes_Feed_Forward/) construimos una red *totalmente conectada* (feed-forward) en la que cada neurona de una capa recibe como entrada la salida de **todas** las neuronas de la capa anterior. Esta estructura resultó eficaz para MNIST: con una capa oculta de 30 neuronas y una capa de salida de 10, la red lograba distinguir los diez dígitos. Pero ese éxito esconde una limitación estructural que se vuelve insostenible en cuanto la dimensión de la entrada crece.
+
+!!!ejemplo:#
+   Consideremos una imagen en escala de grises de $256 \times 256$ píxeles. El vector de entrada tiene $n = 65\,536$ componentes. 
+   
+   Si la primera capa oculta tiene $m = 400$ neuronas (un número modesto), la matriz de pesos $W^{(1)}$ tendría dimensiones $400 \times 65\,536 = 26\,214\,400$ parámetros solo para esa capa. 
+   
+   Si usáramos imágenes a color ($3$ canales, $768 \times 768$), la cifra se dispararía a $768 \cdot 768 \cdot 3 \cdot 400 \approx 7{,}1 \times 10^8$ parámetros.
+
+!!!att
+    Esta explosión combinatoria tiene dos consecuencias prácticas graves:
+
+    1. **Posibilidad de sobreajuste.** Con millones de parámetros, la red memoriza el conjunto de entrenamiento en lugar de aprender una función generalizable.
+    2. **Ineficiencia computacional.** Cada evaluación requiere un producto matricial de tamaño $O(nm)$, que escala mal con la resolución de la imagen.
+
+    La pregunta central es: **¿todas estas conexiones son necesarias?**
+
+!!!note:Localidad e invariancia traslacional
+   La respuesta la ofrece la propia naturaleza de las imágenes. Un gato en la esquina superior izquierda y un gato en la esquina inferior derecha comparten una gran cantidad de estructura local: bordes, texturas, formas de las orejas, patrón de ojos. 
+   
+   Una neurona de una capa oculta que ha aprendido a detectar algún tipo de característica común (por ejemplo, una forma de oreja de gato) no tiene ningún mecanismo para *reconocer* que el patrón de activación en una posición de la imagen se repite en otra posición. La red debe aprender esos dos detectores *independientemente*, uno para cada posición.
+
+Esta observación conduce a las ideas estructurales que definen la **red neuronal convolucional** (CNN, *Convolutional Neural Network*), entre las que la **localidad** y los **pesos compartidos** son las dos restricciones propiamente dichas:
+
+1. **Capas 2D**: Interpretamos las neuronas como una **matriz 2D** en lugar de un vector 1D. Cada neurona de la capa $l$ se corresponde con una posición $(i,j)$ de la imagen 2D.
+
+2. **Localidad.** Cada neurona de la capa $l$ no se conecta con todas las neuronas de la capa $l-1$, sino solo con una **ventana local** de $k \times k$ píxeles. Estas ventanas se deslizan sobre la imagen de entrada y todas son iguales. Un detector de bordes en la posición $(i,j)$ solo necesita los píxeles vecinos, no toda la imagen de entrada.
+
+3. **Pesos Compartidos.** El mismo conjunto de pesos $W^{(l)}$ se aplica en *todas* las ventanas deslizantes. El detector de bordes horizontales es *el mismo* en la esquina superior izquierda y en la esquina inferior derecha de la imagen.
+
+4. **Filtros.** Se trabajan con múltiples filtros (kernels) $W^{(l)}_c$, cada uno con su propio conjunto de pesos, que producen mapas de características independientes. Cada filtro aprende a detectar un patrón diferente (bordes, texturas, formas, etc.).
+
+![Una CNN para reconocer dígitos: varias capas de convolución (con ReLU) y de pooling extraen características, y una capa densa con softmax clasifica. Cada pila es un conjunto de mapas de características; el de delante es el mapa real que produce la red de este capítulo para ese $7$.](img/cnn_esquema.png)
+
+Si trabajamos con ventanas deslizantes de tamaño $k$, consideramos $C_{in}$ canales de entrada (una imagen monocroma tiene un solo canal de entrada, mientras que una imagen en color tiene tres canales), y $C_{out}$ son el número de canales de salida (filtros utilizados), entonces el número de parámetros de la capa convolucional es $$k^2 \cdot C_{in} \cdot C_{out} + C_{out}$$
+
+!!!ejemplo:#
+   Para una imagen de $256 \times 256$ con un kernel de $5 \times 5$ y 400 filtros, los parámetros caen de unos $26$ millones a $5 \cdot 5 \cdot 1 \cdot 400 + 400 = 10\,400$.
+
+!!!att:¿Qué perdemos al imponer estas dos restricciones?
+    Se pierde la capacidad de modelar dependencias *globales* en una sola capa, ya que ninguna neurona tiene acceso a toda la imagen. Pero la información global se recupera mediante la **composición de capas**: una pila de capas convolucionales, cada una con su propia ventana local, construye progresivamente un **campo receptivo efectivo** que abarca toda la imagen (porque de capa a capa la información de las ventana se solapa). 
+    
+    Si cada capa tiene un kernel de tamaño $k \times k$ y el campo receptivo de la capa anterior es $r \times r$, el campo receptivo de la capa actual es $r + k - 1$ respecto a la imagen original. 
+    
+    Después de $L$ capas de igual tamaño, $k$, el campo receptivo es $(k-1)L + 1$: con filtros de tamaño $k=5$ y $6$ capas solo se alcanzan $25$ píxeles, y para cubrir una imagen de $256 \times 256$ harían falta unas $64$ capas. Por eso se intercalan operaciones que reducen la resolución (*pooling* o *stride*, que veremos más adelante): cada reducción multiplica el crecimiento del campo receptivo.
+
+!!!side:#
+   {@canny1986}.
+La idea de extraer características de imágenes mediante filtros no es nueva, sino que ha sido el núcleo de la visión por computador clásica durante décadas. Los detectores de bordes de **Sobel** y **Prewitt** son exactamente convoluciones con kernels fijos de $3 \times 3$; el de **Canny**$^#$ empieza también con convoluciones (un suavizado gaussiano y el gradiente), a las que siguen pasos no lineales (supresión de no máximos y umbral con histéresis). La diferencia fundamental es que en la visión clásica los parámetros del filtro se fijan a priori por diseño humano, mientras que en una CNN se *aprenden* de los datos mediante retropropagación.
+
+![Los dos filtros de Sobel (dos convoluciones con kernels $3 \times 3$ fijos) sobre una imagen sencilla: uno (Gx) responde a los cambios de intensidad en horizontal, es decir, a los bordes verticales, y el otro (Gy), a los cambios en vertical (bordes horizontales); combinándolos se obtienen todos los bordes.](img/bordes_sobel.png width=100%)
+
+$\quad$
+
+| Método clásico | CNN |
+|---|---|
+| Kernels fijos (Sobel, Prewitt) | Kernels aprendidos por retropropagación |
+| Extracción manual de características | Extracción automática jerárquica |
+| Clasificador independiente (p. ej. SVM) | Clasificador integrado en la red |
+| Un nivel de características | Jerarquía de múltiples niveles |
+
+La transición de un enfoque al otro no es abrupta: una capa convolucional con dos kernels $3 \times 3$ con los valores de Sobel, sesgo $0$ y activación lineal calcula exactamente las dos componentes del gradiente que usa el detector clásico (con ReLU, solo se queda con los bordes de un sentido). Lo que la red aprende en las capas posteriores es *cómo combinar* esos bordes en formas, y esas formas en objetos.
+
+![](img/filtro_bordes.png width=600px)
+
+!!!note
+   No te preocupes si en esta introducción no se han definido formalmente los conceptos de convolución, kernel, padding o stride: los vamos a formalizar en la siguiente sección.
+
+   En este capítulo vamos a:
+
+   1. Formalizar la **operación de convolución** (o, más precisamente, correlación cruzada) en 2D y su implementación con bucles explícitos.
+   2. Definir las **capas convolucionales**, el **pooling** y las **capas totalmente conectadas** como los tres bloques que componen una CNN.
+   3. Extender el módulo `NN` de Redes Neuronales para abordar el problema de la convolución en 2D, manteniendo el mismo principio de implementación *desde cero*, sin dependencias de librerías de ML.
+   4. Mostrar cómo se aplica la **retropropagación en capas convolucionales**.
+   5. Ilustrar todo con un ejemplo práctico: reconocer dígitos de MNIST con una CNN, con el fin de comparar el resultado con la red feed-forward del capítulo anterior.
+
+
+## Elementos de las CNN
+
+### Convolución discreta en 2D
+
+Antes de hablar de redes, conviene fijar la notación que usaremos en el resto de secciones (notación similar a la usada en el resto del libro).
+
+!!!side:#
+   Observa el _reflejo_ del kernel: $W_{k-p+1, k-q+1}$ en lugar de $W_{p,q}$. Este reflejo es lo que distingue la convolución de la **correlación cruzada**.
+!!!def:#def_conv Convolución Discreta 2D y Correlación Cruzada
+   Dada una imagen (de entrada) $a \in \mathbb{R}^{h \times w}$, de altura $h$ y anchura $w$, y un **kernel** (o **filtro**) $W \in \mathbb{R}^{k \times k}$: 
+   
+   1. La **convolución discreta 2D** de $W$ sobre $a$ se define como $^#$:
+
+   $$
+   (a * W)_{ij} = \sum_{p=1}^{k} \sum_{q=1}^{k} a_{i+p-1,\, j+q-1} \cdot W_{k-p+1,\, k-q+1}
+   $$
+
+   2. La **correlación cruzada** de $a$ con $W$ es:
+    $$(a \star W)_{ij} = \sum_{p=1}^{k} \sum_{q=1}^{k} a_{i+p-1,\, j+q-1} \cdot W_{p,q}$$
+
+!!!att:¿Correlación o Convolución?
+   La diferencia entre ambas es que la correlación cruzada *no refleja* el kernel. La convolución es la correlación cruzada con el kernel rotado $180°$:
+   $$a * W = a \star W^{\perp}, \quad \text{donde } W^{\perp}_{pq} = W_{k-p+1,\, k-q+1}$$
+
+   En ML (y en este capítulo), aunque usamos el término _convolución_, realmente se usa la **correlación cruzada**, porque el reflejo del kernel no importa: si el kernel se aprende desde pesos aleatorios, la red puede compensar la ausencia de reflejo aprendiendo los pesos en el orden correcto (ya reflejados). 
+   
+!!!note:Idea Intuitiva
+   ![](img/correlacion_1d.gif align=right width=40%)
+   Piensa en la correlación cruzada como _deslizar una plantilla (kernel) sobre la imagen y ver cuánto se parece en cada sitio_.
+
+   El kernel $W$ es una pequeña _ventana_/matriz de números. El proceso de correlación cruzada la va deslizando por toda la imagen, posición a posición, y en cada sitio hace lo mismo:
+
+   1. Toma el trozo de imagen que queda justo debajo de la plantilla.
+   2. Calcula el producto escalar del trozo de imagen con la plantilla: multiplica cada píxel de ese trozo por el número que tiene *encima* en el kernel (posición a posición, sin girar nada) y suma todos esos productos.
+   3. Ese es el valor de salida en esa posición.
+
+   En la imagen de la derecha se da una representación 1D del mismo efecto.
+
+!!!ejemplo:#
+   Supongamos la imagen y kernel siguientes:
+
+   ![](img/correlacion_2d.gif width=60%)
+
+   Si el trozo de imagen se parece mucho al kernel (en la misma orientación), el producto escalar sale grande (y positivo). Si no se parece, sale pequeño (casi nulo) o negativo. Por eso, cuando el kernel se aprende por descenso de gradiente (como en una CNN), no importa que sea correlación en vez de convolución de verdad: la red simplemente aprende los pesos ya en la orientación que necesita para detectar el patrón que le interesa.
+
+#### El problema de los bordes
+
+!!!side:#
+   Si el kernel es de $5 \times 5$ y la imagen es de $32 \times 32$, la salida tiene solo $28 \times 28$ elementos.
+Las definiciones anteriores están bien definidas solo para los índices en los que el kernel cabe completamente dentro de la imagen, pero si el centro está muy cerca del borde no será posible calcularlos. Esto significa que, si no ponemos remedio, después de varias capas, la dimensión se reduce drásticamente $^#$ y vamos perdiendo información de la imagen original.
+
+Para evitar este problema, se introduce el concepto de **padding** (que podrías traducir como *relleno*).
+
+!!!def:# Padding
+    Se rellena la imagen con $p$ filas/columnas de ceros por cada lado (donde $p$ suele ser $\lfloor k/2 \rfloor$ para un kernel de tamaño $k \times k$):
+    $$\tilde{a}_{ij} = \begin{cases} a_{ij} & \text{si } p+1 \leq i \leq h+p,\; p+1 \leq j \leq w+p \\ 0 & \text{en otro caso} \end{cases}$$
+    La entrada a la convolución es entonces $\tilde{a} \in \mathbb{R}^{(h+2p) \times (w+2p)}$. 
+
+    ![](img/relleno.gif width=60%)
+    
+    $\quad$
+
+Además, se puede introducir también el paso de salto, o **stride**, $s$, que controla cuántas posiciones se salta la ventana al desplazarse por cada fila y columna. Con $s = 1$, la ventana se desplaza un píxel a la vez. Con $s = 2$, se salta una posición, con $s = 3$, se salta dos posiciones, y así sucesivamente.
+
+![](img/paso1.gif width=48%)![](img/paso2.gif width=48%)
+
+Por tanto, el tamaño de la matriz de salida depende de $s$, $p$ y $k$ de la siguiente forma:
+
+$$
+h_{out} = \left\lfloor \frac{h + 2p - k}{s} \right\rfloor + 1, \quad w_{out} = \left\lfloor \frac{w + 2p - k}{s} \right\rfloor + 1
+$$
+
+![](img/paso1_relleno.gif width=48%)
+
+!!!note
+    El stride y el padding no son solo detalles de implementación: son parámetros de la arquitectura. Una capa con $k=3$, $s=1$, $p=1$ preserva la dimensión espacial (útil para algunas operaciones). Una capa con $k=3$, $s=2$, $p=1$ reduce la dimensión a la mitad (útil para otras operaciones).
+
+!!!def:# Mapa de características
+    La salida de una convolución (o correlación cruzada) se llama **mapa de características** (*feature map*), porque es un mapa sobre la imagen original que indica dónde se ajusta más, o menos, a la plantilla de la convolución.
+
+!!!code: Pruébalo: filtros de bordes sobre un dígito
+   Aplicamos a un dígito de MNIST ($28 \times 28$) tres kernels $3 \times 3$ diseñados a mano, como en la visión por computador clásica: los de **Sobel**, que responden donde la intensidad cambia de izquierda a derecha (bordes verticales) o de arriba abajo (bordes horizontales), y uno de **media**, que emborrona. `convolucion2d` (de la librería, se muestra más abajo) calcula la correlación cruzada; en los mapas, claro = valor positivo (la imagen se aclara en esa dirección) y oscuro = negativo. Después se comprueba la fórmula del tamaño de salida con varios valores de stride y padding. Inventa un kernel que detecte bordes **diagonales**, o prueba con otro dígito (`X_muestra[5, :]`). Este bloque y los demás bloques ejecutables de la página se pueden modificar y ejecutar con el [servidor del libro](../../Julia/Servidor/index.html).
+   ~~~~ Julia live
+   include("ML_Utils.jl")     # cargar_mnist
+   include("Vis.jl")         # dibujar_imagenes
+   include("NN.jl")                 # redes neuronales (densas y convolucionales)
+   using .NN
+
+   X_muestra, y_muestra = cargar_mnist(16)                  # 16 dígitos, uno por fila
+   imagen = permutedims(reshape(X_muestra[1, :], 28, 28))   # el primero, como matriz 28×28
+
+   sobel_vertical = [-1.0 0.0 1.0;
+                     -2.0 0.0 2.0;
+                     -1.0 0.0 1.0]
+   sobel_horizontal = permutedims(sobel_vertical)
+   media = fill(1 / 9, 3, 3)
+
+   bordes_v = convolucion2d(imagen, sobel_vertical)       # (a ⋆ W)ᵢⱼ = Σₚ Σ_q a[i+p-1, j+q-1] W[p, q]
+   bordes_h = convolucion2d(imagen, sobel_horizontal)
+   borrosa = convolucion2d(imagen, media)
+
+   # h_out = ⌊(h + 2p - k)/s⌋ + 1
+   for (s, p) in [(1, 0), (1, 1), (2, 0), (2, 1)]
+       salida = convolucion2d(imagen, sobel_vertical; stride = s, padding = p)
+       println("stride = $s, padding = $p  →  salida ", size(salida),
+               "   (fórmula: ", div(28 + 2p - 3, s) + 1, ")")
+   end
+
+   dibujar_imagenes([imagen, bordes_v, bordes_h, borrosa]; columnas = 4,
+                    titulos = ["original ($(y_muestra[1]))", "Sobel vertical", "Sobel horizontal", "media 3×3"])
+   ~~~~
+
+### Mapas de características de múltiples filtros
+
+Una sola convolución con un solo kernel produce un único mapa de características $\in \mathbb{R}^{h_{out} \times w_{out}}$. En la práctica, la capa convolucional aplica **$C_{out}$ filtros** simultáneamente, cada uno con sus propios parámetros. La salida, por tanto, es lo que se denomina un **tensor** de tres dimensiones (como una matriz tridimensional), un elemento de:
+
+$$
+\mathbb{R}^{C_{out} \times h_{out} \times w_{out}}
+$$
+
+donde cada _nivel_ $c \in \{1, \dots, C_{out}\}$ es un mapa de características obtenido con el $c$-ésimo filtro. 
+
+![Tres filtros recorren la misma imagen y cada uno produce su mapa de características: la salida es un tensor de $3 \times 4 \times 4$.](img/varios_filtros.gif width=50%)
+
+
+!!!note
+   Esto es solo la salida de los filtros, pero la **capa convolucional** (que es el equivalente a la capa densa de las redes neuronales feedforward) debe hacer una combinación no lineal de los mapas de características.
+
+!!!def:# Capa Convolucional
+   Para ello, se añade un sesgo $b^{(l)}_c$ a cada mapa y se aplica una **función de activación** $\sigma$ elemento a elemento para introducir no linealidad:
+
+   $$z^{(l)}_{c,ij} = \sum_{c'=1}^{C_{in}} \sum_{p=1}^{k} \sum_{q=1}^{k} W^{(l)}_{c,c',p,q} \cdot a^{(l-1)}_{c',\, i+p-1,\, j+q-1} + b^{(l)}_c$$
+
+   $$a^{(l)}_{c,ij} = \sigma\!\left(z^{(l)}_{c,ij}\right)$$
+
+!!!note
+   $\quad$
+
+   - Cuando solo hay un canal de entrada ($C_{in} = 1$, como una imagen en escala de grises), la suma sobre $c'$ desaparece y la convolución se reduce a la fórmula con una sola capa de entrada.
+   - Cuando $C_{in} = 3$ (imagen a color en RGB), cada filtro tiene $k^2 \cdot 3$ pesos (un kernel $k \times k$ por canal): se aplica a cada canal su kernel y se suman los resultados (la suma sobre $c'$ de la fórmula anterior).
+
+   ![](img/convolucion_rgb.gif width=70%)
+
+   $\quad$
+
+### Pooling
+
+Tras una operación de convolución, solemos aplicar un proceso de pooling para reducir la dimensionalidad. Esto nos permite reducir el número de parámetros, lo que acorta el tiempo de entrenamiento y evita el sobreajuste. Las capas de pooling reducen la resolución de cada mapa de características de forma independiente, reduciendo la altura y la anchura, pero manteniendo intacta la profundidad. 
+
+Los principales objetivos del pooling son:
+
+1. **Reducción de la dimensión espacial**: el pooling extrae solo un valor del área filtrada, lo que reduce el tamaño de la matriz y también la complejidad computacional de la red.
+2. **Generalización de características**: es probable que los pequeños cambios y desplazamientos en la entrada no afecten al mapa de características agrupadas. Esto permite que la red sea invariante ante pequeñas variaciones.
+3. **Aumento del campo receptivo**: al agrupar los píxeles de una ventana concreta de píxeles vecinos, la red es capaz de captar patrones de un área más amplia y aumentar su campo receptivo.
+
+El tipo más común de pooling es el **max pooling**, que simplemente toma el valor máximo de la ventana de pooling (pero hay otros tipos, como el **average pooling**, el **sum pooling**, etc.). A diferencia de la operación de convolución, el pooling no tiene parámetros. Desliza una ventana sobre su entrada y simplemente toma el valor máximo (suma, o media) de la ventana. Al igual que en una convolución, especificamos el tamaño de la ventana y el paso.
+
+!!!ejemplo:#
+   Este es el resultado del max pooling utilizando una ventana de $2 \times 2$ y un paso de $2$. En la imagen, cada color representa una ventana diferente. En este caso, las ventanas no se solapan.
+
+   ![](img/max_pooling.png width=45%)
+
+   $\quad$
+
+!!!note:Pensando en el gradiente
+    El max-pooling es diferenciable en *casi* todas partes (igual que la RELU). Por ejemplo, en el caso de max pooling, en la retropropagación, el gradiente fluye **solo** al elemento que tenía el máximo en la ventana; los demás reciben gradiente $0$. Esto hace que el pooling actúe como una *puerta selectiva*: solo el píxel más activo _transmite_ información hacia atrás.
+
+
+### Implementación en Julia
+
+Para la implementación en Julia ampliamos el módulo `NN` del capítulo anterior siguiendo su mismo patrón: una red es una **lista de capas**, y cada tipo de capa es un tipo de datos (subtipo de `Capa`) que guarda sus parámetros y sabe hacer dos cosas, `forward!` (propagación hacia delante) y `backward!` (retropropagación). Las capas convolucionales son simplemente nuevos tipos de capa (en el fichero [`NN_Conv.jl`](../../Julia/IALib/NN_Conv.jl), que se carga automáticamente con [`NN.jl`](../../Julia/IALib/NN.jl)), así que las funciones de activación, los costes, los optimizadores y la función de entrenamiento `fit!` son exactamente los del capítulo anterior. Todo en Julia puro, sin librerías de ML. El fichero [`Ejemplos_CNN.jl`](../../Julia/Practicas/Redes_Convolucionales/Ejemplos_CNN.jl) recorre, celda a celda, todo lo que se cuenta en este capítulo.
+
+!!!note: Tensores en el código
+   Los datos que circulan entre las capas convolucionales son **tensores de 4 dimensiones** `A[i, j, c, e]`: fila $i$, columna $j$, canal $c$ y ejemplo $e$ (igual que en las capas densas, se procesa a la vez un lote de $m$ ejemplos). El canal va *detrás* de la fila y la columna (en la teoría escribimos $a_{c,ij}$) para que cada mapa de características `A[:, :, c, e]` sea una matriz normal. Del mismo modo, el peso $W_{c,c',p,q}$ de la teoría es `W[p, q, c_in, c_out]` en el código, y `W[:, :, c_in, c_out]` es un filtro $k \times k$.
+
+!!!side:#
+   {@glorot2010}.
+Comenzamos por definir la estructura de la capa convolucional, que contiene los pesos, los sesgos, el stride, el padding y la función de activación, y guarda lo que necesitará la retropropagación (su entrada, las ventanas de la entrada puestas en columnas, que veremos enseguida, $z$ y $a$) y los gradientes. La inicialización de los pesos se hace, por defecto, con la estrategia de **He** [@he2015] (la adecuada para ReLU) o, si se pide, con la de **Xavier**$^#$; ambas mantienen la varianza de las activaciones constante a lo largo de las capas.
+
+!!!code:# Capa Convolucional
+   <details><summary>Expandir</summary>
+   ```julia
+   mutable struct Conv <: Capa
+       W::AbstractArray{F, 4}         # (k, k, C_in, C_out)
+       b::AbstractVector{F}           # (C_out)
+       stride::Int                    # s
+       padding::Int                   # p
+       activation::Activation
+       entrada::AbstractArray{F, 4}   # ã: entrada rellenada con ceros (alto+2p, ancho+2p, C_in, m)
+       columnas::AbstractMatrix{F}    # las ventanas de ã en columnas (ver ventanas_en_columnas)
+       Z::AbstractArray{F, 4}         # preactivación (alto_out, ancho_out, C_out, m)
+       A::AbstractArray{F, 4}         # activación    (alto_out, ancho_out, C_out, m)
+       dW::AbstractArray{F, 4}
+       db::AbstractVector{F}
+   end
+
+   function Conv(C_in::Int, C_out::Int, k::Int; stride::Int = 1, padding::Int = 0,
+                 activation::Activation = relu, init::String = "he")
+       n_entrada = k * k * C_in          # cada neurona "ve" k·k·C_in valores
+       n_salida = k * k * C_out
+       escala = init == "he"     ? sqrt(F(2) / n_entrada) :
+                init == "xavier" ? sqrt(F(2) / (n_entrada + n_salida)) : F(0.01)
+       W = randn(F, k, k, C_in, C_out) .* escala
+       b = zeros(F, C_out)
+       return Conv(W, b, stride, padding, activation, TENSOR_VACIO, Matrix{F}(undef, 0, 0),
+                   TENSOR_VACIO, TENSOR_VACIO, zero(W), zero(b))
+   end
+   ```
+   </details>
+
+
+!!!note
+    Las inicializaciones de **Xavier** y **He** son las mismas que usa `Dense` en el capítulo anterior; en una capa convolucional solo cambia el _tamaño de entrada_ de cada neurona, $k^2 \cdot C_{in}$, y el "tamaño de salida", $k^2 \cdot C_{out}$: Xavier usa varianza $2/(k^2 C_{in} + k^2 C_{out})$ y He, pensada para ReLU (que anula aproximadamente la mitad de las activaciones), $2/(k^2 C_{in})$. Así se mantiene la varianza de las activaciones constante a lo largo de las capas, lo que mitiga el problema del gradiente que se desvanece o explota.
+
+La implementación de la convolución 2D de una imagen con un filtro es un bucle sobre las posiciones de la ventana: es la forma más clara de escribirla, porque sigue la definición al pie de la letra. La función `convolucion2d` trabaja con una sola imagen y un solo canal, y sirve para experimentar con filtros fijos (en `Ejemplos_CNN.jl` se usa con los filtros de Sobel):
+
+!!!code:# Convolución 2D
+   <details><summary>Expandir</summary>
+   ```julia
+   # Tamaño (alto o ancho) de la salida de una convolución:  ⌊(h + 2p - k)/s⌋ + 1
+   lado_salida(h, k, s, p) = div(h + 2p - k, s) + 1
+
+   function convolucion2d(a::AbstractMatrix, W::AbstractMatrix; stride::Int = 1, padding::Int = 0)
+       h, w = size(a)
+       k = size(W, 1)
+       s, relleno = stride, padding
+
+       # 1. Relleno con ceros: ã es (h + 2p) × (w + 2p) y la imagen queda en el centro
+       ã = zeros(Float64, h + 2relleno, w + 2relleno)
+       ã[relleno+1:relleno+h, relleno+1:relleno+w] .= a
+
+       # 2. Tamaño de la salida
+       h_out = lado_salida(h, k, s, relleno)
+       w_out = lado_salida(w, k, s, relleno)
+
+       # 3. Deslizar el filtro: en cada posición (i, j), producto escalar entre
+       #    la ventana de la imagen y el filtro
+       salida = zeros(Float64, h_out, w_out)
+       for i in 1:h_out, j in 1:w_out
+           suma = 0.0
+           for p in 1:k, q in 1:k
+               suma += ã[(i-1)*s + p, (j-1)*s + q] * W[p, q]
+           end
+           salida[i, j] = suma
+       end
+       return salida
+   end
+   ```
+   </details>
+
+La capa `Conv` hace lo mismo para todos los ejemplos del lote, todos los filtros y todos los canales de entrada, y añade el sesgo. Escrita tal como se define, con bucles, es la función `convolucion_bucles`, que recibe la entrada ya rellenada con ceros:
+
+!!!code:# La capa convolucional, con bucles
+   <details><summary>Expandir</summary>
+   ```julia
+   function rellenar(A::AbstractArray{<:Real, 4}, p::Int)
+       alto, ancho, canales, m = size(A)
+       p == 0 && return convert(Array{F, 4}, A)      # sin relleno: la misma entrada
+       Ã = zeros(F, alto + 2p, ancho + 2p, canales, m)
+       Ã[p+1:p+alto, p+1:p+ancho, :, :] .= A
+       return Ã
+   end
+
+   function convolucion_bucles(Ã::AbstractArray{<:Real, 4}, W::AbstractArray{<:Real, 4}, b::AbstractVector, s::Int)
+       k, _, C_in, C_out = size(W)
+       alto_out = div(size(Ã, 1) - k, s) + 1
+       ancho_out = div(size(Ã, 2) - k, s) + 1
+       m = size(Ã, 4)
+       Z = zeros(F, alto_out, ancho_out, C_out, m)
+       # (@inbounds solo acelera: Julia no comprueba que los índices sean válidos)
+       @inbounds for e in 1:m, c_out in 1:C_out, j in 1:ancho_out, i in 1:alto_out
+           z = b[c_out]
+           for c_in in 1:C_in, q in 1:k, p in 1:k
+               z += W[p, q, c_in, c_out] * Ã[(i-1)*s + p, (j-1)*s + q, c_in, e]
+           end
+           Z[i, j, c_out, e] = z
+       end
+       return Z
+   end
+   ```
+   </details>
+
+#### La convolución como un producto de matrices
+
+Los bucles son la forma más clara de escribir la convolución, pero no la más rápida: hacen millones de multiplicaciones sueltas, una detrás de otra. Hay una operación que los ordenadores hacen muchísimo más deprisa que cualquier bucle escrito a mano, el **producto de matrices**: las librerías de álgebra lineal (BLAS, que Julia usa sin que lo pidamos) lo reparten entre los núcleos del procesador y aprovechan al máximo su memoria, y las tarjetas gráficas (GPU) lo reparten entre miles de núcleos. Por eso las librerías de redes neuronales reescriben la convolución como un producto de matrices.
+
+La idea es sencilla. Cada valor de la preactivación es el **producto escalar** de un filtro por una ventana de la entrada: los $k^2 C_{in}$ pesos del filtro por los $k^2 C_{in}$ valores de la ventana. Si ponemos **cada ventana como una columna** de una matriz $X$ y **cada filtro como una fila** de otra matriz $W_m$, el producto $W_m X$ contiene todos esos productos escalares a la vez: la preactivación de todos los filtros, en todas las posiciones de todos los ejemplos del lote, con **una sola** operación. Esta forma de colocar los datos se conoce como *im2col* (de imagen a columnas), y en la librería es la función `ventanas_en_columnas`:
+
+!!!ejemplo:# Las ventanas de una imagen, en columnas
+   Una imagen $3 \times 3$ con los números del $1$ al $9$ y un filtro $2 \times 2$ con paso $1$: hay $4$ ventanas, así que $X$ tiene $4$ columnas de $4$ valores. Cada columna es una ventana leída por columnas (primero baja y después avanza), en el mismo orden en que se ponen en fila los pesos de un filtro. Los valores se repiten porque las ventanas se solapan: $X$ ocupa más memoria que la imagen, el precio de poder usar el producto de matrices.
+
+   ~~~~ Julia live
+   imagen9 = reshape(Float32.(1:9), 3, 3, 1, 1)    # (alto, ancho, canales, ejemplos)
+   println("La imagen:")
+   display(imagen9[:, :, 1, 1])
+   println("Sus ventanas 2×2, en columnas:")
+   display(ventanas_en_columnas(imagen9, 2, 1))    # k = 2, paso s = 1
+   ~~~~
+
+Así queda la función `forward!` de la capa: la misma cuenta que `convolucion_bucles`, con un producto de matrices. Al final, el resultado se reordena para que los filtros queden en la tercera dimensión del tensor, como espera la capa siguiente. Guarda la entrada, las columnas y la pre-activación $z$ (antes de $\sigma$) para que la retropropagación las pueda usar:
+
+!!!code:# Aplicación de la capa convolucional
+   <details><summary>Expandir</summary>
+   ```julia
+   function ventanas_en_columnas(Ã::AbstractArray{<:Real, 4}, k::Int, s::Int)
+       _, _, C_in, m = size(Ã)
+       alto_out = div(size(Ã, 1) - k, s) + 1
+       ancho_out = div(size(Ã, 2) - k, s) + 1
+       X = zeros(F, k * k * C_in, alto_out * ancho_out * m)
+       columna = 0
+       @inbounds for e in 1:m, j in 1:ancho_out, i in 1:alto_out
+           columna += 1
+           fila = 0
+           for c_in in 1:C_in, q in 1:k, p in 1:k        # el mismo orden que los pesos de un filtro
+               fila += 1
+               X[fila, columna] = Ã[(i-1)*s + p, (j-1)*s + q, c_in, e]
+           end
+       end
+       return X
+   end
+
+   """
+       filtros_en_filas(W) -> Wm
+
+   Los filtros como filas de una matriz: la fila c_out es el filtro W[:, :, :, c_out]
+   puesto en fila, en el orden (p, q, c_in) de las columnas de ventanas_en_columnas.
+   """
+   filtros_en_filas(W::AbstractArray{<:Real, 4}) = permutedims(reshape(W, :, size(W, 4)))
+
+   function forward!(c::Conv, A_prev::AbstractArray{<:Real, 4})
+       k, _, C_in, C_out = size(c.W)
+       s, relleno = c.stride, c.padding
+       alto, ancho, canales, m = size(A_prev)
+       canales == C_in || error("Conv espera $C_in canales de entrada y recibe $canales")
+
+       # 1. Relleno con ceros (padding)
+       Ã = rellenar(A_prev, relleno)
+       c.entrada = Ã
+
+       # 2. Tamaño de la salida: ⌊(h + 2p - k)/s⌋ + 1
+       alto_out = lado_salida(alto, k, s, relleno)
+       ancho_out = lado_salida(ancho, k, s, relleno)
+
+       # 3. Preactivación, la misma cuenta que convolucion_bucles, pero con un solo
+       #    producto de matrices: cada ventana es una columna de X y cada filtro una
+       #    fila de Wm, así que Zm[c_out, columna] = filtro · ventana (+ sesgo).
+       X = ventanas_en_columnas(Ã, k, s)                 # (k²·C_in) × (alto_out·ancho_out·m)
+       c.columnas = X
+       Zm = filtros_en_filas(c.W) * X .+ c.b             # C_out × (alto_out·ancho_out·m)
+       #    Zm tiene los filtros en las filas; Z los quiere en la tercera dimensión
+       c.Z = permutedims(reshape(Zm, C_out, alto_out, ancho_out, m), (2, 3, 1, 4))
+
+       # 4. Activación, elemento a elemento: a = σ(z)
+       c.A = c.activation.f(c.Z)
+       return c.A
+   end
+   ```
+   </details>
+
+!!!code: Pruébalo: dos formas de calcular lo mismo
+   La segunda capa convolucional de la red de MNIST que entrenaremos al final del capítulo ($16$ canales de entrada, $32$ filtros $3 \times 3$) sobre un lote de $32$ tensores $14 \times 14 \times 16$ al azar. Las dos versiones hacen exactamente las mismas multiplicaciones: solo cambia el orden en que se suman, así que los resultados coinciden salvo en la última cifra de un `Float32`. Lo que cambia mucho es el tiempo.
+
+   ~~~~ Julia live
+   using Random
+   Random.seed!(3)
+   capa2 = Conv(16, 32, 3; padding = 1)
+   lote = rand(Float32, 14, 14, 16, 32)
+   forward!(capa2, lote); convolucion_bucles(capa2.entrada, capa2.W, capa2.b, 1)   # compilar
+   t_bucles = @elapsed Z_bucles = convolucion_bucles(capa2.entrada, capa2.W, capa2.b, 1)
+   t_matrices = @elapsed forward!(capa2, lote)
+   println("Mayor diferencia entre las dos: ", maximum(abs.(Z_bucles .- capa2.Z)))
+   println("Con bucles:    ", round(1000t_bucles; digits = 1), " ms")
+   println("Con matrices:  ", round(1000t_matrices; digits = 1), " ms   (", round(t_bucles / t_matrices; digits = 1), " veces más rápido)")
+   println("Tamaño de X: ", size(capa2.columnas), "   (la entrada rellenada tiene ", length(capa2.entrada), " valores; X, ", length(capa2.columnas), ")")
+   ~~~~
+
+   El tiempo exacto depende del ordenador, pero la diferencia es grande en cualquiera. Y es la misma idea que permite entrenar redes en una GPU: convertir el cálculo en productos de matrices enteras.
+
+
+Vamos a implementar únicamente la forma más sencilla de pooling, el **max-pooling** con ventana $t \times t$ y stride $t$. La capa guarda, para cada ventana, dónde estaba el máximo, porque lo necesitará la retropropagación:
+
+!!!code:# Pooling
+   <details><summary>Expandir</summary>
+   ```julia
+   mutable struct MaxPool <: Capa
+       t::Int
+       tam_entrada::NTuple{4, Int}     # tamaño del tensor de entrada del último forward!
+       pos_max::Array{Int, 4}          # para cada valor de la salida, la posición (índice
+                                       # lineal) en la entrada del máximo de su ventana
+   end
+   MaxPool(t::Int = 2) = MaxPool(t, (0, 0, 0, 0), Array{Int, 4}(undef, 0, 0, 0, 0))
+
+   function forward!(c::MaxPool, A_prev::AbstractArray{<:Real, 4})
+       t = c.t
+       alto, ancho, canales, m = size(A_prev)
+       alto_out, ancho_out = div(alto, t), div(ancho, t)
+       A = zeros(F, alto_out, ancho_out, canales, m)
+       pos_max = zeros(Int, alto_out, ancho_out, canales, m)
+       indice = LinearIndices(A_prev)     # indice[fila, col, canal, e] = posición lineal en A_prev
+       @inbounds for e in 1:m, canal in 1:canales, j in 1:ancho_out, i in 1:alto_out
+           # Recorrer la ventana t×t y quedarse con el mayor valor (y su posición)
+           mayor, donde = typemin(F), 0
+           for q in 1:t, p in 1:t
+               fila, col = (i-1)*t + p, (j-1)*t + q
+               if A_prev[fila, col, canal, e] > mayor
+                   mayor = A_prev[fila, col, canal, e]
+                   donde = indice[fila, col, canal, e]
+               end
+           end
+           A[i, j, canal, e] = mayor
+           pos_max[i, j, canal, e] = donde
+       end
+       c.tam_entrada = size(A_prev)
+       c.pos_max = pos_max
+       return A
+   end
+   ```
+   </details>
+
+El siguiente ejemplo muestra cómo construir una capa convolucional, aplicarla a una imagen, hacer un max-pooling y contar los parámetros de la capa, haciendo uso de las funciones definidas anteriormente:
+
+!!!ejemplo:# Construyendo una capa convolucional
+   ~~~~ Julia live
+   include("NN.jl");  using .NN
+   using Random
+   Random.seed!(1)
+
+   # Capa convolucional: 1 canal de entrada, 16 canales de salida,
+   # kernel 3×3, stride 1, padding 1 (preserva dimensión)
+   capa1 = Conv(1, 16, 3; stride = 1, padding = 1, activation = relu)
+
+   # Entrada: un lote con UNA imagen de 28×28 (MNIST) y un canal,
+   # es decir, un tensor (alto, ancho, canales, m) = (28, 28, 1, 1)
+   img = rand(Float32, 28, 28, 1, 1)   # o una imagen real de MNIST
+
+   # Forward pass
+   out1 = forward!(capa1, img)
+   println("Tras la convolución: ", size(out1))
+
+   # Max-pooling 2×2
+   out1_pooled = forward!(MaxPool(2), out1)
+   println("Tras el max-pooling: ", size(out1_pooled))
+
+   # Parámetros de una capa Conv: k²·C_in·C_out + C_out
+   println("Parámetros de la capa: ", length(capa1.W) + length(capa1.b))
+   ~~~~
+
+!!!code: Pruébalo: una capa Conv con filtros de Sobel, ReLU y max-pooling
+   Una capa `Conv` hace lo mismo que `convolucion2d`, pero con canales, sesgo y activación. Montamos una red con una capa `Conv` de dos filtros $3 \times 3$, sin entrenar, y le ponemos **a mano** los filtros de Sobel del primer *Pruébalo* (`W[p, q, canal de entrada, filtro]`) y sesgo $0$. `mapas_caracteristicas(red, x, l)` devuelve la salida de la capa `l` para la imagen `x`: tras la ReLU solo quedan los valores positivos de cada mapa ($26 \times 26$, sin padding) y, tras el max-pooling $2 \times 2$, los mapas se reducen a $13 \times 13$ sin perder los bordes detectados. Al final, el max-pooling a mano sobre un tensor $4 \times 4$, hacia delante y hacia atrás: el gradiente de cada ventana va **solo** a su máximo (en la ventana de arriba a la derecha hay dos unos: el gradiente va solo a uno de ellos). Cambia los filtros (por ejemplo, `-sobel_vertical`: ¿qué bordes quedan ahora tras la ReLU?) o el tamaño de la ventana de pooling.
+   ~~~~ Julia live
+   red_sobel = Network([Imagen(28, 28, 1),
+                        Conv(1, 2, 3; activation = relu),     # 2 filtros 3×3
+                        MaxPool(2),
+                        Aplanar(),
+                        Dense(2 * 13 * 13, 1)])               # (sin entrenar: no se usa)
+   capa_sobel = red_sobel.capas[2]
+   capa_sobel.W[:, :, 1, 1] .= sobel_vertical       # W[p, q, canal de entrada, filtro]
+   capa_sobel.W[:, :, 1, 2] .= sobel_horizontal
+   capa_sobel.b .= 0
+
+   mapas_conv = mapas_caracteristicas(red_sobel, X_muestra[1, :], 2)   # salida de la capa 2 (Conv)
+   mapas_pool = mapas_caracteristicas(red_sobel, X_muestra[1, :], 3)   # salida de la capa 3 (MaxPool)
+   println("Mapas de la capa Conv: ", size(mapas_conv[1]), "   tras el max-pooling: ", size(mapas_pool[1]))
+
+   # Max-pooling a mano: hacia delante y hacia atrás
+   A = reshape(Float32[1 2 0 1; 3 4 1 0; 0 1 5 6; 2 1 7 8], 4, 4, 1, 1)
+   pool = MaxPool(2)
+   println("Max-pooling de A:")
+   display(forward!(pool, A)[:, :, 1, 1])
+   println("Gradiente que vuelve hacia A (un 1 en cada ventana de la salida):")
+   display(backward!(pool, ones(Float32, 2, 2, 1, 1))[:, :, 1, 1])
+
+   dibujar_imagenes([mapas_conv; mapas_pool]; columnas = 4,
+                    titulos = ["Sobel V + ReLU", "Sobel H + ReLU", "V + max-pool", "H + max-pool"])
+   ~~~~
+
+## Entrenamiento
+
+En las Redes neuronales Feed-Forward vimos que la retropropagación se reduce a dos pasadas: un *paso adelante* (*feed-forward*) que calcula las activaciones $a^{(l)}$, y un *paso atrás* (*backward*) que propaga los errores $\delta^{(l)}$ capa a capa usando la regla de la cadena. Las ecuaciones fundamentales de este segundo paso eran:
+$$\delta^{(L)} = \frac{\partial C}{\partial a^{(L)}} \odot \sigma'(z^{(L)})$$
+$$
+\delta^{(l)} = \left(\left(W^{(l+1)}\right)^\top \delta^{(l+1)}\right) \odot \sigma'(z^{(l)})
+$$
+
+En una capa *totalmente conectada*, $\left(W^{(l+1)}\right)^\top \delta^{(l+1)}$ es un simple producto matriz-vector, pero en una capa **convolucional**, la operación $W^{(l+1)}$ no es una matriz densa, sino un **filtro** que se desplaza por la imagen. La pregunta es: 
+
+   <center>**¿Cómo se propaga el gradiente $\delta^{(l+1)}$ a través de una convolución?**</center>
+
+!!!att:Intuición geométrica
+   Una convolución *mezcla* información local de $k \times k$ píxeles en una sola neurona de salida. 
+   
+   Cuando el gradiente de la capa siguiente llega a una neurona de salida $y_{ij}$, esa neurona _sabe_ que su valor depende de los $k^2$ píxeles de entrada en la ventana $((i-1)s+1:\!(i-1)s+k,\; (j-1)s+1:\!(j-1)s+k)$. 
+   
+   Por tanto, el gradiente que fluye hacia atrás debe **esparcirse** desde $y_{ij}$ hacia los $k^2$ píxeles que la formaron, con los pesos del filtro como factores de ponderación.
+
+### El gradiente como convolución
+
+Sea $y = x \star W$ la correlación cruzada (la operación que hace la capa) de una entrada $x \in \mathbb{R}^{h \times w}$ con un kernel $W \in \mathbb{R}^{k \times k}$, y sea $\delta_y = \frac{\partial C}{\partial y} \in \mathbb{R}^{h_{out} \times w_{out}}$ el gradiente que llega desde la capa siguiente. Queremos $\delta_x = \frac{\partial C}{\partial x} \in \mathbb{R}^{h \times w}$.
+
+Aplicando la regla de la cadena:
+
+$$
+\frac{\partial C}{\partial x_{ij}} = \sum_{m} \sum_{n} \frac{\partial C}{\partial y_{mn}} \frac{\partial y_{mn}}{\partial x_{ij}}
+$$
+
+Por la definición de correlación cruzada, $y_{mn}$ depende de $x_{ij}$ solo si el píxel $(i,j)$ cae dentro de la ventana de la posición $(m,n)$, es decir, si:
+
+$$(m-1)s + 1 \leq i \leq (m-1)s + k, \quad (n-1)s + 1 \leq j \leq (n-1)s + k$$
+
+y en ese caso, $\frac{\partial y_{mn}}{\partial x_{ij}} = W_{i - (m-1)s,\; j - (n-1)s}$ (el peso del kernel en la posición correspondiente). Sustituyendo y reordenando la suma:
+
+!!!def:#def_gradiente_conv Gradiente de una convolución
+    El gradiente de la función de coste con respecto a la **entrada** de una capa convolucional es la **convolución** (con reflejo del kernel) del gradiente saliente, rellenado con ceros, con el mismo kernel $W$:
+
+     $$\boxed{\;\delta_x = \tilde\delta_y * W = \tilde\delta_y \star W^{\perp}\;}$$
+
+    donde $\tilde\delta_y$ es $\delta_y$ rellenado con $k-1$ filas y columnas de ceros por cada lado (con stride $s>1$, también con $s-1$ ceros entre cada dos valores), $W^{\perp}_{pq} = W_{k-p+1,\; k-q+1}$ es el kernel rotado $180°$, y $*$ denota la convolución (con reflejo) de la [[#def_conv]].
+
+    El gradiente con respecto a los **pesos** del kernel es la **correlación cruzada** de la entrada con el gradiente saliente:
+
+     $$\boxed{\;\delta_W = x \star \delta_y\;}$$
+
+    (la entrada, ya rellenada si hay padding, hace de imagen y $\delta_y$ de kernel; con $s>1$, $\delta_y$ dilatado con $s-1$ ceros entre cada dos valores), es decir, $\delta_W$ se calcula aplicando a cada posición del kernel la suma de productos entre $\delta_y$ y la ventana correspondiente de $x$.
+
+!!!note
+    Observa la asimetría: para el gradiente respecto a la *entrada* se usa la convolución **con** reflejo ($*$), y para el gradiente respecto a los *pesos* se usa la correlación cruzada **sin** reflejo ($\star$). Esto no es arbitrario: es una consecuencia directa de la definición de convolución como correlación cruzada con reflejo. Si en el feed-forward usamos correlación cruzada ($\star$), en el backward respecto a la entrada usamos la convolución con reflejo ($*$) del gradiente rellenado, que es la operación _traspuesta_ de la del paso hacia delante (no su inversa).
+
+
+El max-pooling reduce la dimensión espacial. Su retropropagación es trivial: el gradiente fluye **solo** al elemento que tuvo el máximo en la ventana.
+
+!!!def:# Retropropagación del max-pooling
+    Dado un max-pooling con ventana $t \times t$ y stride $t$, si $y_{ij} = \max_{p,q} x_{(i-1)t+p,\;(j-1)t+q}$, entonces:
+
+     $$\frac{\partial C}{\partial x_{(i-1)t+p,\;(j-1)t+q}} = \begin{cases} \delta_{y_{ij}} & \text{si } (p,q) \text{ es la posición del máximo de su ventana} \\ 0 & \text{en otro caso} \end{cases}$$
+
+    Es decir, el gradiente se _proyecta_ en la posición del máximo y se anula en las demás. Si varios elementos empatan en el máximo, el gradiente va a uno solo, para no contarlo dos veces (`MaxPool` elige el primero que encuentra recorriendo la ventana por columnas).
+
+### Implementación en Julia
+
+La ecuación de $\delta_x$ es una **convolución transpuesta**: equivale a aplicar el kernel rotado $180°$ (por correlación cruzada) al gradiente rellenado $\tilde\delta_y$. En la implementación no hace falta construir el kernel rotado: basta recorrer cada posición $(i,j)$ de la salida y **esparcir** su $\delta_{ij}$ sobre la ventana de la entrada que la formó, con los pesos del filtro como factores de ponderación (eso es exactamente $\tilde\delta_y \star W^{\perp}$). En el mismo recorrido se acumulan el gradiente respecto a los pesos ($x \star \delta_y$: cada $\delta_{ij}$ por el valor de la entrada en la posición correspondiente de su ventana) y el gradiente respecto al sesgo (la suma de los $\delta$ de cada filtro). Escrito con bucles, es la función `gradientes_bucles`.
+
+Antes de propagar el gradiente a través de la convolución, hay que multiplicar por $\sigma'(z)$ (la derivada de la activación evaluada en la pre-activación guardada en el `forward!`), igual que en las capas densas. Y, también como en ellas, los gradientes de los parámetros se dividen por el tamaño $m$ del lote (gradiente medio). Con bucles, la retropropagación de la capa queda así (sumas sobre el lote, todavía sin dividir por $m$):
+
+!!!code:# Retropropagación de una capa convolucional, con bucles
+   <details><summary>Expandir</summary>
+   ```julia
+   function gradientes_bucles(Ã::AbstractArray{<:Real, 4}, W::AbstractArray{<:Real, 4}, δ::AbstractArray{<:Real, 4}, s::Int)
+       k, _, C_in, C_out = size(W)
+       alto_out, ancho_out, _, m = size(δ)
+       dW = zeros(F, size(W))
+       db = zeros(F, C_out)
+       dÃ = zeros(F, size(Ã))
+       @inbounds for e in 1:m, c_out in 1:C_out, j in 1:ancho_out, i in 1:alto_out
+           d = δ[i, j, c_out, e]
+           d == 0 && continue                 # (atajo: con ReLU muchos δ valen 0)
+           db[c_out] += d
+           for c_in in 1:C_in, q in 1:k, p in 1:k
+               fila, col = (i-1)*s + p, (j-1)*s + q
+               dW[p, q, c_in, c_out] += d * Ã[fila, col, c_in, e]
+               dÃ[fila, col, c_in, e] += W[p, q, c_in, c_out] * d
+           end
+       end
+       return dW, db, dÃ
+   end
+   ```
+   </details>
+
+La función `backward!` de la capa hace la misma cuenta con productos de matrices. En el paso hacia adelante, $Z_m = W_m X + \mathbf{b}$ es una **capa densa** cuyas entradas son las ventanas (las columnas de $X$), así que sus gradientes salen de las mismas reglas que en el capítulo de [Redes Neuronales Feed-Forward](../Redes_Feed_Forward/index.html#retropropagaci%C3%B3n): $\partial C/\partial W_m = \delta_m X^\top$, $\partial C/\partial \mathbf{b}$ es la suma de $\delta_m$ por filas y $\partial C/\partial X = W_m^\top \delta_m$. Lo único propio de la convolución es el último paso: cada columna de $\partial C/\partial X$ se **devuelve a su ventana**, sumando donde las ventanas se solapan (es `columnas_en_ventanas!`, la operación inversa de `ventanas_en_columnas`). El producto por $W_m^\top$ es, literalmente, la operación **traspuesta** del paso hacia adelante de la que hablaba la nota anterior. La función recibe $\partial C/\partial a$ (un tensor del tamaño de su salida), deja calculados `dW` y `db` y devuelve el gradiente respecto a su entrada, que es lo que recibe la capa anterior:
+
+!!!code:# Retropropagación de una capa convolucional, con matrices
+   <details><summary>Expandir</summary>
+   ```julia
+   # Retropropagación. Recibe dA = ∂C/∂a (la salida de esta capa) y:
+   #   1. δ = ∂C/∂z = dA ⊙ σ'(z)                                  (como en Dense)
+   #   2. Como en forward! Zm = Wm · X + b, las reglas de una capa densa dan
+   #        ∂C/∂Wm = δm · Xᵀ      ∂C/∂b = suma de δm por filas      ∂C/∂X = Wmᵀ · δm
+   #      (δm: δ con los filtros en las filas, como Zm). Es lo mismo que esparcir
+   #      cada δ sobre su ventana (gradientes_bucles), hecho con productos de matrices.
+   #   3. Cada columna de ∂C/∂X se devuelve a su ventana, sumando donde se solapan.
+   #   4. Como en Dense, dW y db se dividen por m (gradiente medio del lote); el
+   #      gradiente de la entrada no, porque es de cada ejemplo.
+   #   5. Se quita el relleno: los ceros añadidos no son parte de la entrada.
+   function backward!(c::Conv, dA::AbstractArray{<:Real, 4})
+       k, _, C_in, C_out = size(c.W)
+       s, relleno = c.stride, c.padding
+       Ã = c.entrada
+       m = size(c.Z, 4)
+
+       # 1. δ = ∂C/∂z
+       δ = dA .* c.activation.d(c.Z)
+
+       # 2. Las reglas de la capa densa, con δ en la forma de Zm
+       δm = reshape(permutedims(δ, (3, 1, 2, 4)), C_out, :)       # C_out × (alto_out·ancho_out·m)
+       dWm = δm * permutedims(c.columnas)                          # C_out × (k²·C_in)
+       db = vec(sum(δm, dims = 2))
+       dX = permutedims(filtros_en_filas(c.W)) * δm                # (k²·C_in) × (alto_out·ancho_out·m)
+
+       # 3. Cada columna de dX vuelve a su ventana
+       dÃ = columnas_en_ventanas!(zeros(F, size(Ã)), dX, k, s)
+
+       # 4. Gradiente medio del lote (dWm tiene los filtros en filas: se deshace)
+       c.dW = reshape(permutedims(dWm), size(c.W)) ./ m
+       c.db = db ./ m
+
+       # 5. Quitar el relleno
+       alto, ancho = size(Ã, 1) - 2relleno, size(Ã, 2) - 2relleno
+       return dÃ[relleno+1:relleno+alto, relleno+1:relleno+ancho, :, :]
+   end
+   ```
+   </details>
+
+En el max-pooling basta con devolver cada gradiente a la posición del máximo de su ventana, que se guardó en el `forward!`:
+
+!!!code:# Retropropagación a través del max-pooling
+   <details><summary>Expandir</summary>
+   ```julia
+   # El gradiente de cada valor de la salida va ENTERO al elemento que fue el
+   # máximo de su ventana; los demás elementos reciben 0.
+   function backward!(c::MaxPool, dA::AbstractArray{<:Real, 4})
+       dA_prev = zeros(F, c.tam_entrada)
+       alto_out, ancho_out, canales, m = size(dA)
+       @inbounds for e in 1:m, canal in 1:canales, j in 1:ancho_out, i in 1:alto_out
+           dA_prev[c.pos_max[i, j, canal, e]] += dA[i, j, canal, e]
+       end
+       return dA_prev
+   end
+   ```
+   </details>
+
+!!!note
+   Para comprobar que estas funciones calculan bien el gradiente, la librería incluye `gradient_check(red, X, Y)`, que lo compara con el gradiente numérico $\frac{C(\theta+\varepsilon) - C(\theta-\varepsilon)}{2\varepsilon}$ en una red pequeña (se hace en `Ejemplos_CNN.jl`). Hay que tener en cuenta que ReLU y max-pooling no son derivables en todos los puntos: si al mover un parámetro en $\pm\varepsilon$ cambia el signo de algún $z$ o el máximo de alguna ventana, la diferencia finita no coincide con la derivada.
+
+### Retropropagación CNN: Resumen
+
+!!!alg:# Flujo de retropropagación en una CNN
+    Dada una red con capas $L_1, L_2, \dots, L_n$ (conv, pool, FC) y una función de coste $C$:
+
+    **Feed-forward:**
+
+    1. $z^{(1)} = x \star W^{(1)} + b^{(1)}$, $\quad a^{(1)} = \sigma(z^{(1)})$
+    2. $z^{(2)} = \text{pool}(a^{(1)})$, $\quad a^{(2)} = z^{(2)}$ *(pooling, sin activación)*
+    3. $\vdots$
+    4. $z^{(n)} = W^{(n)} a^{(n-1)} + b^{(n)}$, $\quad a^{(n)} = \sigma(z^{(n)})$ *(capa FC)*
+
+    **Backward:**
+
+    Notación: $\delta^{(l)}_{\text{act}} = \partial C/\partial z^{(l)}$ (la $\delta^{(l)}$ de la capa) y $\delta^{(l)}_{x} = \partial C/\partial a^{(l-1)}$ (gradiente respecto a la entrada de la capa, que es lo que recibe la capa anterior).
+
+    1. $\delta^{(n)} = \frac{\partial C}{\partial a^{(n)}} \odot \sigma'(z^{(n)})$, $\quad \delta^{(n)}_{W} = \delta^{(n)} \cdot (a^{(n-1)})^\top$, $\quad \delta^{(n)}_{b} = \delta^{(n)}$, $\quad \delta^{(n)}_{x} = (W^{(n)})^\top \delta^{(n)}$
+    2. Para cada capa $l$ de $n-1$ a $1$:
+       - Si $L_l$ es **conv**:
+         - $\delta^{(l)}_{\text{act}} = \delta^{(l+1)}_{x} \odot \sigma'(z^{(l)})$
+         - $\delta^{(l)}_{x} = \tilde\delta^{(l)}_{\text{act}} * W^{(l)}$ *($\tilde\delta$: rellenado con ceros, como en la [[#def_gradiente_conv]])*
+         - $\delta^{(l)}_{W} = a^{(l-1)} \star \delta^{(l)}_{\text{act}}$
+         - $\delta^{(l)}_{b} = \sum_{i,j} \delta^{(l)}_{\text{act},c,i,j}$
+       - Si $L_l$ es **pool**:
+         - $\delta^{(l)}_{x} = \text{backward\_pool}(\delta^{(l+1)}_{x}, a^{(l-1)})$
+       - Si $L_l$ es el **aplanado**:
+         - $\delta^{(l)}_{x}$ es $\delta^{(l+1)}_{x}$ con la forma del tensor de entrada
+       - Si $L_l$ es **FC**:
+         - $\delta^{(l)} = \delta^{(l+1)}_{x} \odot \sigma'(z^{(l)})$
+         - $\delta^{(l)}_{W} = \delta^{(l)} \cdot (a^{(l-1)})^\top$
+         - $\delta^{(l)}_{b} = \delta^{(l)}$
+         - $\delta^{(l)}_{x} = (W^{(l)})^\top \delta^{(l)}$
+
+    **Actualización:**
+    $$W \leftarrow W - \eta \, \delta_W, \quad b \leftarrow b - \eta \, \delta_b$$
+
+
+## CNN: Estructura + Entrenamiento
+
+El objetivo ahora es aunar todos los elementos: capas convolucionales, pooling, capa totalmente conectada y retropropagación, con el fin de obtener un modelo que sea capaz de ajustarse a datos tal y como hacíamos con las redes feed-forward.
+
+Una CNN será una combinación de capas convolucionales, pooling y una capa totalmente conectada al final. Como en el capítulo anterior, la red es un objeto `Network` que contiene la lista de capas y la función de coste.
+
+![La CNN que entrenaremos con MNIST, capa a capa, con el tamaño de lo que produce cada una.](img/cnn_mnist_capas.png width=80%)
+
+!!!alg:# Capas Convolucionales
+   Podemos poner una sucesión de capas convolucionales y de pooling al principio de la CNN con el fin de actuar como **extractores de características**. Los motivos para esta estructura son los siguientes:
+
+   1. **Extracción jerárquica de características**: Las primeras capas detectan líneas, bordes y colores básicos. Las capas intermedias combinan esos bordes para reconocer formas y texturas. Las últimas capas unen las formas para identificar objetos complejos (ojos, ruedas, rostros).
+
+   2. **Reducción de dimensiones** (**Pooling**): El pooling (como el Max-Pooling) reduce el tamaño espacial de las imágenes. Esto baja drásticamente la cantidad de parámetros a calcular. Evita el sobreajuste (overfitting) y acelera el entrenamiento.
+
+   3. **Invariancia a la traslación**: El pooling hace que la red sea flexible. Como la convolución es _equivariante_ (si el patrón se desplaza, su mapa se desplaza igual) y el pooling se queda con el máximo de cada ventana, desplazar un patrón uno o dos píxeles apenas cambia la salida (la capa densa final, en cambio, sí depende de la posición). Pequeños cambios en la posición no alteran el resultado final.
+
+   4. **Aumento del campo receptivo**: Cada capa de pooling condensa la información. Esto permite que las siguientes convoluciones _vean_ un área más grande de la imagen original. Así, el modelo pasa de ver píxeles aislados a entender el contexto global.
+
+!!!alg:# Capa totalmente conectada
+   Una capa densa (también llamada **fully connected**, FC, o **completamente conectada**) se coloca al final de una CNN principalmente para actuar como el clasificador o regresor final del modelo, tomando las características abstractas extraídas por las capas convolucionales anteriores y mapeándolas hacia las etiquetas de salida deseadas.
+
+   Mientras que las capas convolucionales se encargan de la extracción de características (detectar bordes, formas, texturas y patrones espaciales), no tienen la estructura adecuada para emitir una decisión de clasificación directa (como determinar si una imagen contiene un _perro_ o un _gato_). 
+
+   Las funciones clave de la capa densa son:
+
+   * **Razonamiento global**: Las capas convolucionales procesan información de forma local (píxel por píxel en áreas pequeñas). La capa densa conecta todas las neuronas de la capa anterior, permitiendo combinar todas las características visuales dispersas en la imagen para tomar una decisión final conjunta.
+
+   * **Mapeo al espacio de salida**: Transforma la matriz multidimensional de características (tras pasar por un proceso de aplanado o **Flattening**) en un vector unidimensional cuyo tamaño coincide exactamente con el número de clases o categorías del problema.
+
+   * **Activación final**: Permite aplicar funciones como _Softmax_ (en clasificación multiclase) para obtener una distribución de probabilidad, o _Sigmoid_ (en clasificación binaria) para dar el resultado en un formato interpretable.
+   
+!!!ejemplo:#cnn_mnist Una CNN para MNIST
+   Con el fin de tener un ejemplo concreto en la cabeza mientras vemos cómo encajar las piezas del puzzle, podemos plantearnos como objetivo construir y entrenar una red CNN sencilla pero efectiva para MNIST que, por ejemplo, seguirá el patrón *conv → pool → conv → pool → FC*. 
+   
+   La elección de los parámetros se basa en el compromiso entre expresividad y simpleza:
+
+   | Capa | Operación | Parámetros | Salida |
+   |---|---|---|---|
+   | **Conv1** | $1 \to 16$, kernel $3 \times 3$, pad $1$, RELU | $16 \cdot 1 \cdot 9 + 16 = 160$ | $16 \times 28 \times 28$ |
+   | **Pool1** | max $2 \times 2$ | $0$ | $16 \times 14 \times 14$ |
+   | **Conv2** | $16 \to 32$, kernel $3 \times 3$, pad $1$, RELU | $32 \cdot 16 \cdot 9 + 32 = 4\,640$ | $32 \times 14 \times 14$ |
+   | **Pool2** | max $2 \times 2$ | $0$ | $32 \times 7 \times 7$ |
+   | **FC** | $32 \cdot 49 \to 10$, softmax | $32 \cdot 49 \cdot 10 + 10 = 15\,690$ | $10$ |
+   | **Total** | | **$20\,490$** | |
+
+   Los $20\,490$ parámetros de esta CNN son *menos* que los $23\,860$ de la red feed-forward del capítulo anterior ($784 \to 30 \to 10$), y la CNN tolera además pequeños desplazamientos de la imagen. Pero la diferencia fundamental no está en el número de parámetros, está en que los parámetros de la CNN se **comparten** a través de las posiciones espaciales, de modo que cada peso _ve_ más datos durante el entrenamiento, lo que hace que aprenda más rápido, en menos pasos con el mismo número de ejemplos.
+
+Para encajar las piezas solo hacen falta dos capas auxiliares, sin parámetros: `Imagen`, que convierte cada ejemplo (un vector de píxeles, tal como lo recibe una red densa) en un tensor, y `Aplanar`, que hace el aplanado (*flattening*) antes de la capa densa final. Gracias a `Imagen`, una CNN recibe exactamente los mismos datos `X` (un ejemplo por fila) que una red densa:
+
+!!!code:# Las capas `Imagen` y `Aplanar`
+   <details><summary>Expandir</summary>
+   ```julia
+   struct Imagen <: Capa
+       alto::Int
+       ancho::Int
+       canales::Int
+   end
+   Imagen(alto::Int, ancho::Int) = Imagen(alto, ancho, 1)
+
+   # Posición, dentro de la columna de un ejemplo, del píxel (i, j) del canal c
+   # (píxeles por filas, un canal detrás de otro)
+   posicion_pixel(c::Imagen, i, j, canal) = (canal - 1) * c.alto * c.ancho + (i - 1) * c.ancho + j
+
+   function forward!(c::Imagen, A_prev::AbstractMatrix)
+       n, m = size(A_prev)
+       n == c.alto * c.ancho * c.canales ||
+           error("Imagen($(c.alto), $(c.ancho), $(c.canales)) espera $(c.alto * c.ancho * c.canales) valores por ejemplo, no $n")
+       A = zeros(F, c.alto, c.ancho, c.canales, m)
+       for e in 1:m, canal in 1:c.canales, j in 1:c.ancho, i in 1:c.alto
+           A[i, j, canal, e] = A_prev[posicion_pixel(c, i, j, canal), e]
+       end
+       return A
+   end
+
+   # Hacia atrás se deshace la conversión: cada ∂C/∂(píxel) vuelve a su sitio en la columna
+   function backward!(c::Imagen, dA::AbstractArray{<:Real, 4})
+       m = size(dA, 4)
+       dA_prev = zeros(F, c.alto * c.ancho * c.canales, m)
+       for e in 1:m, canal in 1:c.canales, j in 1:c.ancho, i in 1:c.alto
+           dA_prev[posicion_pixel(c, i, j, canal), e] = dA[i, j, canal, e]
+       end
+       return dA_prev
+   end
+
+   mutable struct Aplanar <: Capa
+       tam_entrada::NTuple{4, Int}
+   end
+   Aplanar() = Aplanar((0, 0, 0, 0))
+
+   function forward!(c::Aplanar, A_prev::AbstractArray{<:Real, 4})
+       c.tam_entrada = size(A_prev)
+       alto, ancho, canales, m = size(A_prev)
+       return reshape(convert(Array{F, 4}, A_prev), alto * ancho * canales, m)
+   end
+
+   backward!(c::Aplanar, dA::AbstractMatrix) = reshape(convert(Matrix{F}, dA), c.tam_entrada)
+   ```
+   </details>
+
+Con ellas, la CNN del [[#cnn_mnist]] es una lista de capas, y `resumen` muestra los tamaños y parámetros de cada una (que coinciden con los de la tabla):
+
+!!!code:# La CNN para MNIST
+   <details><summary>Expandir</summary>
+   ~~~~ Julia live
+   Random.seed!(1)
+   cnn = Network([Imagen(28, 28, 1),
+                  Conv(1, 16, 3; padding = 1),
+                  MaxPool(2),
+                  Conv(16, 32, 3; padding = 1),
+                  MaxPool(2),
+                  Aplanar(),
+                  Dense(7 * 7 * 32, 10, softmax_act)])
+
+   predecir(cnn, X_muestra[1:1, :])    # tras ver un dato, cada capa conoce sus tamaños
+   resumen(cnn)
+   ~~~~
+   </details>
+
+No hace falta una función de feed-forward específica para la CNN: la de la red (en `NN.jl`, la misma del capítulo anterior) solo encadena las capas, y cada capa sabe qué hacer con lo que recibe. Lo mismo ocurre con la retropropagación, que empieza en la última capa (densa) con el $\delta$ del coste y va pidiendo a cada capa, hacia atrás, su `backward!`:
+
+!!!code:# Feed-forward y retropropagación de la red
+   <details><summary>Expandir</summary>
+   ```julia
+   function forward!(net::Network, X::AbstractArray, rango = 1:length(net.capas))
+       A = X
+       for l in rango
+           A = forward!(net.capas[l], A)
+       end
+       return A
+   end
+
+   function backward!(net::Network, Y::AbstractMatrix)
+       ultima = net.capas[end]
+       dZ = net.cost.delta(ultima.Z, ultima.A, Y, ultima.activation)
+       dA = backward_dZ!(ultima, dZ)
+       for l in length(net.capas)-1:-1:1
+           dA = backward!(net.capas[l], dA)
+       end
+       return dA
+   end
+   ```
+   </details>
+
+Por la misma razón, el entrenamiento es el mismo `fit!` del capítulo anterior (descenso del gradiente por mini-lotes, con cualquiera de los optimizadores: `SGD`, `Momentum` o `Adam`). Su núcleo es:
+
+!!!code:# Entrenamiento de la CNN (fragmento de `fit!`)
+   <details><summary>Expandir</summary>
+   ```julia
+       for epoca in 1:epochs
+           # 1. Barajar y recorrer los mini-lotes
+           perm = randperm(n_ejemplos(Xtr))
+           for k in 1:batch_size:length(perm)
+               idx = perm[k:min(k + batch_size - 1, length(perm))]
+               Xb, Yb = columnas(Xtr, idx), Ytr[:, idx]
+               forward!(net, Xb)          # propagación hacia delante
+               backward!(net, Yb)         # retropropagación: gradientes
+               step!(optimizer, net)      # actualización de los parámetros
+           end
+           # 2. Métricas de la época (pérdida y acierto, también en validación)
+           # ...
+       end
+   ```
+   </details>
+
+## Ejemplo: MNIST
+
+Para la carga y preprocesamiento usamos las mismas herramientas comunes de todas las prácticas de ML (`ML_Utils.jl`): `cargar_mnist` devuelve una matriz con una imagen por fila (los 784 píxeles, por filas de la imagen, con valores en $[0, 1]$) y el dígito de cada una. Usamos $6\,000$ imágenes: $5\,000$ para entrenar y $1\,000$ para el test (el código completo, con todas las figuras, está en [`Ejemplos_CNN.jl`](../../Julia/Practicas/Redes_Convolucionales/Ejemplos_CNN.jl)):
+
+!!!code:# Carga y preprocesamiento de MNIST
+   ~~~~ Julia live
+   include("ML_Utils.jl")     # cargar_mnist, onehot, train_test_split, matriz_confusion
+   include("Vis.jl")         # dibujar_imagenes, dibujar_curvas, dibujar_matriz_confusion
+   include("NN.jl")                 # redes neuronales (densas y convolucionales)
+   using .NN
+   using Random
+
+   X, y = cargar_mnist(6000)
+   X_tr, y_tr, X_te, y_te = train_test_split(X, y, 5000 / 6000; semilla = 1)
+   Y_tr, Y_te = onehot(y_tr, 0:9), onehot(y_te, 0:9)     # una columna por dígito
+   println("Entrenamiento: ", size(X_tr), "   test: ", size(X_te))
+   ~~~~
+
+Para entrenar la CNN, construimos la red con la arquitectura del [[#cnn_mnist]] y llamamos a `fit!` con los datos de entrenamiento, apartando un $10\%$ para validación. Con la CNN suele ir mejor el optimizador **Adam** que el descenso del gradiente simple. Este entrenamiento tarda unos $20$ segundos en un ordenador corriente (cada imagen pasa por miles de productos de los filtros, aunque agrupados en productos de matrices), demasiado para un bloque ejecutable, así que se muestra su código y su salida, y más abajo cargaremos los pesos que se obtienen con él:
+
+!!!code:# Entrenamiento
+   <details><summary>Expandir</summary>
+   ```julia
+   Random.seed!(1)
+   cnn = Network([Imagen(28, 28, 1),
+                  Conv(1, 16, 3; padding = 1),
+                  MaxPool(2),
+                  Conv(16, 32, 3; padding = 1),
+                  MaxPool(2),
+                  Aplanar(),
+                  Dense(7 * 7 * 32, 10, softmax_act)])
+
+   # Entrenar: 3 épocas, lotes de 32, Adam
+   historial = fit!(cnn, X_tr, Y_tr; epochs = 3, batch_size = 32,
+                    optimizer = Adam(eta = 0.001), validation_split = 0.1)
+   # Época 1/3 - pérdida: 0.2835 - acierto: 91.82% - val_pérdida: 0.3392 - val_acierto: 90.40%
+   # Época 2/3 - pérdida: 0.2022 - acierto: 93.47% - val_pérdida: 0.2621 - val_acierto: 92.60%
+   # Época 3/3 - pérdida: 0.1002 - acierto: 96.89% - val_pérdida: 0.1526 - val_acierto: 95.40%
+
+   # Guardar los parámetros aprendidos (para no tener que volver a entrenar)
+   save_weights(cnn, joinpath(@__DIR__, "..", "Practicas", "modelos", "cnn_mnist.bin"))
+   ```
+   </details>
+
+Para verlo funcionar, en este bloque se entrena **una época con solo $1\,000$ imágenes** una red nueva con la misma arquitectura (tarda unos segundos; la primera vez, algo más, porque Julia compila las funciones de las capas). Ya acierta bastante, aunque menos que con todos los datos:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   Random.seed!(1)
+   cnn_rapida = Network([Imagen(28, 28, 1),
+                         Conv(1, 16, 3; padding = 1), MaxPool(2),
+                         Conv(16, 32, 3; padding = 1), MaxPool(2),
+                         Aplanar(), Dense(7 * 7 * 32, 10, softmax_act)])
+   fit!(cnn_rapida, X_tr[1:1000, :], Y_tr[1:1000, :]; epochs = 1, batch_size = 32, optimizer = Adam(eta = 0.001))
+   println("Acierto en test tras 1 época con 1000 imágenes: ", accuracy(y_te, clasificar(cnn_rapida, X_te; clases = 0:9)))
+   ~~~~
+
+Los pesos de la red entrenada con el código anterior están guardados en [`Julia/Practicas/modelos/cnn_mnist.bin`](../../Julia/Practicas/modelos/entrenar_cnn_mnist.jl) (los genera el script `entrenar_cnn_mnist.jl` de esa carpeta, junto con el historial del entrenamiento). `load_weights!` los copia en una red con la misma arquitectura, como la `cnn` construida más arriba:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   carpeta_modelos = joinpath(@__DIR__, "..", "Practicas", "modelos")          # Julia/Practicas/modelos
+   load_weights!(cnn, joinpath(carpeta_modelos, "cnn_mnist.bin"))  # la red ya entrenada (3 épocas)
+
+   using Serialization                                 # el historial de fit!, guardado con serialize
+   historial = open(deserialize, joinpath(carpeta_modelos, "cnn_mnist_historial.jls"))
+
+   # Pérdida y acierto durante el entrenamiento
+   juntar(dibujar_curvas(["entrenamiento" => historial["loss"], "validación" => historial["val_loss"]];
+                         titulo = "Pérdida (entropía cruzada)", xlabel = "Época", marcadores = true),
+          dibujar_curvas(["entrenamiento" => historial["acc"], "validación" => historial["val_acc"]];
+                         titulo = "Acierto", xlabel = "Época", marcadores = true))
+   ~~~~
+
+Tras el entrenamiento, podemos evaluar el acierto de la CNN en el conjunto de test y compararla con una red feed-forward con la misma forma que la del capítulo anterior ($784 \to 30 \to 10$, aquí con ReLU y softmax), entrenada con los mismos datos, el mismo optimizador y el mismo número de épocas.
+
+!!!code:# Análisis y Comparativa
+   ~~~~ Julia live
+   # --- Red densa 784 → 30 → 10 (la forma de la del capítulo anterior), para comparar: mismos datos, optimizador y épocas ---
+   Random.seed!(1)
+   densa = Network([Dense(784, 30, relu; init = "he"), Dense(30, 10, softmax_act)])
+   fit!(densa, X_tr, Y_tr; epochs = 3, batch_size = 32,
+        optimizer = Adam(eta = 0.001), validation_split = 0.1, verbose = false)
+
+   # --- Evaluar ambas redes en test ---
+   y_pred = clasificar(cnn, X_te; clases = 0:9)
+   println("Acierto en test:  CNN = ", accuracy(y_te, y_pred),
+           "   red densa = ", accuracy(y_te, clasificar(densa, X_te; clases = 0:9)))
+
+   # Matriz de confusión de la CNN
+   dibujar_matriz_confusion(matriz_confusion(y_te, y_pred; clases = 0:9); titulo = "CNN en test")
+   ~~~~
+
+¿Y si los dígitos no están centrados? Movemos todas las imágenes de test $3$ píxeles a la derecha (`circshift` desplaza las columnas de cada imagen; las de la derecha, casi siempre vacías en MNIST, vuelven por la izquierda) y medimos de nuevo el acierto de las dos redes:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   X_movidas = copy(X_te)
+   for e in 1:size(X_te, 1)
+       imagen_e = permutedims(reshape(X_te[e, :], 28, 28))               # la imagen e, como matriz 28×28
+       X_movidas[e, :] = vec(permutedims(circshift(imagen_e, (0, 3))))   # 3 columnas a la derecha
+   end
+   println("Acierto con los dígitos desplazados:  CNN = ", accuracy(y_te, clasificar(cnn, X_movidas; clases = 0:9)),
+           "   red densa = ", accuracy(y_te, clasificar(densa, X_movidas; clases = 0:9)))
+   dibujar_imagenes(vcat(X_te[1:6, :], X_movidas[1:6, :]); columnas = 6,
+                    titulos = vcat(["original" for _ in 1:6], ["desplazada" for _ in 1:6]))
+   ~~~~
+
+En resumen (los aciertos son los de los bloques anteriores):
+
+| Métrica | FFNN ($784 \to 30 \to 10$) | CNN ($3 \times 3 + 3 \times 3 + FC$) |
+|---|---|---|
+| Parámetros | $23\,860$ | $20\,490$ |
+| Acierto en test | menor | mayor |
+| Acierto con los dígitos desplazados | cae mucho | cae bastante menos |
+| Invariancia traslacional | No | Solo ante desplazamientos pequeños (convolución equivariante + pooling) |
+| Tiempo de entrenamiento (3 épocas) | $\sim 1$ s | $\sim 2$ min |
+
+La CNN, con $20\,490$ parámetros, acierta más que la FFNN con $23\,860$ y resiste mejor los desplazamientos: la localidad y la compartición de pesos son un buen _sesgo inductivo_ para imágenes (una forma de **regularización implícita**, porque restringen las funciones que la red puede representar). Con solo $3$ épocas, ninguna de las dos llega a sobreajustar: la red densa, sencillamente, aprende menos.
+
+!!!att
+   Esto recuerda al **Principio de parsimonia de Ockham**, en una versión práctica: entre dos modelos, conviene el que incorpora lo que sabemos del problema; aquí, con menos parámetros, la CNN explica mejor los datos.
+
+
+#### Visualización de los filtros aprendidos
+
+Una de las ventajas pedagógicas de las CNN es que los pesos de la primera capa se pueden *ver* como imágenes [@zeiler2014]. Cada filtro es un patrón que la red ha aprendido a detectar, y cada mapa de características muestra dónde lo ha encontrado en una imagen concreta:
+
+!!!code:# Filtros Aprendidos
+   <details><summary>Expandir</summary>
+   ```julia
+   filtros(c::Conv; canal::Int = 1) = [c.W[:, :, canal, c_out] for c_out in 1:size(c.W, 4)]
+
+   function mapas_caracteristicas(net::Network, x::AbstractVecOrMat, l::Int)
+       Xc = a_columnas(reshape(x, 1, :))          # un solo ejemplo, en formato interno
+       A = forward!(net, Xc, 1:l)                 # propagar solo hasta la capa l
+       ndims(A) == 4 || error("La capa $l no produce mapas de características (no es Conv ni MaxPool)")
+       return [A[:, :, canal, 1] for canal in 1:size(A, 3)]
+   end
+   ```
+   </details>
+
+Los $16$ filtros de la primera capa de la red entrenada (cada filtro con su propia escala de colores: en azul, sus pesos mayores; en rojo, los menores) y los $16$ mapas de características que producen sobre una imagen de test:
+
+!!!code:# Julia
+   ~~~~ Julia live
+   conv1 = cnn.capas[2]
+   display(dibujar_imagenes(filtros(conv1); titulos = ["filtro $c" for c in 1:16], color = :RdBu))
+   display(dibujar_imagenes(mapas_caracteristicas(cnn, X_te[1, :], 2); columnas = 8,
+                            titulos = ["mapa $c" for c in 1:16]))
+   ~~~~
+
+En las primeras épocas, los filtros suelen parecer ruido. Tras el entrenamiento, algunos se parecen a **detectores de bordes** de distintas orientaciones, de la familia de los que se usaban en la visión por computador clásica (Sobel, Prewitt), y otros, a filtros de suavizado que reproducen el trazo completo.
+    
+!!!att
+   La diferencia es que la CNN *aprendió* estos patrones de los datos, en lugar de que los diseñara un humano.
+
+![Arriba, los $16$ filtros $3 \times 3$ que ha aprendido la primera capa de la CNN entrenada (claro = peso positivo, oscuro = negativo); abajo, el mapa de características de cada uno sobre un $3$: cada filtro se activa en una parte distinta del trazo (bordes de un lado u otro, trazos horizontales...).](img/filtros_cnn_mnist.png width=100%)
+
+
+
+
+
+## Arquitecturas clásicas: de LeNet a ResNet
+
+La red que hemos entrenado para MNIST es muy pequeña. Las CNN que han marcado la historia de la visión por computador combinan las mismas piezas (convolución, activación, pooling y capas densas), pero con muchas más capas y algunas ideas nuevas que han ido resolviendo los problemas que aparecen al hacerlas más profundas. Casi todas ellas se dieron a conocer en la competición **ImageNet** [@russakovsky2015], en la que hay que clasificar imágenes en $1000$ categorías (se mide el **error top-5**: el porcentaje de imágenes cuya clase correcta no está entre las $5$ que la red considera más probables).
+
+* **LeNet-5** [@lecun1998]. La primera CNN que funcionó en una aplicación real: leía los dígitos manuscritos de los cheques bancarios. Tiene la estructura que hemos usado nosotros: dos capas de convolución con filtros de $5\times 5$, cada una seguida de una reducción de tamaño (pooling), y tres capas densas, con unos $60\,000$ parámetros en total.
+* **AlexNet** [@krizhevsky2012]. Con $8$ capas ($5$ convolucionales y $3$ densas) y unos $60$ millones de parámetros, ganó ImageNet con un error top-5 del $15{,}3\,\%$, frente al $26{,}2\,\%$ del segundo, y marcó el inicio del aprendizaje profundo. Más que la arquitectura, lo decisivo fueron las técnicas de entrenamiento: activaciones **ReLU** (que no se saturan y aceleran el aprendizaje), **dropout** en las capas densas, **aumento de datos** (recortes y reflejos de las imágenes) y el entrenamiento con **GPU**.
+* **VGG** [@simonyan2014]. Mostró que la profundidad importa ($16$ o $19$ capas) usando solo filtros pequeños de $3 \times 3$ apilados: dos convoluciones de $3\times 3$ seguidas "ven" una región de $5 \times 5$, como un único filtro de $5\times 5$, pero con menos parámetros ($2 \cdot 9 = 18$ frente a $25$, por cada par de canales) y con una activación no lineal más. Error top-5: $7{,}3\,\%$, con unos $138$ millones de parámetros.
+* **GoogLeNet / Inception** [@szegedy2014]. En lugar de elegir el tamaño del filtro, sus **módulos Inception** aplican en paralelo filtros de $1\times 1$, $3\times 3$ y $5 \times 5$ y concatenan sus resultados. Las convoluciones de $1 \times 1$ (que combinan los canales en cada píxel sin mirar a los vecinos) reducen el número de canales antes de las convoluciones grandes. Con $22$ capas y solo unos $7$ millones de parámetros, obtuvo un error top-5 del $6{,}7\,\%$.
+* **ResNet** [@he2015resnet]. Al hacer las redes aún más profundas se observó algo sorprendente: a partir de cierta profundidad, añadir capas **empeoraba** el error incluso en el entrenamiento (la *degradación*). No era sobreajuste, ni tampoco el gradiente que se desvanece (esas redes ya usaban buenas inicializaciones y la normalización por lotes de la que se habla más abajo): a las redes muy profundas, sencillamente, les cuesta mucho más optimizarse. La solución fueron las **conexiones residuales**: cada bloque de capas, en lugar de calcular directamente su salida $H(𝐱)$, calcula una corrección $F(𝐱)$ que se **suma a su entrada**:
+  $$𝐚 = F(𝐱) + 𝐱$$
+  Si al bloque no le conviene hacer nada, le basta con aprender $F = 0$, y en la retropropagación el gradiente llega a las capas anteriores directamente por el "atajo" $+\,𝐱$, cuya derivada es $1$. Con ellas se entrenaron redes de $152$ capas, que bajaron el error top-5 al $3{,}6\,\%$, por debajo del que se estima para una persona (en torno al $5\,\%$). La misma época trajo la **normalización por lotes** (*batch normalization*) [@ioffe2015], que normaliza las activaciones de cada capa en cada mini-lote y estabiliza el entrenamiento de las redes profundas.
+
+| Red | Año | Capas | Parámetros | Error top-5 en ImageNet | Idea principal |
+|---|---|---|---|---|---|
+| LeNet-5 | 1998 | $7$ | $\approx 60$ mil | — | convolución + pooling + densas |
+| AlexNet | 2012 | $8$ | $\approx 60$ millones | $15{,}3\,\%$ | ReLU, dropout, GPU |
+| VGG-16 | 2014 | $16$ | $\approx 138$ millones | $7{,}3\,\%$ | filtros $3\times 3$ apilados |
+| GoogLeNet | 2014 | $22$ | $\approx 7$ millones | $6{,}7\,\%$ | módulos Inception, convoluciones $1\times 1$ |
+| ResNet-152 | 2015 | $152$ | $\approx 60$ millones | $3{,}6\,\%$ | conexiones residuales |
+
+Las conexiones residuales y la normalización se convirtieron en piezas estándar de cualquier red profunda, y son también las que permiten apilar los bloques de los **Transformers** (ver el capítulo de Redes Generativas). De hecho, desde 2020 los **Vision Transformers** [@dosovitskiy2020] aplican la atención a trozos de la imagen y compiten con las CNN en las tareas de visión más exigentes, aunque las CNN siguen siendo la opción más eficiente cuando hay pocos datos o pocos recursos de cómputo.
+
+!!!ejercicio:#
+   La red de MNIST de este capítulo es, en esencia, una LeNet simplificada. Usando las capas de `NN_Conv.jl` (`Conv`, `MaxPool`, `Aplanar`, `Dense`), construye una versión más parecida a LeNet-5 (dos convoluciones de $5 \times 5$ con $6$ y $16$ filtros, cada una seguida de un pooling, y tres capas densas de $120$, $84$ y $10$ neuronas), calcula su número de parámetros con `resumen` y compara su acierto con el de la red del [[#cnn_mnist]].
+
+## Referencias
+
+<div class="referencias" data-lecturas="prince2023,dumoulin2016,goodfellow2016"></div>
