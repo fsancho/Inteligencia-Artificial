@@ -12,7 +12,10 @@
  "generado": "2026-11-30",
  "idioma": "es",
  "portal": {
-  "area": "",
+  "area": [
+   "Informática",
+   "Inteligencia Artificial"
+  ],
   "palabras": [],
   "portada": ""
  },

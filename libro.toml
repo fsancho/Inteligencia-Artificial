@@ -51,3 +51,7 @@ asistente = ""                                                   # «Pregunta al
 descripcion = "un libro universitario de Inteligencia Artificial con librerías propias en Julia"
 # (se añade en las instrucciones de «¿Por qué falla?»)
 lectores = "Muchos de sus lectores ven Julia por primera vez."
+
+
+[portal]
+area = ["Informática", "Inteligencia Artificial"]
