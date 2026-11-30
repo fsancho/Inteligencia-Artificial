@@ -55,3 +55,4 @@ lectores = "Muchos de sus lectores ven Julia por primera vez."
 
 [portal]
 area = ["Informática", "Inteligencia Artificial"]
+portada = "img/portada.png"

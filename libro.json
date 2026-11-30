@@ -17,14 +17,14 @@
    "Inteligencia Artificial"
   ],
   "palabras": [],
-  "portada": ""
+  "portada": "img/portada.png"
  },
  "cifras": {
   "capitulos": 36,
   "conceptos": 870,
   "bloques_ejecutables": 582,
   "practicas": 74,
-  "imagenes": 207
+  "imagenes": 208
  },
  "bloques": [
   {

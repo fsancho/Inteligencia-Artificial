@@ -4106,5 +4106,17 @@
   ],
   "alt": "",
   "existe": true
+ },
+ "img/portada.png": {
+  "tipo": "ilustracion",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "herramientas/imagenes/portada/ (plantilla del sistema)",
+  "licencia": "",
+  "accion": "mantener",
+  "nota": "Portada de la ficha del libro en el portal. Se rehace con: node herramientas/imagenes/portada/pintar.mjs herramientas/imagenes/portada/portada.html img/portada.png \"siglas=IA&l1=Inteligencia&l2=Artificial&l3=en%20Julia&autor=Fernando%20Sancho%20Caparrini&anio=Anno%20MMXXVI\"",
+  "revisado": true,
+  "paginas": [],
+  "contexto": []
  }
 }
