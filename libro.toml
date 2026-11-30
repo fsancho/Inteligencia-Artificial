@@ -30,7 +30,7 @@ url = "https://fsancho.github.io/Inteligencia-Artificial/"
 # webs a las que el servidor del libro permite ejecutar código (además de él mismo); IAJ_ORIGENES añade más
 origenes = ["https://www.cs.us.es", "https://fsancho.github.io"]
 # lo que NO se publica, además de lo que nunca se publica (herramientas, notas de trabajo, entorno…): comodines desde la raíz
-excluir = ["archivar/*", "examenes/*", "Julia/Practicas/datasets/mnist_*.csv"]
+excluir = ["archivar/*", "examenes/*", "Julia/Practicas/datasets/mnist_*.csv", "img/portada_original.png"]
 publicar_en = "https://github.com/fsancho/Inteligencia-Artificial"
 
 [codigo]
@@ -55,4 +55,4 @@ lectores = "Muchos de sus lectores ven Julia por primera vez."
 
 [portal]
 area = ["Informática", "Inteligencia Artificial"]
-portada = "img/portada.png"
+portada = "img/portada.jpg"

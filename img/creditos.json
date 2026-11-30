@@ -4107,14 +4107,26 @@
   "alt": "",
   "existe": true
  },
- "img/portada.png": {
+ "img/portada.jpg": {
   "tipo": "ilustracion",
   "origen": "propia",
   "autor": "Fernando Sancho Caparrini",
   "fuente": "herramientas/imagenes/portada/ (plantilla del sistema)",
   "licencia": "",
   "accion": "mantener",
-  "nota": "Portada de la ficha del libro en el portal. Se rehace con: node herramientas/imagenes/portada/pintar.mjs herramientas/imagenes/portada/portada.html img/portada.png \"siglas=IA&l1=Inteligencia&l2=Artificial&l3=en%20Julia&autor=Fernando%20Sancho%20Caparrini&anio=Anno%20MMXXVI\"",
+  "nota": "Portada de la ficha del libro en el portal (300×400, la que se publica). Se rehace con: node herramientas/imagenes/portada/pintar.mjs herramientas/imagenes/portada/portada.html img/portada.jpg \"siglas=IA&l1=Inteligencia&l2=Artificial&l3=en%20Julia&autor=Fernando%20Sancho%20Caparrini&anio=Anno%20MMXXVI\" 300",
+  "revisado": true,
+  "paginas": [],
+  "contexto": []
+ },
+ "img/portada_original.png": {
+  "tipo": "ilustracion",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "herramientas/imagenes/portada/ (plantilla del sistema)",
+  "licencia": "",
+  "accion": "mantener",
+  "nota": "Original (900×1200) de la portada: se guarda sin publicar ([web] excluir). Se rehace con: node herramientas/imagenes/portada/pintar.mjs herramientas/imagenes/portada/portada.html img/portada_original.png \"siglas=IA&l1=Inteligencia&l2=Artificial&l3=en%20Julia&autor=Fernando%20Sancho%20Caparrini&anio=Anno%20MMXXVI\"",
   "revisado": true,
   "paginas": [],
   "contexto": []
