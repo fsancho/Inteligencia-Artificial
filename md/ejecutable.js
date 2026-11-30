@@ -1,6 +1,6 @@
 /* =====================================================================
    ejecutable.js — bloques de Julia que se pueden ejecutar desde la página
-   del sistema de libros vivos (se configura para cada libro con libro.toml)
+   del sistema de códices (se configura para cada libro con libro.toml)
    Lo carga el tema md/tema.js en todas las páginas; solo actúa si la página
    tiene algún bloque ejecutable:
 

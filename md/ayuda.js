@@ -1,6 +1,6 @@
 /* =====================================================================
    ayuda.js — la ayuda de las librerías del libro en los bloques de código
-   del sistema de libros vivos (se configura para cada libro con libro.toml)
+   del sistema de códices (se configura para cada libro con libro.toml)
    Lo carga md/tema.js en todas las páginas. Si los bloques de código de la página
    cargan alguna librería del libro (include("Ejemplo.jl"), include("../../Librerias/Ejemplo.jl")...),
    marca en ellos, con un subrayado de puntos, los nombres de las funciones y los tipos

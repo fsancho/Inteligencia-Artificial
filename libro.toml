@@ -10,7 +10,7 @@
 [libro]
 titulo = "Inteligencia Artificial en Julia"
 # (se muestra bajo el título de la portada; puede llevar HTML sencillo)
-subtitulo = "Un libro abierto de Inteligencia Artificial que  recorre desde los Fundamentos <br> hasta Agentes Inteligentes, y con implementaciones independientes en Julia."
+subtitulo = "Un códice abierto de Inteligencia Artificial que  recorre desde los Fundamentos <br> hasta Agentes Inteligentes, y con implementaciones completas e independientes en Julia."
 autor = "Fernando Sancho Caparrini"
 autor_url = "https://www.cs.us.es/~fsancho"
 # (el año del © en el pie de las páginas)
@@ -22,7 +22,7 @@ nombre_clave = "IAJulia"
 licencia_textos = "CC BY-NC-SA 4.0"
 licencia_codigo = "MIT"
 # (en el manifiesto libro.json)
-edicion = "2026-27 (libro vivo: cada curso académico se marca con una etiqueta de git)"
+edicion = "2026-27 (códice: cada curso académico se marca con una etiqueta de git)"
 
 [web]
 # dónde se publica el libro (el paquete de prácticas abre esta web al arrancar el servidor)
@@ -48,7 +48,7 @@ asistente = ""                                                   # «Pregunta al
 
 [asistente]
 # Cómo se presenta el libro en las instrucciones del asistente: «Eres el asistente del libro «<titulo>», <descripcion>.»
-descripcion = "un libro universitario de Inteligencia Artificial con librerías propias en Julia"
+descripcion = "un códice universitario de Inteligencia Artificial con librerías propias en Julia"
 # (se añade en las instrucciones de «¿Por qué falla?»)
 lectores = "Muchos de sus lectores ven Julia por primera vez."
 

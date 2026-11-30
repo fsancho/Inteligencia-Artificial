@@ -1,13 +1,13 @@
 {
  "titulo": "Inteligencia Artificial en Julia",
  "autor": "Fernando Sancho Caparrini",
- "descripcion": "Un libro abierto de Inteligencia Artificial que recorre desde los Fundamentos hasta Agentes Inteligentes, y con implementaciones independientes en Julia",
+ "descripcion": "Un códice abierto de Inteligencia Artificial que recorre desde los Fundamentos hasta Agentes Inteligentes, y con implementaciones completas e independientes en Julia",
  "licencia": {
   "textos": "CC BY-NC-SA 4.0",
   "codigo": "MIT",
   "detalles": "LICENCIA.md"
  },
- "edicion": "2026-27 (libro vivo: cada curso académico se marca con una etiqueta de git)",
+ "edicion": "2026-27 (códice: cada curso académico se marca con una etiqueta de git)",
  "web": "https://fsancho.github.io/Inteligencia-Artificial/",
  "generado": "2026-11-30",
  "idioma": "es",
