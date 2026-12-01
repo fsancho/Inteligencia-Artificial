@@ -1,8 +1,12 @@
 #=
 arrancar.jl — arranca el servidor que ejecuta los bloques de Julia de las páginas del libro
 
-    julia Julia/Servidor/arrancar.jl          (puerto 8100)
-    julia Julia/Servidor/arrancar.jl 8200     (otro puerto)
+    julia Julia/Servidor/arrancar.jl          (el primer puerto libre entre el 8100 y el 8119)
+    julia Julia/Servidor/arrancar.jl 8200     (ese puerto, y solo ese)
+
+El puerto se elige AL EMPEZAR, antes de lo lento: si el 8100 está ocupado (otro programa, el servidor de otro códice, o
+un puerto que Windows reserva), el siguiente libre; las páginas lo buscan en el mismo rango (md/servidor.js) y
+reconocen el suyo por la clave del códice. Si el de esta copia ya está en marcha, se abre ese y no se arranca otro.
 
 Variables de entorno (opcionales):
     IAJ_NO_NAVEGADOR=1     no abrir el navegador al terminar de arrancar
@@ -38,24 +42,8 @@ include(joinpath(@__DIR__, "src", "configuracion.jl"))
 const CONFIGURACION_CURSO = configuracion_libro(RAIZ_CURSO)
 const WEB_CURSO = dato(CONFIGURACION_CURSO, "web", "url")
 
-# Los servidores acompañantes (libro.toml, [[servidores]]): se lanzan YA, en segundo plano, para que arranquen a la vez que
-# este; ninguno hace esperar al libro
+include(joinpath(@__DIR__, "src", "puertos.jl"))
 include(joinpath(@__DIR__, "src", "acompanantes.jl"))
-const ACOMPANANTES = lanzar_acompanantes(RAIZ_CURSO, CONFIGURACION_CURSO)
-atexit(() -> cerrar_acompanantes(ACOMPANANTES; io = devnull))   # (también si el arranque falla)
-
-const PUERTO = isempty(ARGS) ? 8100 : parse(Int, ARGS[1])
-const LIMITE = parse(Float64, get(ENV, "IAJ_LIMITE", "60"))
-const URL = "http://127.0.0.1:$PUERTO"
-
-include(joinpath(@__DIR__, "src", "ServidorLibro.jl"))
-
-println("[2/3] Arrancando Julia para ejecutar el código y cargando Plots…")
-t0 = time()
-fetch(ServidorLibro.preparar_trabajador())
-println("      hecho (", round(Int, time() - t0), " s)")
-# El puerto se abre cuando todo está listo: así ninguna página espera a medio arrancar
-servidor = ServidorLibro.iniciar(puerto = PUERTO, limite = LIMITE)
 
 function abrir_navegador(url)
     try
@@ -70,6 +58,54 @@ end
 # Con las páginas en esta carpeta (la copia completa del libro), se abren desde este servidor;
 # si no (el paquete de prácticas), se abre la web del libro
 const PAGINAS_LOCALES = isfile(joinpath(RAIZ_CURSO, "index.html"))
+
+# El puerto, antes de nada. Sin puerto pedido: si el servidor de ESTA copia del códice ya está en marcha en el rango (lo
+# arrancó otra ventana o el panel; se reconoce por su identificador en /api/salud), se abre ese; si no, el primer puerto
+# libre. (Un servidor recién arrancado tarda unos segundos en contestar su primera petición: de ahí la espera.)
+const PUERTO_PEDIDO = isempty(ARGS) ? nothing : parse(Int, ARGS[1])
+function servidor_de_esta_copia()
+    yo = identificador_libro(RAIZ_CURSO)
+    for p in PUERTOS_LIBRO
+        puerto_libre(p) || responde("http://127.0.0.1:$p/api/salud", yo; espera = 10) && return p
+    end
+    return nothing
+end
+const YA_EN_MARCHA = PUERTO_PEDIDO === nothing ? servidor_de_esta_copia() : nothing
+if YA_EN_MARCHA !== nothing
+    url = "http://127.0.0.1:$YA_EN_MARCHA"
+    println("El servidor de este códice ya está en marcha en $url: se usa ese (esta ventana se puede cerrar).")
+    isempty(get(ENV, "IAJ_NO_NAVEGADOR", "")) && abrir_navegador(PAGINAS_LOCALES ? url * "/index.html" : WEB_CURSO)
+    exit(0)
+end
+const PUERTO = PUERTO_PEDIDO === nothing ? primero_libre(PUERTOS_LIBRO) :
+               puerto_libre(PUERTO_PEDIDO) ? PUERTO_PEDIDO : nothing
+if PUERTO === nothing
+    println()
+    println(PUERTO_PEDIDO === nothing ? ayuda_puertos(PUERTOS_LIBRO) :
+            "El puerto $PUERTO_PEDIDO está ocupado en este ordenador (por otro programa, o porque Windows lo reserva).")
+    println("El servidor del códice no puede arrancar.")
+    exit(1)
+end
+PUERTO_PEDIDO === nothing && PUERTO != first(PUERTOS_LIBRO) &&
+    println("      (el puerto $(first(PUERTOS_LIBRO)) está ocupado en este ordenador: se usa el $PUERTO; las páginas lo encuentran solas)")
+
+# Los servidores acompañantes (libro.toml, [[servidores]]): se lanzan YA, en segundo plano, para que arranquen a la vez que
+# este; ninguno hace esperar al libro
+const ACOMPANANTES = lanzar_acompanantes(RAIZ_CURSO, CONFIGURACION_CURSO)
+atexit(() -> cerrar_acompanantes(ACOMPANANTES; io = devnull))   # (también si el arranque falla)
+
+const LIMITE = parse(Float64, get(ENV, "IAJ_LIMITE", "60"))
+const URL = "http://127.0.0.1:$PUERTO"
+
+include(joinpath(@__DIR__, "src", "ServidorLibro.jl"))
+
+println("[2/3] Arrancando Julia para ejecutar el código y cargando Plots…")
+t0 = time()
+fetch(ServidorLibro.preparar_trabajador())
+println("      hecho (", round(Int, time() - t0), " s)")
+# El puerto se abre cuando todo está listo: así ninguna página espera a medio arrancar
+servidor = ServidorLibro.iniciar(puerto = PUERTO, limite = LIMITE)
+
 const INICIO = PAGINAS_LOCALES ? URL * "/index.html" : WEB_CURSO
 if PAGINAS_LOCALES
     println("[3/3] Listo. El libro, con los bloques ejecutables, está en $URL")

@@ -309,7 +309,7 @@ img {
    suave. Cada tipo solo elige su color y, si acaso, su fondo.
    ===================================================================== */
 
-.md .note, .md .warn, .md .def, .md .alg, .md .teorema, .md .note-right,
+.md .note, .md .warn, .md .def, .md .alg, .md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .note-right,
 .md .ejemplo, .md .demo, .md .att, .md .code, .md .ejercicio, .md .avanzado {
     position: relative;
     margin: 1rem 0;
@@ -325,7 +325,7 @@ img {
 .md .warn       { --color-bloque: var(--adatencion);  background-color: rgba(255, 145, 0, .15); }
 .md .att        { --color-bloque: var(--adatencion); }
 .md .def        { --color-bloque: var(--addef); }
-.md .teorema    { --color-bloque: var(--adteorema); }
+.md .teorema, .md .lema, .md .proposicion, .md .corolario { --color-bloque: var(--adteorema); }
 .md .alg        { --color-bloque: var(--adalgo); }
 .md .ejemplo    { --color-bloque: var(--adejemplo); }
 .md .note-right { --color-bloque: var(--adnoteright); }
@@ -336,6 +336,7 @@ img {
 /* El título del bloque, del mismo color (salvo warn, que usa el de Markdeep) */
 .md .note > .admonition-title, .md .demo > .admonition-title, .md .att > .admonition-title,
 .md .def > .admonition-title, .md .teorema > .admonition-title, .md .alg > .admonition-title,
+.md .lema > .admonition-title, .md .proposicion > .admonition-title, .md .corolario > .admonition-title,
 .md .ejemplo > .admonition-title, .md .note-right > .admonition-title,
 .md .code > .admonition-title, .md .ejercicio > .admonition-title, .md .avanzado > .admonition-title {
     border-color: var(--color-bloque);
@@ -347,7 +348,7 @@ img {
    bloque empieza con texto (si empieza con una lista, una fórmula o código, va en su
    propia línea). markdeep-plus.js parte el título en .bloque-etiqueta y .bloque-nombre.
    Los teoremas, en cursiva, como en los libros de matemáticas. */
-.md .def, .md .teorema, .md .alg, .md .ejemplo, .md .demo,
+.md .def, .md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .alg, .md .ejemplo, .md .demo,
 .md .ejercicio:has(> .admonition-title > .bloque-etiqueta) {
     background: none;
     border-radius: 0;
@@ -356,7 +357,7 @@ img {
     margin: 1.4rem 0;
 }
 .md .def       { --color-bloque: rgba(170, 40, 40, .55); }
-.md .teorema   { --color-bloque: rgba(40, 60, 170, .55); }
+.md :is(.teorema, .lema, .proposicion, .corolario) { --color-bloque: rgba(40, 60, 170, .55); }
 .md .alg       { --color-bloque: rgba(60, 60, 60, .45); }
 .md .ejemplo   { --color-bloque: rgba(40, 140, 40, .5); }
 .md .demo      { --color-bloque: rgba(120, 120, 120, .35); }
@@ -374,7 +375,7 @@ img {
 .md .ejercicio .bloque-etiqueta { color: var(--acento); }
 .md .ejercicio .bloque-nombre strong { font-weight: inherit; }
 
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title {
     border: none;
     margin: 0 0 .3em;
     padding: 0;
@@ -382,30 +383,30 @@ img {
     font-weight: normal;
     background: none;
 }
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) .bloque-etiqueta { font-weight: bold; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) .bloque-etiqueta { font-weight: bold; }
 .md .demo .bloque-etiqueta { font-weight: normal; font-style: italic; }
 /* el punto final del título */
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title::after { content: "."; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title::after { content: "."; }
 .md .demo > .admonition-title::after { content: "."; font-style: italic; }
 
 /* El párrafo vacío que markdeep pone tras el título sobra */
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty { display: none; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty { display: none; }
 /* Título en línea con el primer párrafo, si el bloque empieza con uno */
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)):has(> .admonition-title + p:empty + p:not(:empty)) > .admonition-title {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)):has(> .admonition-title + p:empty + p:not(:empty)) > .admonition-title {
     display: inline;
     margin: 0 .35em 0 0;
 }
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) {
     display: inline;
 }
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) + * {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) + * {
     margin-top: .8em;
 }
-.md :is(.def, .teorema, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > :last-child { margin-bottom: 0; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > :last-child { margin-bottom: 0; }
 
-/* Teoremas en cursiva (las fórmulas y el código, no) */
-.md .teorema > :not(.admonition-title) { font-style: italic; }
-.md .teorema code, .md .teorema mjx-container { font-style: normal; }
+/* Teoremas (y lemas, proposiciones y corolarios) en cursiva (las fórmulas y el código, no) */
+.md :is(.teorema, .lema, .proposicion, .corolario) > :not(.admonition-title) { font-style: italic; }
+.md :is(.teorema, .lema, .proposicion, .corolario) :is(code, mjx-container) { font-style: normal; }
 
 /* ---- Recuadros (note, att, warn, avanzado, note-right, code, ejercicio) ----
    Lo que acompaña al texto (notas, avisos, código, ejercicios), en recuadros suaves para

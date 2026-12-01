@@ -414,18 +414,18 @@
     }
 
     // ------------------------------------------------------------ motor con modelo: el servidor del libro (fase 2)
-    // Como ejecutable.js: si la página la sirve el propio servidor, él; si no (la web del libro), el del alumno.
-    var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.protocol === 'http:';
-    var SERVIDOR = window.LIBRO_SERVIDOR || (local ? location.origin : 'http://127.0.0.1:8100');
+    // Como ejecutable.js: si la página la sirve el propio servidor, él; si no (la web del libro), el del alumno, en el
+    // puerto en que lo encuentre servidor.js (hayModelo, abajo, lo deja aquí antes de preguntarle nada)
+    var SERVIDOR = window.LIBRO_SERVIDOR || 'http://127.0.0.1:8100';
     var servidor = null;                 // promesa: ¿hay servidor con modelo configurado? (true/false)
     function hayModelo() {
         if (servidor) return servidor;
-        var control = new AbortController();
-        setTimeout(function () { control.abort(); }, 2000);
-        servidor = fetch(SERVIDOR + '/api/salud', {signal: control.signal})
-            .then(function (r) { return r.json(); })
-            .then(function (j) { return j.ok === true && j.asistente === true; })
-            .catch(function () { return false; });
+        servidor = window.libroServidor().then(function (s) {
+            if (!s) return false;
+            SERVIDOR = s.url;
+            nucleo.servidor = s.url;
+            return s.salud.asistente === true;
+        });
         return servidor;
     }
 

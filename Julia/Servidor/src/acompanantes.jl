@@ -11,9 +11,19 @@ UNA sola cosa. Se declaran en libro.toml, una tabla por acompañante (nada de ni
     entorno = { WIDGETS_SIN_NAVEGADOR = "1", WIDGETS_ORIGENES = "{web}" }   # (opcional) {web} = el origen de [web] url
     salud = "http://127.0.0.1:8000/api/health"          # responde 200 cuando está listo
     espera = 900                                        # (opcional) segundos máximos hasta que responda (600)
+    # (opcional) un RANGO de puertos: se lanza en el primero libre, que se le pasa con {puerto} (en orden, entorno y
+    # salud); si en el rango ya responde uno (y su salud contiene el texto de `reconocer`), se usa ese. Sin rango, el
+    # puerto es el de `salud`, y si está ocupado por otro programa no se lanza (se avisa al momento).
+    # puertos = [8000, 8009]
+    # orden = ["julia", "web/start.jl", "{puerto}"]
+    # salud = "http://127.0.0.1:{puerto}/api/health"
+    # reconocer = "Widgets"                             # (opcional) texto que distingue su salud de la de otro programa
     # (opcional) qué lleva el paquete de prácticas (empaquetar.jl); sin esto, el acompañante no va en el paquete:
     paquete = { orden = ["julia", "distribucion/crear_zip.jl", "--destino", "{destino}"] }   # lo prepara él, o
     # paquete = { copiar = ["web", "src"] }                                                  # se copian esas rutas
+
+Las páginas tienen que saber en qué puerto ha quedado: con un rango, que lo busquen en él (como hace md/servidor.js con
+el servidor del códice).
 
 Reglas: si `salud` ya responde al arrancar (el lector lo lanzó a mano), se usa ese y no se cierra al salir; si la
 carpeta no existe (una copia del libro sin él), se avisa y se sigue; el libro NUNCA espera al acompañante ni se para si
@@ -30,8 +40,10 @@ struct Acompanante
     carpeta::String
     orden::Vector{String}
     entorno::Dict{String, String}
-    salud::String
+    salud::String                                  # (con {puerto} si tiene rango)
     espera::Float64
+    puertos::Union{Nothing, UnitRange{Int}}        # el rango, o nothing (el puerto de `salud`)
+    reconocer::String                              # texto que debe estar en su respuesta de salud ("" = cualquiera)
 end
 
 "El origen (esquema://servidor[:puerto]) de una URL; \"\" si no lo tiene."
@@ -56,29 +68,69 @@ function acompanantes(raiz, configuracion; io = stdout)
                    !(get(s, "carpeta", nothing) isa AbstractString) ? "falta «carpeta»" :
                    occursin("..", s["carpeta"]) || isabspath(s["carpeta"]) ? "«carpeta» debe estar dentro del libro" :
                    !(get(s, "orden", nothing) isa AbstractVector) || isempty(s["orden"]) ? "falta «orden» (una lista: [\"julia\", \"x.jl\"])" :
-                   !(get(s, "salud", nothing) isa AbstractString) || !startswith(s["salud"], "http") ? "falta «salud» (una URL)" : ""
+                   !(get(s, "salud", nothing) isa AbstractString) || !startswith(s["salud"], "http") ? "falta «salud» (una URL)" :
+                   haskey(s, "puertos") && !(s["puertos"] isa AbstractVector && length(s["puertos"]) == 2 &&
+                                             all(p -> p isa Integer, s["puertos"]) && s["puertos"][1] <= s["puertos"][2]) ?
+                       "«puertos» debe ser [primero, último]" :
+                   haskey(s, "puertos") && !occursin("{puerto}", s["salud"]) ? "con «puertos», «salud» debe llevar {puerto}" :
+                   !haskey(s, "puertos") && occursin("{puerto}", s["salud"] * join(string.(s["orden"]))) ?
+                       "{puerto} solo vale con «puertos»" : ""
         if !isempty(problema)
             println(io, "      (libro.toml, servidor «$nombre»: $problema; no se lanza)")
             continue
         end
         entorno = Dict{String, String}(string(c) => replace(string(v), "{web}" => web) for (c, v) in get(s, "entorno", Dict()))
         push!(out, Acompanante(nombre, string(get(s, "descripcion", "")), s["carpeta"], string.(s["orden"]), entorno,
-                               s["salud"], Float64(get(s, "espera", 600))))
+                               s["salud"], Float64(get(s, "espera", 600)),
+                               haskey(s, "puertos") ? (s["puertos"][1]:s["puertos"][2]) : nothing,
+                               string(get(s, "reconocer", ""))))
     end
     return out
 end
 
-"¿Responde ya `url` (con un 200)?"
-function responde(url)
+"¿Responde ya `url` (con un 200 y, si se da, con `reconocer` en la respuesta)? `espera`: segundos para leerla."
+function responde(url, reconocer = ""; espera = 3)
     try
-        return HTTP.get(url; readtimeout = 3, connect_timeout = 2, retry = false, status_exception = false).status == 200
+        r = HTTP.get(url; readtimeout = espera, connect_timeout = 2, retry = false, status_exception = false)
+        return r.status == 200 && (isempty(reconocer) || occursin(reconocer, String(r.body)))
     catch
         return false
     end
 end
 
-"La orden de un acompañante, con «julia» cambiado por el Julia que está corriendo."
-orden_cmd(a::Acompanante) = Cmd(vcat(a.orden[1] == "julia" ? collect(Base.julia_cmd()) : [a.orden[1]], a.orden[2:end]))
+"El puerto de una URL (http://127.0.0.1:8000/x → 8000; sin puerto, 80), o `nothing`."
+function puerto_url(url)
+    m = match(r"^https?://[^/:]+(?::(\d+))?", url)
+    return m === nothing ? nothing : (m.captures[1] === nothing ? 80 : parse(Int, m.captures[1]))
+end
+
+con_puerto(texto, p) = replace(texto, "{puerto}" => string(p))
+
+"La orden de un acompañante en el puerto `p`, con «julia» cambiado por el Julia que está corriendo."
+orden_cmd(a::Acompanante, p) = Cmd(vcat(a.orden[1] == "julia" ? collect(Base.julia_cmd()) : [a.orden[1]],
+                                        [con_puerto(x, p) for x in a.orden[2:end]]))
+
+"""
+    donde_lanzar(a) -> (:en_marcha, puerto) | (:lanzar, puerto) | (:ocupado, mensaje)
+
+Con rango: si en él ya responde uno de los suyos, ese; si no, el primer puerto libre. Sin rango: el de su `salud`.
+Un acompañante recién arrancado tarda en contestar su primera petición (compila): por eso se le espera 10 s, solo en
+los puertos ocupados.
+"""
+function donde_lanzar(a::Acompanante)
+    if a.puertos === nothing
+        p = puerto_url(a.salud)
+        responde(a.salud, a.reconocer; espera = 10) && return (:en_marcha, p)
+        p === nothing || puerto_libre(p) || return (:ocupado, "su puerto, el $p, lo usa otro programa (o Windows lo reserva)")
+        return (:lanzar, p)
+    end
+    for p in a.puertos
+        !puerto_libre(p) && responde(con_puerto(a.salud, p), a.reconocer; espera = 10) && return (:en_marcha, p)
+    end
+    p = primero_libre(a.puertos)
+    p === nothing && return (:ocupado, "están ocupados todos sus puertos, del $(first(a.puertos)) al $(last(a.puertos))")
+    return (:lanzar, p)
+end
 
 "Un acompañante lanzado: su proceso y su registro (para cerrarlo al salir)."
 struct Lanzado
@@ -99,31 +151,38 @@ function lanzar_acompanantes(raiz, configuracion; io = stdout)
     for a in acompanantes(raiz, configuracion; io)
         que = isempty(a.descripcion) ? a.nombre : "$(a.nombre) ($(a.descripcion))"
         dir = normpath(joinpath(raiz, a.carpeta))
-        if responde(a.salud)
-            println(io, "      $que ya está en marcha: se usa ese.")
-            continue
-        end
         if !isdir(dir)
             println(io, "      $que no se arranca: no está su carpeta ($(a.carpeta)). Las páginas funcionarán sin él.")
             continue
         end
+        estado, p = donde_lanzar(a)
+        if estado == :en_marcha
+            println(io, "      $que ya está en marcha (puerto $p): se usa ese.")
+            continue
+        elseif estado == :ocupado
+            println(io, "      ✗ $que no se arranca: $p. Las páginas funcionarán sin él.")
+            a.puertos === nothing || println(io, replace(ayuda_puertos(a.puertos), r"^"m => "        "))
+            continue
+        end
+        salud = con_puerto(a.salud, p)
+        entorno = Dict(c => con_puerto(v, p) for (c, v) in a.entorno)
         fichero = joinpath(tempdir(), "libro-" * replace(lowercase(a.nombre), r"[^a-z0-9]+" => "_") * ".log")
         registro = open(fichero, "w")
         proceso = try
-            run(pipeline(Cmd(orden_cmd(a); dir, env = merge(Dict{String, String}(ENV), a.entorno)); stdout = registro, stderr = registro); wait = false)
+            run(pipeline(Cmd(orden_cmd(a, p); dir, env = merge(Dict{String, String}(ENV), entorno)); stdout = registro, stderr = registro); wait = false)
         catch e
             close(registro)
             println(io, "      $que no se ha podido lanzar: ", sprint(showerror, e))
             continue
         end
-        println(io, "      $que: arrancando en segundo plano (la primera vez puede tardar varios minutos; registro: $fichero)")
+        println(io, "      $que: arrancando en segundo plano en el puerto $p (la primera vez puede tardar varios minutos; registro: $fichero)")
         push!(lanzados, Lanzado(a, proceso, registro))
         t0 = time()
         @async begin                   # el vigilante: solo avisa, nunca para el libro
             while true
                 sleep(2)
-                if responde(a.salud)
-                    println(io, "      ✓ $(a.nombre) listo (", round(Int, time() - t0), " s).")
+                if responde(salud, a.reconocer)
+                    println(io, "      ✓ $(a.nombre) listo en el puerto $p (", round(Int, time() - t0), " s).")
                     break
                 elseif !process_running(proceso)
                     println(io, "      ✗ $(a.nombre) se ha parado (código $(proceso.exitcode)): mira su registro, $fichero. El libro sigue sin él.")

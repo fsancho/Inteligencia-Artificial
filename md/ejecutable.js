@@ -38,9 +38,9 @@
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
     var GUIA = AQUI + '../Julia/Servidor/index.html';             // cómo arrancar el servidor
-    var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.protocol === 'http:';
-    // Página servida por el propio servidor: él mismo; si no (web del libro), el del alumno en su ordenador
-    var SERVIDOR = window.LIBRO_SERVIDOR || (local ? location.origin : 'http://127.0.0.1:8100');
+    // Página servida por el propio servidor: él mismo; si no (web del libro), el del alumno en su ordenador, en el puerto
+    // en que lo encuentre servidor.js (servidorActivo, abajo, lo deja aquí antes de la primera petición)
+    var SERVIDOR = window.LIBRO_SERVIDOR || 'http://127.0.0.1:8100';
 
     // ── Esperar a que markdeep dibuje la página ──────────────────────────────────
     var hecho = false;
@@ -105,12 +105,11 @@
 
     /** ¿Está el servidor en marcha? Devuelve su respuesta ({ok, version, paquete}) o null. */
     function servidorActivo() {
-        var control = new AbortController();
-        setTimeout(function () { control.abort(); }, 2000);
-        return fetch(SERVIDOR + '/api/salud', {signal: control.signal})
-            .then(function (r) { return r.json(); })
-            .then(function (j) { return j.ok === true ? j : null; })
-            .catch(function () { return null; });
+        return window.libroServidor().then(function (s) {
+            if (!s) { return null; }
+            SERVIDOR = s.url;
+            return s.salud;
+        });
     }
 
     // ── ¿Tiene el alumno las prácticas al día? ───────────────────────────────────

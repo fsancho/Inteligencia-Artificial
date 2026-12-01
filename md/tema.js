@@ -7,7 +7,8 @@
 // Qué hace:
 //   - carga md/markdeep-plus.js (numeración automática, referencias, pestañas)
 //     ANTES que markdeep, para que pueda preprocesar el texto;
-//   - carga md/ejecutable.js (bloques de Julia ejecutables con el servidor del libro);
+//   - carga md/servidor.js (dónde está el servidor del códice del lector) y md/ejecutable.js (bloques de Julia
+//     ejecutables con ese servidor);
 //   - carga md/ayuda.js (al pasar el ratón sobre una función de las librerías, su docstring);
 //   - aplica md/newsmag2.css (el estilo del libro adaptado a Markdeep 2) y, detrás, el aspecto propio
 //     del libro (su color de acento y sus hojas de estilo en md/libro/: libro.toml);
@@ -20,6 +21,9 @@
 // antes de que markdeep2.min.js (que se carga después, abajo) lea el documento.
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'markdeep-plus.js') + '"><\/script>');
+// servidor.js: dónde está el servidor del códice del lector (entre los puertos 8100 y 8119); lo usan los dos siguientes
+document.write('<script src="' +
+    document.currentScript.src.replace(/[^/]*$/, 'servidor.js') + '"><\/script>');
 // ejecutable.js: los bloques ~~~~Julia live (los ejecuta el servidor del libro,
 // Julia/Servidor). En una página sin esos bloques no hace nada.
 document.write('<script src="' +

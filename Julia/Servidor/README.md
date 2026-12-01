@@ -7,11 +7,14 @@ Aquí, los detalles técnicos.
 
 | Fichero | Qué hace |
 |---|---|
-| `arrancar.jl` (`.bat`, `.sh`) | `Pkg.instantiate` de los dos entornos, arranca el servidor en `127.0.0.1:8100` y abre la portada |
+| `arrancar.jl` (`.bat`, `.sh`) | `Pkg.instantiate` de los dos entornos, arranca el servidor en el primer puerto libre entre `127.0.0.1:8100` y el 8119 (si el de esta copia ya está en marcha, abre ese) y abre la portada |
+| `src/puertos.jl` | el rango de puertos del servidor (`PUERTOS_LIBRO`) y cómo se ve si uno está libre |
+| `src/acompanantes.jl` | los servidores acompañantes de `libro.toml` (`[[servidores]]`), con su puerto fijo o su rango |
 | `src/ServidorLibro.jl` | servidor HTTP (HTTP.jl): sirve la carpeta del libro y la API `/api/…`; gestiona el proceso de trabajo |
 | `src/ejecutor.jl` | módulo `Ejecutor`, que corre en el PROCESO DE TRABAJO: sesiones, ejecución, captura de salida y figuras |
 | `guardar_resultados.jl` | precalcula las salidas de los bloques de una página → `<página>.salidas.js` |
 | `../../md/ejecutable.js`, `ejecutable.css` | el widget de las páginas (lo carga `md/tema.js`) |
+| `../../md/servidor.js` | dónde está el servidor del lector: busca entre el 8100 y el 8119 el que da la clave de su códice en `/api/salud` |
 
 Entornos: el servidor usa el de esta carpeta (`HTTP`, `JSON`, `Distributed`); el proceso de trabajo,
 el de la raíz del libro (el de los ejemplos), que no cambia.

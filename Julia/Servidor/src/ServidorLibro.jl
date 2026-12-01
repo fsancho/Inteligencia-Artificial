@@ -16,8 +16,10 @@ No se aceptan páginas abiertas como fichero (origen "null"): ese origen tambié
 lo tienen los iframes aislados de cualquier web.
 
 Rutas:
-  GET  /api/salud              → {ok, version, paquete, libro, asistente}   (paquete: fecha del paquete de prácticas, o "";
+  GET  /api/salud              → {ok, version, paquete, libro, clave, asistente}   (paquete: fecha del paquete de prácticas, o "";
                                   libro: identificador_libro de esta copia, para que el panel reconozca el suyo;
+                                  clave: el nombre en clave del códice (libro.toml), para que sus páginas reconozcan
+                                  su servidor entre los de los puertos 8100–8119 (md/servidor.js);
                                   asistente: si hay un modelo de lenguaje configurado, llm.toml)
   POST /api/preguntar {pregunta, pagina, fragmentos} → {respuesta, modelo, segundos, tokens_entrada, tokens_salida}
                                   (el asistente del lector: responde con el modelo del llm.toml citando los fragmentos)
@@ -206,6 +208,7 @@ function api(req, ruta)
     ruta == "/api/salud" && return respuesta_json(Dict("ok" => true, "version" => VERSION_SERVIDOR,
                                                        "paquete" => VERSION_PAQUETE,
                                                        "libro" => identificador_libro(RAIZ),     # (para el panel)
+                                                       "clave" => string(dato(CONFIGURACION, "libro", "nombre_clave")),   # (para las páginas: la de md/tema.js)
                                                        "asistente" => Asistente.disponible(RAIZ)))
     req.method == "POST" || return HTTP.Response(405)
     ruta == "/api/detener" && return respuesta_json(Dict("detenido" => detener()))
