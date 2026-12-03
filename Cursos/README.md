@@ -49,3 +49,5 @@ El libro es **vivo**: los cursos enlazan siempre la versión actual. Al terminar
 ## Contexto del curso al navegar por el libro
 
 La página de un curso apunta el curso en `sessionStorage`; mientras el alumno navega por el libro en esa pestaña, la barra superior de todas las páginas muestra «*título del libro* · ↩ *curso*» para volver a él (`md/tema.js`).
+
+Además, cada capítulo lleva enlaces al capítulo **anterior y siguiente** (una línea arriba y dos tarjetas al final, `md/cursos.js`). Si el alumno viene de un curso y el capítulo está en su itinerario, el orden es el del **itinerario** (con el rótulo «Itinerario de *curso*», y los extremos llevan a la página del curso); si no, el orden del libro (los extremos llevan a la portada).

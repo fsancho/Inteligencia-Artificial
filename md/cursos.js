@@ -78,29 +78,107 @@
         if (markdeep) { markdeep.before(pie); } else { document.body.append(pie); }
     }
 
+    /** La página actual relativa a la raíz del libro («Temas/X/index.html»), o null si no es un capítulo. */
+    function paginaCapitulo() {
+        var raiz = new URL(RAIZ).href;
+        var aqui = location.href.split('#')[0].split('?')[0];
+        if (aqui.indexOf(raiz) !== 0) { return null; }
+        var pagina = decodeURIComponent(aqui.slice(raiz.length));
+        if (/\/$/.test(pagina) || pagina === '') { pagina += 'index.html'; }
+        return /^Temas\//.test(pagina) ? pagina : null;
+    }
+
+    /** «Capítulo N» o «Apéndice A» (vacío si la unidad no lleva número). */
+    function numeroUnidad(u) {
+        if (!u.numero) { return ''; }
+        return /^[0-9]+$/.test(u.numero) ? 'Capítulo ' + u.numero : 'Apéndice ' + u.numero;   // (un apéndice lleva una letra)
+    }
+
     /** Encima del título de un capítulo: «Capítulo N · Parte X» («Apéndice A» si lleva letra), tomado del manifiesto (libro.js),
-        que numera los capítulos en el orden de la portada (herramientas/mapa/actualizar_mapa.jl). */
+        que numera los capítulos en el orden de la portada (herramientas/mapa/actualizar_mapa.jl); y la navegación al
+        capítulo anterior y al siguiente, arriba y al final. */
     function rotuloCapitulo() {
         var titulo = document.querySelector('#article h1');
         if (!titulo || document.querySelector('.capitulo-num')) { return; }
-        var raiz = new URL(RAIZ).href;
-        var aqui = location.href.split('#')[0].split('?')[0];
-        if (aqui.indexOf(raiz) !== 0) { return; }
-        var pagina = decodeURIComponent(aqui.slice(raiz.length));
-        if (/\/$/.test(pagina) || pagina === '') { pagina += 'index.html'; }
-        if (!/^Temas\//.test(pagina)) { return; }
+        var pagina = paginaCapitulo();
+        if (!pagina) { return; }
         cargarScript(RAIZ + 'libro.js').then(function () {
             var L = window.LIBRO_MANIFIESTO;
             var u = L && L.unidades.filter(function (x) { return x.pagina === pagina; })[0];
-            if (!u || !u.numero) { return; }
-            var parte = L.bloques.filter(function (b) { return b.id === u.bloque; })[0];
-            var nombreParte = parte && /^Parte /.test(parte.titulo) ? parte.titulo.split(' · ')[0] : '';
-            var div = document.createElement('div');
-            div.className = 'capitulo-num';
-            div.textContent = /^[0-9]+$/.test(u.numero) ? 'Capítulo ' + u.numero + (nombreParte ? ' · ' + nombreParte : '')
-                                                         : 'Apéndice ' + u.numero;   // (un apéndice lleva una letra)
-            titulo.before(div);
+            if (!u) { return; }
+            if (u.numero) {
+                var parte = L.bloques.filter(function (b) { return b.id === u.bloque; })[0];
+                var nombreParte = parte && /^Parte /.test(parte.titulo) ? parte.titulo.split(' · ')[0] : '';
+                var div = document.createElement('div');
+                div.className = 'capitulo-num';
+                div.textContent = numeroUnidad(u) + (/^[0-9]+$/.test(u.numero) && nombreParte ? ' · ' + nombreParte : '');
+                titulo.before(div);
+            }
+            navegacion(L, u);
         }).catch(function () {});
+    }
+
+    /** El curso en el que está el alumno (lo apunta la página del curso en sessionStorage), o null. */
+    function cursoActivo() {
+        try { return JSON.parse(sessionStorage.getItem('libro-curso') || 'null'); } catch (e) { return null; }
+    }
+
+    /** Anterior y siguiente: en el orden del ITINERARIO del curso si el alumno viene de uno y este capítulo está en él
+        (los extremos llevan a la página del curso); si no, en el orden del libro (los extremos llevan a la portada). */
+    function navegacion(L, u) {
+        if (document.querySelector('.cap-nav')) { return; }
+        var porId = {};
+        L.unidades.forEach(function (x) { porId[x.id] = x; });
+        var portada = {href: RAIZ + 'index.html', titulo: 'Portada del libro', num: ''};
+        var enlace = function (x) { return x ? {href: RAIZ + x.pagina, titulo: x.titulo, num: numeroUnidad(x)} : null; };
+        var conOrden = function (ids, extremo, rotulo) {
+            var i = ids.indexOf(u.id);
+            dibujarNavegacion(i > 0 ? enlace(porId[ids[i - 1]]) : extremo,
+                              i < ids.length - 1 ? enlace(porId[ids[i + 1]]) : extremo, rotulo);
+        };
+        var libro = function () { conOrden(L.unidades.map(function (x) { return x.id; }), portada, ''); };
+        var C = cursoActivo();
+        if (!C || !C.id) { libro(); return; }
+        cargarScript(RAIZ + 'Cursos/' + C.id + '/curso.js').then(function () {
+            var curso = window.LIBRO_CURSO;
+            var ids = [];
+            (curso && curso.itinerario || []).forEach(function (g) {
+                (g.unidades || []).forEach(function (id) { if (porId[id] && ids.indexOf(id) < 0) { ids.push(id); } });
+            });
+            if (ids.indexOf(u.id) < 0) { libro(); return; }
+            var corto = curso.corto || C.corto || '';
+            conOrden(ids, {href: RAIZ + (C.ruta || 'Cursos/' + C.id + '/index.html'), titulo: 'Página del curso ' + corto, num: ''},
+                     'Itinerario de ' + corto);
+        }).catch(libro);
+    }
+
+    /** Dibuja la navegación: una línea discreta arriba (sobre el rótulo del capítulo) y dos tarjetas al final. */
+    function dibujarNavegacion(ant, sig, rotulo) {
+        if (!ant && !sig) { return; }
+        var titulo = document.querySelector('#article h1');
+        var completo = function (x) { return (x.num ? x.num + ' · ' : '') + x.titulo; };
+        var arriba = document.createElement('nav');
+        arriba.className = 'cap-nav cap-nav-arriba';
+        arriba.setAttribute('aria-label', 'Capítulos anterior y siguiente');
+        arriba.innerHTML = '<span class="ant">' + (ant ? '<a href="' + esc(ant.href) + '" rel="prev" title="' + esc(completo(ant)) +
+                               '">‹ ' + esc(ant.titulo) + '</a>' : '') + '</span>' +
+                           (rotulo ? '<span class="rot">' + esc(rotulo) + '</span>' : '') +
+                           '<span class="sig">' + (sig ? '<a href="' + esc(sig.href) + '" rel="next" title="' + esc(completo(sig)) +
+                               '">' + esc(sig.titulo) + ' ›</a>' : '') + '</span>';
+        if (titulo) { (document.querySelector('.capitulo-num') || titulo).before(arriba); }
+        var abajo = document.createElement('nav');
+        abajo.className = 'cap-nav cap-nav-abajo';
+        abajo.setAttribute('aria-label', 'Capítulos anterior y siguiente');
+        var tarjeta = function (x, clase, flecha) {
+            if (!x) { return '<span class="' + clase + ' vacia"></span>'; }
+            return '<a class="' + clase + '" href="' + esc(x.href) + '" rel="' + (clase === 'ant' ? 'prev' : 'next') + '">' +
+                   '<span class="que">' + flecha + '</span>' + (x.num ? '<span class="num">' + esc(x.num) + '</span>' : '') +
+                   '<span class="tit">' + esc(x.titulo) + '</span></a>';
+        };
+        abajo.innerHTML = (rotulo ? '<div class="rot">' + esc(rotulo) + '</div>' : '') +
+            '<div class="tarjetas">' + tarjeta(ant, 'ant', '← Anterior') + tarjeta(sig, 'sig', 'Siguiente →') + '</div>';
+        var pie = document.querySelector('.pie-licencia') || document.querySelector('.markdeepFooter');
+        if (pie) { pie.before(abajo); } else { document.body.append(abajo); }
     }
 
     function empezar() {

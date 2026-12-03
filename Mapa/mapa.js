@@ -19,6 +19,11 @@
     const TIPOS_POR_DEFECTO = {
         definicion: { nombre: 'Definición', forma: 'ellipse' },
         teorema:    { nombre: 'Teorema', forma: 'diamond' },
+        // (la familia del teorema, como los bloques !!!lema, !!!proposicion y !!!corolario de las páginas)
+        proposicion: { nombre: 'Proposición', forma: 'round-diamond' },
+        lema:       { nombre: 'Lema', forma: 'rhomboid' },
+        corolario:  { nombre: 'Corolario', forma: 'pentagon' },
+        ejemplo:    { nombre: 'Ejemplo', forma: 'star' },
         algoritmo:  { nombre: 'Algoritmo', forma: 'round-rectangle' },
         tecnica:    { nombre: 'Técnica', forma: 'round-tag' },
         modelo:     { nombre: 'Modelo', forma: 'barrel' },
@@ -103,11 +108,36 @@
         return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
     }
     // Fórmulas de los textos del mapa, escritas en notación de teclado: «U_{k+1}», «x_t», «2^n», «e^(−ΔE/T)»,
-    // «p_i^{1/T}». Se escapan y se convierten en subíndices y superíndices de HTML (sin MathJax).
+    // «p_i^{1/T}». Se escapan y se convierten en subíndices y superíndices de HTML (fuera de las fórmulas $…$, que
+    // compone MathJax: ver `formatear`).
     // Subíndice: solo tras una variable de UNA letra (así no se tocan nombres de código como ascenso_colinas).
     const LETRA = 'A-Za-zͰ-Ͽ';
     const SUB = new RegExp('(^|[^' + LETRA + '0-9_])([' + LETRA + '])_(\\{[^}]*\\}|[' + LETRA + '0-9′]+)', 'g');
+    // Fórmulas en LaTeX ($…$, $$…$$, \(…\)), las de un libro de matemáticas: en el panel, con MathJax (el mismo que
+    // carga markdeep, al primer uso: `dibujarFormulas`); en el grafo, que se dibuja en un canvas, en Unicode (`enUnicode`)
+    const RE_TEX = /\$\$([\s\S]+?)\$\$|\$([^$]+?)\$|\\\(([\s\S]+?)\\\)/g;
+    // El texto en trozos: [{tex: false, s}, {tex: true, s: fórmula sin sus $}]
+    function trozosTex(texto) {
+        const s = String(texto == null ? '' : texto), trozos = [];
+        let i = 0;
+        s.replace(RE_TEX, (m, a, b, c, pos) => {
+            if (pos > i) trozos.push({ tex: false, s: s.slice(i, pos) });
+            trozos.push({ tex: true, s: a || b || c });
+            i = pos + m.length;
+            return m;
+        });
+        if (i < s.length) trozos.push({ tex: false, s: s.slice(i) });
+        return trozos;
+    }
+    const formula = f => '<span class="tex">\\(' + escapar(f) + '\\)</span>';
+    // Un texto con fórmulas (nombres de unidades, de secciones…): escapado, y las fórmulas para MathJax
+    function tex(texto) {
+        return trozosTex(texto).map(t => t.tex ? formula(t.s) : escapar(t.s)).join('');
+    }
     function formatear(texto) {
+        return trozosTex(texto).map(t => t.tex ? formula(t.s) : formatearTeclado(t.s)).join('');
+    }
+    function formatearTeclado(texto) {
         let h = escapar(texto).replace(SUB, (m, antes, base, ind) =>
             antes + base + '<sub>' + (ind[0] === '{' ? ind.slice(1, -1) : ind) + '</sub>');
         // Superíndice: ^{…}, ^(…) con paréntesis equilibrados, o un token (letras, cifras, ⊥, ′)
@@ -133,6 +163,143 @@
             salida += h[i++];
         }
         return salida;
+    }
+
+    // ---- las fórmulas en el panel: MathJax, cargado al primer uso; un observador las compone cuando aparecen
+    let mathjax = null;
+    function conMathJax() {
+        if (window.MathJax && MathJax.typesetPromise) return Promise.resolve();
+        if (mathjax) return mathjax;
+        mathjax = new Promise((ok, mal) => {
+            if (!window.MathJax || !window.MathJax.startup) {
+                window.MathJax = { loader: { load: ['input/tex', 'output/chtml', '[tex]/mathtools'] },
+                                   tex: { packages: { '[+]': ['mathtools'] } },
+                                   options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'input'] } };
+                const s = document.createElement('script');
+                s.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js';     // el mismo que markdeep
+                s.onerror = mal;
+                document.head.appendChild(s);
+            }
+            (function esperar() {
+                if (window.MathJax && MathJax.startup && MathJax.startup.promise) MathJax.startup.promise.then(ok, mal);
+                else setTimeout(esperar, 100);
+            })();
+        });
+        return mathjax;
+    }
+    let pendientes = new Set(), programado = false;
+    function dibujarFormulas(nodo) {
+        pendientes.add(nodo);
+        if (programado) return;
+        programado = true;
+        setTimeout(() => {
+            const lista = [...pendientes].filter(n => n.isConnected && !n.closest('mjx-container'));
+            pendientes = new Set(); programado = false;
+            if (lista.length) conMathJax().then(() => MathJax.typesetPromise(lista)).catch(() => {});
+        }, 30);
+    }
+    new MutationObserver(cambios => {
+        for (const c of cambios) for (const n of c.addedNodes) {
+            const e = n.nodeType === 1 ? n : n.parentElement;
+            if (e && !e.closest('mjx-container') && (e.textContent || '').includes('\\(')) dibujarFormulas(e);
+        }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+
+    // ---- las fórmulas en el grafo: en Unicode («$\mathcal K(X)$» → «𝒦(X)», «$f_m^{-1}$» → «fₘ⁻¹»)
+    const GRIEGAS = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η',
+        theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ',
+        varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ',
+        omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ',
+        Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' };
+    const SIMBOLOS = { to: '→', rightarrow: '→', longrightarrow: '⟶', mapsto: '↦', Rightarrow: '⇒', Leftrightarrow: '⇔',
+        iff: '⇔', implies: '⇒', in: '∈', notin: '∉', ni: '∋', subset: '⊂', subseteq: '⊆', subsetneq: '⊊', supset: '⊃',
+        supseteq: '⊇', cup: '∪', cap: '∩', bigcup: '⋃', bigcap: '⋂', setminus: '∖', le: '≤', leq: '≤', ge: '≥', geq: '≥',
+        neq: '≠', ne: '≠', approx: '≈', sim: '∼', simeq: '≃', cong: '≅', equiv: '≡', propto: '∝', ll: '≪', gg: '≫',
+        infty: '∞', circ: '∘', times: '×', cdot: '·', cdots: '⋯', ldots: '…', dots: '…', partial: '∂', nabla: '∇',
+        sum: '∑', prod: '∏', int: '∫', oint: '∮', emptyset: '∅', varnothing: '∅', forall: '∀', exists: '∃', neg: '¬',
+        pm: '±', mp: '∓', mid: '|', vert: '|', lvert: '|', rvert: '|', Vert: '‖', lVert: '‖', rVert: '‖', '|': '‖',
+        langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉', ell: 'ℓ', Re: 'ℜ', Im: 'ℑ',
+        aleph: 'ℵ', hbar: 'ℏ', star: '⋆', ast: '∗', bullet: '•', oplus: '⊕', otimes: '⊗', wedge: '∧', vee: '∨',
+        perp: '⊥', angle: '∠', triangle: '△', square: '□', Box: '□', prime: '′', sharp: '♯', flat: '♭', deg: '°',
+        '{': '{', '}': '}', '%': '%', '#': '#', '&': '&', '_': '_', '$': '$' };
+    const DE_ARGUMENTO = { mathrm: 1, mathit: 1, mathbf: 1, mathsf: 1, mathtt: 1, boldsymbol: 1, operatorname: 1,
+        text: 1, textrm: 1, textit: 1, textbf: 1, mbox: 1, emph: 1 };
+    const CALIGRAFICAS = { A: '𝒜', B: 'ℬ', C: '𝒞', D: '𝒟', E: 'ℰ', F: 'ℱ', G: '𝒢', H: 'ℋ', I: 'ℐ', J: '𝒥', K: '𝒦',
+        L: 'ℒ', M: 'ℳ', N: '𝒩', O: '𝒪', P: '𝒫', Q: '𝒬', R: 'ℛ', S: '𝒮', T: '𝒯', U: '𝒰', V: '𝒱', W: '𝒲', X: '𝒳',
+        Y: '𝒴', Z: '𝒵' };
+    const DOBLES = { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' };
+    const doble = ch => DOBLES[ch] || (/[A-Z]/.test(ch) ? String.fromCodePoint(0x1D538 + ch.charCodeAt(0) - 65) : ch);
+    const FRAKTUR = ch => /[A-Za-z]/.test(ch) ? ({ C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' }[ch] ||
+        String.fromCodePoint((/[A-Z]/.test(ch) ? 0x1D504 - 65 : 0x1D51E - 97) + ch.charCodeAt(0))) : ch;
+    const SUPIND = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻',
+        '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ',
+        j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ',
+        y: 'ʸ', z: 'ᶻ', '∗': '*', '*': '*', '′': '′', '∞': '^∞', ' ': '' };
+    const SUBIND = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋',
+        '−': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ',
+        o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ', 'β': 'ᵦ', 'γ': 'ᵧ', 'ρ': 'ᵨ', 'φ': 'ᵩ',
+        'χ': 'ᵪ', ' ': '' };
+    function indice(s, tabla, marca) {
+        const cs = [...s];
+        if (cs.every(ch => ch in tabla)) return cs.map(ch => tabla[ch]).join('');
+        return marca + (cs.length > 1 ? '(' + s + ')' : s);
+    }
+    function texUnicode(f) {
+        const c = [...f];
+        let i = 0;
+        const espacios = () => { while (i < c.length && /\s/.test(c[i])) i++; };
+        function argumento() {              // {…}, \comando o un carácter
+            espacios();
+            if (i >= c.length) return '';
+            if (c[i] === '{') {
+                let nivel = 0, j = i;
+                for (; j < c.length; j++) { if (c[j] === '{') nivel++; else if (c[j] === '}' && --nivel === 0) break; }
+                const dentro = c.slice(i + 1, j).join(''); i = j + 1; return dentro;
+            }
+            if (c[i] === '\\') {
+                let j = i + 1;
+                if (/[A-Za-z]/.test(c[j])) while (j < c.length && /[A-Za-z]/.test(c[j])) j++; else j++;
+                const cmd = c.slice(i, j).join(''); i = j; return cmd;
+            }
+            return c[i++];
+        }
+        const paren = s => [...s].length > 1 && /[^\wͰ-Ͽ]/.test(s) ? '(' + s + ')' : s;
+        let out = '';
+        while (i < c.length) {
+            const ch = c[i];
+            if (ch === '\\') {
+                let j = i + 1;
+                if (/[A-Za-z]/.test(c[j])) while (j < c.length && /[A-Za-z]/.test(c[j])) j++; else j++;
+                const cmd = c.slice(i + 1, j).join(''); i = j;
+                if (cmd === 'mathcal' || cmd === 'mathscr') out += [...texUnicode(argumento())].map(x => CALIGRAFICAS[x] || x).join('');
+                else if (cmd === 'mathbb') out += [...texUnicode(argumento())].map(doble).join('');
+                else if (cmd === 'mathfrak') out += [...texUnicode(argumento())].map(FRAKTUR).join('');
+                else if (DE_ARGUMENTO[cmd]) out += texUnicode(argumento());
+                else if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
+                    const a = texUnicode(argumento()), b = texUnicode(argumento()); out += paren(a) + '/' + paren(b);
+                } else if (cmd === 'sqrt') out += '√' + paren(texUnicode(argumento()));
+                else if (cmd === 'overline' || cmd === 'bar') { const a = texUnicode(argumento()); out += [...a].length === 1 ? a + '̅' : a; }
+                else if (cmd === 'hat' || cmd === 'widehat') { const a = texUnicode(argumento()); out += [...a].length === 1 ? a + '̂' : a; }
+                else if (cmd === 'tilde' || cmd === 'widetilde') { const a = texUnicode(argumento()); out += [...a].length === 1 ? a + '̃' : a; }
+                else if (cmd === 'dot') out += texUnicode(argumento()) + '̇';
+                else if (cmd === 'vec') out += texUnicode(argumento()) + '⃗';
+                else if (/^(left|right|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr|displaystyle|textstyle|limits|nolimits)$/.test(cmd)) { /* nada */ }
+                else if (/^(,|;|:|!|quad|qquad| )$/.test(cmd)) out += cmd === '!' ? '' : ' ';
+                else if (cmd === '\\') out += ' ';
+                else out += GRIEGAS[cmd] || SIMBOLOS[cmd] || cmd;
+            } else if (ch === '^' || ch === '_') {
+                i++;
+                const a = texUnicode(argumento());
+                out += ch === '^' ? indice(a, SUPIND, '^') : indice(a, SUBIND, '_');
+            } else if (ch === '{' || ch === '}') i++;
+            else if (ch === '~') { out += ' '; i++; }
+            else { out += ch === '-' ? '−' : ch; i++; }
+        }
+        return out.replace(/\s+/g, ' ');
+    }
+    // Un texto con fórmulas, en texto plano (las etiquetas del grafo, los títulos de las ventanas)
+    function enUnicode(texto) {
+        return trozosTex(texto).map(t => t.tex ? texUnicode(t.s).trim() : t.s).join('');
     }
     function enlaceSeccion(lugar) {
         const u = unidadPorId[lugar.unidad];
@@ -180,11 +347,11 @@
             if (!unidades.length) return;
             const div = document.createElement('div');
             div.className = 'bloque-unidades';
-            div.innerHTML = '<div class="bloque-nombre">' + escapar(b.titulo) + '</div>' + unidades.map(u => {
+            div.innerHTML = '<div class="bloque-nombre">' + tex(b.titulo) + '</div>' + unidades.map(u => {
                 const n = datos.conceptos.filter(c => c.unidad === u.id).length;
                 return '<label class="unidad-fila"><input type="checkbox" checked data-unidad="' + escapar(u.id) + '">' +
                     '<span class="color" style="background:' + colorUnidad[u.id] + '"></span>' +
-                    '<span class="num">' + escapar(u.numero || '') + '</span>' + escapar(u.titulo) +
+                    '<span class="num">' + escapar(u.numero || '') + '</span>' + tex(u.titulo) +
                     ' <span class="unidad-mini">(' + n + ')</span></label>';
             }).join('');
             cont.appendChild(div);
@@ -200,6 +367,10 @@
         const formas = {
             'ellipse': '<ellipse cx="8" cy="7" rx="7" ry="5"/>',
             'diamond': '<polygon points="8,1 15,7 8,13 1,7"/>',
+            'round-diamond': '<polygon points="8,1 15,7 8,13 1,7" stroke-linejoin="round" stroke-width="2"/>',
+            'rhomboid': '<polygon points="4,2 15,2 12,12 1,12"/>',
+            'pentagon': '<polygon points="8,1 15,6 12,13 4,13 1,6"/>',
+            'star': '<polygon points="8,1 10,5 15,5.5 11,8.5 12.5,13 8,10.5 3.5,13 5,8.5 1,5.5 6,5"/>',
             'round-rectangle': '<rect x="1" y="2" width="14" height="10" rx="3"/>',
             'round-tag': '<polygon points="1,2 11,2 15,7 11,12 1,12"/>',
             'barrel': '<rect x="1" y="2" width="14" height="10" rx="6" ry="3"/>',
@@ -214,10 +385,10 @@
     // ------------------------------------------------------------------ grafo
     function elementos() {
         const els = [];
-        datos.unidades.forEach(u => els.push({ group: 'nodes', data: { id: 'u:' + u.id, etiqueta: (u.numero ? u.numero + ' · ' : '') + u.titulo, esUnidad: true, color: colorUnidad[u.id] } }));
+        datos.unidades.forEach(u => els.push({ group: 'nodes', data: { id: 'u:' + u.id, etiqueta: (u.numero ? u.numero + ' · ' : '') + enUnicode(u.titulo), esUnidad: true, color: colorUnidad[u.id] } }));
         datos.conceptos.forEach(c => els.push({
             group: 'nodes',
-            data: { id: c.id, etiqueta: c.nombre, color: colorUnidad[c.unidad] || '#999', forma: (datos.tipos[c.tipo] || {}).forma || 'ellipse', padre: 'u:' + c.unidad, unidad: c.unidad }
+            data: { id: c.id, etiqueta: enUnicode(c.nombre), color: colorUnidad[c.unidad] || '#999', forma: (datos.tipos[c.tipo] || {}).forma || 'ellipse', padre: 'u:' + c.unidad, unidad: c.unidad }
         }));
         datos.conceptos.forEach(c => (c.requisitos || []).forEach(r => {
             if (!porId[r.id]) return;
@@ -614,7 +785,7 @@
                     n.removeClass('oculto');
                     const { req, dep } = porAbrir(id);
                     const marcas = [req.length ? '▲' + req.length : '', dep.length ? '▼' + dep.length : ''].filter(Boolean).join('  ');
-                    n.data('etExp', porId[id].nombre + (marcas ? '\n' + marcas : ''));
+                    n.data('etExp', enUnicode(porId[id].nombre) + (marcas ? '\n' + marcas : ''));
                     n.toggleClass('con-mas', !!(req.length || dep.length));
                 }
             });
@@ -710,7 +881,7 @@
                 n.toggleClass('it-resumen', esta && clase[id] === 'resumen');
                 n.toggleClass('it-objetivo', esta && objetivos.includes(id));
                 n.toggleClass('foco', esta && id === seleccionado);
-                if (esta) { n.removeClass('oculto'); n.data('etIt', (orden.indexOf(id) + 1) + '. ' + porId[id].nombre); }
+                if (esta) { n.removeClass('oculto'); n.data('etIt', (orden.indexOf(id) + 1) + '. ' + enUnicode(porId[id].nombre)); }
             });
             cy.nodes('[?esUnidad]').addClass('fuera');
             cy.edges().forEach(e => e.toggleClass('fuera', !(dentro.has(e.source().id()) && dentro.has(e.target().id()))
@@ -737,9 +908,9 @@
         if (!barra) return;
         barra.hidden = !(enfocado || explorando);
         $('anterior').hidden = !(enfocado && !explorando && !viendoItinerario && pasosAtras > 0);
-        const actual = seleccionado && porId[seleccionado] ? porId[seleccionado].nombre : '';
+        const actual = seleccionado && porId[seleccionado] ? enUnicode(porId[seleccionado].nombre) : '';
         $('barra-texto').textContent = viendoItinerario ? 'Itinerario como grafo, en orden de estudio'
-            : explorando ? 'Explorando desde «' + (raiz ? porId[raiz].nombre : '') + '»'
+            : explorando ? 'Explorando desde «' + (raiz ? enUnicode(porId[raiz].nombre) : '') + '»'
             : enfocado && actual ? 'Enfoque: «' + actual + '»' : '';
     }
     function volverAlMapa() {
@@ -864,13 +1035,13 @@
                 '</div>';
         }
         h += '<h2>' + formatear(c.nombre) + '</h2>';
-        h += '<div class="etiquetas"><span class="tipo">' + escapar(tipo) + '</span>' + escapar(nombreUnidad(c.unidad)) + '</div>';
+        h += '<div class="etiquetas"><span class="tipo">' + escapar(tipo) + '</span>' + tex(nombreUnidad(c.unidad)) + '</div>';
         if (c.alias && c.alias.length) h += '<div class="etiquetas">También: ' + c.alias.map(formatear).join(', ') + '</div>';
         h += '<div class="descripcion">' + formatear(c.descripcion) + '</div>';
 
         if (c.definido_en) {
             h += '<h3>Dónde se explica</h3><ul><li><a href="' + enlaceSeccion(c.definido_en) + '" target="_blank">' +
-                escapar(nombreUnidad(c.definido_en.unidad)) + (c.definido_en.seccion ? ' › ' + escapar(c.definido_en.seccion) : '') + '</a></li></ul>';
+                tex(nombreUnidad(c.definido_en.unidad)) + (c.definido_en.seccion ? ' › ' + tex(c.definido_en.seccion) : '') + '</a></li></ul>';
             // Las referencias que cita esa sección (opcional: fuentes.js, window.MAPA_FUENTES; en el libro lo escribe
             // herramientas/bibliografia/fuentes_mapa.py)
             const F = window.MAPA_FUENTES;
@@ -879,7 +1050,7 @@
                 h += '<h3>Fuentes</h3><ul class="fuentes">' + ids.filter(i => F.referencias[i]).map(i => {
                     const r = F.referencias[i];
                     return '<li>' + (r.url ? '<a href="' + escapar(r.url) + '" target="_blank">' + escapar(r.corto) + '</a>' : escapar(r.corto)) +
-                        ' <span class="rol">' + escapar(r.titulo) + '</span></li>';
+                        ' <span class="rol">' + tex(r.titulo) + '</span></li>';
                 }).join('') + '</ul>';
             }
         }
@@ -895,11 +1066,11 @@
             (r.por_que ? '<span class="porque">' + formatear(r.por_que) + '</span>' : '') + '</li>').join('') + '</ul>'
             : '<p class="rol">Ningún requisito dentro del mapa.</p>');
         const deps = dependientes[id];
-        listas += seccionPlegable('necesitan', 'Lo necesitan', deps.length, deps.length ? '<ul>' + deps.map(d => '<li>' + enlaceConcepto(d) + ' <span class="rol">' + escapar(nombreUnidad(porId[d].unidad)) + '</span></li>').join('') + '</ul>'
+        listas += seccionPlegable('necesitan', 'Lo necesitan', deps.length, deps.length ? '<ul>' + deps.map(d => '<li>' + enlaceConcepto(d) + ' <span class="rol">' + tex(nombreUnidad(porId[d].unidad)) + '</span></li>').join('') + '</ul>'
             : '<p class="rol">Ningún concepto del mapa depende de él.</p>');
         if (c.aparece_en && c.aparece_en.length) {
             listas += seccionPlegable('aparece', 'Dónde aparece también', c.aparece_en.length, '<ul>' + c.aparece_en.map(a => '<li><a href="' + enlaceSeccion(a) + '" target="_blank">' +
-                escapar(nombreUnidad(a.unidad)) + (a.seccion ? ' › ' + escapar(a.seccion) : '') + '</a>' +
+                tex(nombreUnidad(a.unidad)) + (a.seccion ? ' › ' + tex(a.seccion) : '') + '</a>' +
                 (a.rol ? ' <span class="rol">(' + escapar(a.rol) + ')</span>' : '') + '</li>').join('') + '</ul>');
         }
         if (c.codigo && c.codigo.length) {
@@ -951,11 +1122,19 @@
     // dependencias tiene. Solo con ratón (en pantallas táctiles no hay "pasar por encima").
     let fichaTemporizador = null;
     function primeraFrase(texto, max) {
-        const t = String(texto || '');
+        // (las fórmulas, enteras: ni el punto de una fórmula acaba la frase, ni el corte la parte; cuentan como 1)
+        const formulas = [];
+        const t = String(texto || '').replace(RE_TEX, m => '\u0001' + (formulas.push(m) - 1) + '\u0002');
         const m = /^.*?[.!?](\s|$)/.exec(t);
         let f = m ? m[0].trim() : t;
-        if (f.length > max) f = f.slice(0, max).replace(/\s+\S*$/, '') + '…';
-        return f;
+        const largo = s => s.replace(/\u0001\d+\u0002/g, 'x').length;
+        if (largo(f) > max) {
+            const trozos = f.split(/(\s+)/);
+            f = '';
+            for (const p of trozos) { if (largo(f + p) > max) break; f += p; }
+            f = f.replace(/\s+$/, '') + '…';
+        }
+        return f.replace(/\u0001(\d+)\u0002/g, (x, k) => formulas[+k]);
     }
     function contenidoFicha(id) {
         const c = porId[id];
@@ -967,8 +1146,8 @@
         const lugar = c.definido_en || { unidad: c.unidad };
         const ul = unidadPorId[lugar.unidad];
         const capLugar = ul ? (ul.numero ? 'Cap. ' + ul.numero + ' · ' : '') + ul.titulo : capitulo;
-        h += '<div class="ficha-lugar"><span class="ficha-rotulo">Se explica en</span> ' + escapar(capLugar) +
-             (lugar.seccion ? ' › ' + escapar(lugar.seccion) : '') + '</div>';
+        h += '<div class="ficha-lugar"><span class="ficha-rotulo">Se explica en</span> ' + tex(capLugar) +
+             (lugar.seccion ? ' › ' + tex(lugar.seccion) : '') + '</div>';
         if (c.descripcion) h += '<div class="ficha-desc">' + formatear(primeraFrase(c.descripcion, 220)) + '</div>';
         if (c.codigo && c.codigo.length) {
             const max = 4;
@@ -1086,8 +1265,8 @@
         const mios = misItinerarios();
         const ya = mios.find(m => m.enlace === enlace);
         if (ya) { alert('Este itinerario ya está en «Mis itinerarios», como «' + ya.titulo + '».'); return; }
-        const propuesto = objetivos.length === 1 ? 'Hacia ' + porId[objetivos[0]].nombre
-            : 'Hacia ' + objetivos.slice(0, -1).map(o => porId[o].nombre).join(', ') + ' y ' + porId[objetivos[objetivos.length - 1]].nombre;
+        const propuesto = objetivos.length === 1 ? 'Hacia ' + enUnicode(porId[objetivos[0]].nombre)
+            : 'Hacia ' + objetivos.slice(0, -1).map(o => enUnicode(porId[o].nombre)).join(', ') + ' y ' + enUnicode(porId[objetivos[objetivos.length - 1]].nombre);
         const titulo = prompt('Nombre para este itinerario (se guarda solo en este navegador):', propuesto);
         if (titulo === null) return;
         mios.unshift({ titulo: titulo.trim() || propuesto, enlace, fecha: new Date().toISOString().slice(0, 10) });
@@ -1113,7 +1292,7 @@
                      const activo = esActual(m.enlace);
                      return '<li class="' + (activo ? 'activo' : '') + '"><a class="propuesto" data-mio="' + k + '" title="Cargarlo como itinerario actual">' +
                          escapar(m.titulo) + '</a>' + (activo ? ' <span class="rol">(cargado)</span>' : '') +
-                         '<span class="porque">' + escapar(Itinerario.leerEnlace(m.enlace).objetivos.filter(id => porId[id]).map(id => porId[id].nombre).join(' · ')) +
+                         '<span class="porque">' + tex(Itinerario.leerEnlace(m.enlace).objetivos.filter(id => porId[id]).map(id => porId[id].nombre).join(' · ')) +
                          (m.fecha ? ' · guardado el ' + escapar(m.fecha) : '') + '</span>' +
                          '<span class="acciones-propuesto"><a href="curso.html#' + escapar(m.enlace) + '" target="_blank">📖 curso</a> · ' +
                          '<a href="#" data-renombrar="' + k + '">renombrar</a> · <a href="#" data-borrar="' + k + '">borrar</a></span></li>';
@@ -1194,7 +1373,7 @@
         $('cuenta-itinerario').textContent = orden.length;
         const nCompletos = orden.filter(id => clase[id] === 'completo').length;
         let h = '';
-        h += '<div class="objetivos">Objetivos: ' + objetivos.map(o => '<span>' + escapar(porId[o].nombre) + '<a data-quitar="' + escapar(o) + '" title="Quitar">✕</a></span>').join('') + '</div>';
+        h += '<div class="objetivos">Objetivos: ' + objetivos.map(o => '<span>' + tex(porId[o].nombre) + '<a data-quitar="' + escapar(o) + '" title="Quitar">✕</a></span>').join('') + '</div>';
         h += '<p class="rol">' + orden.length + ' conceptos de ' + unidades.length + ' unidades: ' + unidades.map(nombreUnidad).map(escapar).join(', ') + '. ' +
              'En el curso, ' + nCompletos + ' con su sección completa y ' + (orden.length - nCompletos) + ' en resumen (pulsa la marca de cada uno para cambiarlo).</p>';
         h += '<label class="opcion opcion-itinerario" title="Por defecto el itinerario sigue solo los requisitos necesarios; con los recomendables, la cadena crece mucho">' +
@@ -1209,8 +1388,8 @@
                 '<button class="marca-clase ' + c + '" data-clase="' + escapar(id) + '" title="' +
                 (c === 'completo' ? 'Se estudia con su sección completa. Pulsa para dejarlo en resumen' : 'Se recuerda en resumen. Pulsa para estudiarlo completo') +
                 '">' + (c === 'completo' ? 'completo' : 'resumen') + '</button> ' + enlaceConcepto(id) +
-                ' <span class="paso-unidad">' + escapar(nombreUnidad(porId[id].unidad)) + '</span>' +
-                (reqs.length ? '<span class="porque">Tras ' + reqs.map(r => escapar(porId[r.id].nombre)).join(', ') + '</span>' : '') + '</li>';
+                ' <span class="paso-unidad">' + tex(nombreUnidad(porId[id].unidad)) + '</span>' +
+                (reqs.length ? '<span class="porque">Tras ' + reqs.map(r => tex(porId[r.id].nombre)).join(', ') + '</span>' : '') + '</li>';
         }).join('') + '</ol></details>';
         // Las acciones, en una barra fija abajo: arriba las principales (curso y grafo); debajo, las demás
         h += '<div class="barra-acciones"><div class="fila-acciones">' +
@@ -1257,8 +1436,8 @@
             $('copiar-catalogo').textContent = 'Copiado: pégalo en Mapa/itinerarios.json y ejecuta actualizar_mapa.py';
         };
         $('copiar-itinerario').onclick = () => {
-            const texto = 'Itinerario hacia: ' + objetivos.map(o => porId[o].nombre).join(', ') + '\n' +
-                orden.map((id, k) => (k + 1) + '. ' + porId[id].nombre + ' (' + nombreUnidad(porId[id].unidad) + ')' + (clase[id] === 'resumen' ? ' [resumen]' : '')).join('\n');
+            const texto = 'Itinerario hacia: ' + objetivos.map(o => enUnicode(porId[o].nombre)).join(', ') + '\n' +
+                orden.map((id, k) => (k + 1) + '. ' + enUnicode(porId[id].nombre) + ' (' + enUnicode(nombreUnidad(porId[id].unidad)) + ')' + (clase[id] === 'resumen' ? ' [resumen]' : '')).join('\n');
             navigator.clipboard && navigator.clipboard.writeText(texto);
             $('copiar-itinerario').textContent = 'Copiado';
         };
@@ -1282,7 +1461,7 @@
         const encontrados = datos.conceptos.map(c => [puntua(c), c]).filter(([p]) => p >= 0).sort((a, b) => a[0] - b[0]).slice(0, 30).map(([, c]) => c);
         encontrados.forEach(c => cy.getElementById(c.id).addClass('encontrado'));
         $('resultados').innerHTML = encontrados.map(c => '<li data-id="' + escapar(c.id) + '">' + formatear(c.nombre) +
-            ' <span class="unidad-mini">' + escapar(nombreUnidad(c.unidad)) + '</span></li>').join('') ||
+            ' <span class="unidad-mini">' + tex(nombreUnidad(c.unidad)) + '</span></li>').join('') ||
             '<li class="rol">Sin resultados</li>';
     }
 

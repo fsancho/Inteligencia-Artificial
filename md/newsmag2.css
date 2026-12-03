@@ -361,6 +361,8 @@ img {
 .md .alg       { --color-bloque: rgba(60, 60, 60, .45); }
 .md .ejemplo   { --color-bloque: rgba(40, 140, 40, .5); }
 .md .demo      { --color-bloque: rgba(120, 120, 120, .35); }
+/* La demostración, un poco metida a la izquierda: se ve que depende del enunciado de antes */
+.md .demo      { margin-left: var(--sangria-demo, 1.2rem); }
 /* Los ejercicios de la hoja de ejercicios (markdeepPlusOptions.formales), como enunciados de
    libro: sin la caja de los recuadros ni su icono; el título, en letra normal */
 .md .ejercicio:has(> .admonition-title > .bloque-etiqueta) {
@@ -384,10 +386,17 @@ img {
     background: none;
 }
 .md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) .bloque-etiqueta { font-weight: bold; }
-.md .demo .bloque-etiqueta { font-weight: normal; font-style: italic; }
-/* el punto final del título */
+/* el punto final del título (en la demostración, «Demostración.» en negrita, como las demás etiquetas) */
 .md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title::after { content: "."; }
-.md .demo > .admonition-title::after { content: "."; font-style: italic; }
+/* (también si el autor escribe el título, «!!!demo: Demostración»; el :is, para igualar la especificidad de la regla
+   general de los títulos de arriba, que los pone en letra normal) */
+.md .demo:is(.demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title { font-weight: bold; }
+/* La demostración se cierra con un cuadrado (□, como \qed en LaTeX), a la derecha de su última línea (o de la siguiente,
+   si no cabe): flota a la derecha al final de su último párrafo (markdeep-plus.js lo marca, .fin-demo); el bloque
+   contiene la flotación. */
+.md .demo { display: flow-root; }
+.md .demo .fin-demo::after { content: "\25A1"; float: right; margin-left: 1em; font-style: normal; font-weight: normal; }
+.md .demo .fin-demo-solo { margin: 0; }
 
 /* El párrafo vacío que markdeep pone tras el título sobra */
 .md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty { display: none; }
@@ -501,6 +510,10 @@ img {
     color: #555;
     font-size: 13px;
     line-height: 1.4;
+    /* (a la izquierda también la nota sin número, !!!side: de un solo párrafo, que markdeep no mete en un <p> y
+       heredaba la justificación del texto: con lo estrecha que es la columna, quedaban huecos enormes) */
+    text-align: left;
+    hyphens: auto;
     vertical-align: baseline;
     transition: background-color .2s;
 }
@@ -710,6 +723,14 @@ code:not(pre code) {
     font-weight: 700;
 }
 .md div.image { margin: 1.4em 0 .6em; }
+/* Varias imágenes con una leyenda (markdeep-plus.js las junta en una figura): en una fila centrada, que se parte si no
+   cabe, con la leyenda debajo (su ancho, el de la fila, lo pone markdeep-plus.js) */
+.md div.image.figura-grupo { display: block; text-align: center; }
+.md .figura-fila { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: .4em 1.2em; }
+.md .figura-fila > * { flex: 0 1 auto; min-width: 0; }
+/* una fila de imágenes sin leyenda (un párrafo con solo imágenes: markdeep-plus le pone la clase), centrada */
+.md p.fila-imagenes { text-align: center; }
+.md p.fila-imagenes img { margin: .2em .5em; vertical-align: bottom; }
 
 
 /* =====================================================================
@@ -1110,6 +1131,28 @@ html.cabecera-oculta {
         font-style: italic; color: #888; margin-bottom: .3rem; }
     .md .crono-fecha { flex-basis: 100%; }
 }
+
+/* Capítulo anterior y siguiente (lo añade md/cursos.js: orden del libro, o del itinerario del curso del alumno) */
+.cap-nav-arriba { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; font-size: 13px;
+    margin: 0 0 .6em; color: #999; }
+.cap-nav-arriba .ant, .cap-nav-arriba .sig { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-nav-arriba .sig { text-align: right; }
+.cap-nav-arriba .rot { flex: 0 0 auto; font-variant: small-caps; letter-spacing: .08em; }
+.cap-nav-arriba a { color: #8a9fb8; text-decoration: none; }
+.cap-nav-arriba a:hover { color: var(--acento); }
+.cap-nav-abajo { max-width: 900px; margin: 3em auto 0; }
+.cap-nav-abajo .rot { text-align: center; font-variant: small-caps; letter-spacing: .1em; font-size: 13px; color: #999; margin-bottom: .5em; }
+.cap-nav-abajo .tarjetas { display: flex; gap: 1em; }
+.cap-nav-abajo .ant, .cap-nav-abajo .sig { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: .15em;
+    padding: .7em 1em; border: 1px solid #e3e3e3; border-radius: 6px; text-decoration: none; color: inherit; }
+.cap-nav-abajo .sig { text-align: right; }
+.cap-nav-abajo a:hover { border-color: var(--acento); }
+.cap-nav-abajo .vacia { border: none; }
+.cap-nav-abajo .que { font-size: 12px; color: #999; }
+.cap-nav-abajo .num { font-size: 12px; font-variant: small-caps; letter-spacing: .08em; color: var(--acento); }
+.cap-nav-abajo .tit { font-weight: bold; color: var(--color-enlace, #2a5d8f); }
+@media (max-width: 600px) { .cap-nav-abajo .tarjetas { flex-direction: column; } .cap-nav-arriba .rot { display: none; } }
+@media print { .cap-nav { display: none; } }
 
 /* Pie de licencia de todas las páginas (lo añade md/cursos.js) */
 .pie-licencia { text-align: center; font-size: 12px; color: #999; margin: 2.5em auto .5em; padding-top: .8em;

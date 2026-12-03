@@ -70,6 +70,26 @@ if (!PAGINA_DEL_SISTEMA) {
 // «Aplicar la configuración del libro» (herramientas/configuracion/aplicar.jl).
 var LIBRO = {titulo: 'Inteligencia Artificial en Julia', librerias: 'Julia/IALib', clave: 'IAJulia', autor: 'Fernando Sancho Caparrini', anio: '2026', licencia_textos: 'CC BY-NC-SA 4.0', licencia_textos_url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es', licencia_codigo: 'MIT'};
 window.LIBRO = LIBRO;
+// LENGUAJES DE CÓDIGO propios de un libro (los bloques «~~~~ milenguaje» con color): un script propio (abajo) añade
+//     (window.lenguajesCodigo ||= []).push({nombre: 'milenguaje', definicion: function (hljs) { return {…}; }});
+// con la definición de highlight.js (https://highlightjs.readthedocs.io/en/latest/language-guide.html). markdeep trae
+// highlight.js dentro (la variable global hljs, que nace al cargarlo, después de estos scripts): aquí se espera a que nazca
+// y se le registran los lenguajes de la lista antes de que dibuje la página. Sin esto, un lenguaje que no conoce sale
+// con un error en la consola y adivinado.
+(function () {
+    var lista = window.lenguajesCodigo = window.lenguajesCodigo || [];
+    var registrar = function (h, l) {
+        try { h.registerLanguage(l.nombre, l.definicion); } catch (e) { console.error('lenguaje ' + l.nombre + ': ' + e); }
+    };
+    var hljs;
+    try {
+        Object.defineProperty(window, 'hljs', {configurable: true, enumerable: true,
+            get: function () { return hljs; },
+            set: function (h) { hljs = h; if (h && h.registerLanguage) { lista.forEach(function (l) { registrar(h, l); }); } }});
+    } catch (e) { /* (si no se puede, los bloques salen sin su color, como antes) */ }
+    var meter = lista.push;                                   // (uno que llegue tarde, con hljs ya nacido)
+    lista.push = function (l) { var n = meter.apply(lista, arguments); if (hljs && hljs.registerLanguage) { registrar(hljs, l); } return n; };
+})();
 // Los scripts PROPIOS de este libro (libro.toml, [web] scripts: rutas desde la raíz; p. ej. los widgets de otro
 // proyecto), tras los del sistema y antes de markdeep, en todas las páginas. Vacío en un libro que no los tiene.
 (LIBRO.scripts || []).forEach(function (s) {
