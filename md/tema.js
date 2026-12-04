@@ -105,6 +105,75 @@ if (LIBRO.acento) {
 }
 var HOJAS_DE_ESTILO = {'libro': 'newsmag2.css'};
 (LIBRO.estilos || []).forEach(function (s, i) { HOJAS_DE_ESTILO['libro-propio-' + i] = '../' + s; });
+
+// EL VELO DE CARGA: la página se dibuja por fases (el texto sin formato, markdeep con su estilo por defecto, las hojas
+// del códice, las letras, los scripts que recolocan notas y paneles) y el lector no tiene por qué verlas. Mientras
+// tanto, el cuerpo queda OCULTO (visibility, no display: markdeep y los scripts siguen midiendo y colocando todo) y en
+// su lugar se ve un circulito de carga, que solo aparece si la espera pasa de medio segundo. Se descubre la página,
+// con un fundido breve, cuando markdeep ha terminado (el despachador window.libroTrasDibujar) y están cargadas sus
+// hojas de estilo y sus letras; y, pase lo que pase, a los 8 s (una página que falla no se queda en blanco).
+(function () {
+    var raiz = document.documentElement;
+    raiz.classList.add('libro-cargando');
+    raiz.setAttribute('aria-busy', 'true');
+    var rueda = 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44" opacity="0">' +
+        '<animate attributeName="opacity" from="0" to="1" begin="0.5s" dur="0.3s" fill="freeze"/>' +
+        '<circle cx="22" cy="22" r="18" fill="none" stroke="#d9dce1" stroke-width="4"/>' +
+        '<path d="M22 4a18 18 0 0 1 18 18" fill="none" stroke="#7d8591" stroke-width="4" stroke-linecap="round">' +
+        '<animateTransform attributeName="transform" type="rotate" from="0 22 22" to="360 22 22" dur="0.9s" ' +
+        'repeatCount="indefinite"/></path></svg>');
+    document.write('<style id="velo-carga">' +
+        'html.libro-cargando { background: #fff url("' + rueda + '") center 38vh / 44px no-repeat !important; }' +
+        'html.libro-cargando body { visibility: hidden !important; }' +
+        'html.libro-apareciendo body { animation: libro-aparece .22s ease-out; }' +
+        '@keyframes libro-aparece { from { opacity: 0; } to { opacity: 1; } }' +
+        '<\/style>');
+    var descubierta = false;
+    function descubrir() {
+        if (descubierta) { return; }
+        descubierta = true;
+        raiz.classList.remove('libro-cargando');
+        raiz.removeAttribute('aria-busy');
+        raiz.classList.add('libro-apareciendo');
+        setTimeout(function () { raiz.classList.remove('libro-apareciendo'); }, 400);
+    }
+    setTimeout(descubrir, 8000);
+    // ¿Están ya en la página, y cargadas, las hojas de estilo del códice (las que markdeep añade de HOJAS_DE_ESTILO)?
+    var hojas = Object.keys(HOJAS_DE_ESTILO).map(function (k) { return HOJAS_DE_ESTILO[k].replace(/^(\.\.\/)+/, ''); });
+    function hojasCargadas() {
+        var enlaces = Array.prototype.slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
+        if (!enlaces.every(function (l) { return l.sheet; })) { return false; }
+        return hojas.every(function (h) {
+            return enlaces.some(function (l) { return (l.getAttribute('href') || '').split('?')[0].slice(-h.length) === h; });
+        });
+    }
+    function cuandoEsteTodo() {
+        var inicio = Date.now();
+        (function mirar() {
+            if (!hojasCargadas() && Date.now() - inicio < 6000) { setTimeout(mirar, 40); return; }
+            var letras = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+            letras.then(function () {
+                // dos fotogramas más: lo que los scripts recolocan tras dibujar (notas al margen, paneles) ya está en su sitio
+                requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(descubrir, 60); }); });
+            });
+        })();
+    }
+    if (!window.libroTrasDibujar) {
+        window.libroTrasDibujar = [];
+        var despachar = function () {
+            window.libroTrasDibujar.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
+        };
+        window.markdeepOptions = window.markdeepOptions || [];
+        if (Array.isArray(window.markdeepOptions)) {
+            window.markdeepOptions.push({postRenderCallback: despachar});
+        } else {
+            var anterior = window.markdeepOptions.postRenderCallback;
+            window.markdeepOptions.postRenderCallback = function () { if (anterior) { anterior(); } despachar(); };
+        }
+    }
+    window.libroTrasDibujar.push(cuandoEsteTodo);
+})();
 // Las hojas del libro tienen que ser las ÚLTIMAS, para ganar a igual especificidad; pero los scripts del sistema añaden
 // las suyas cuando les toca (ejecutable.css al dibujar, asistente.css al abrirlo…). Cada vez que llega una hoja a <head>
 // detrás de las del libro, estas vuelven al final.
