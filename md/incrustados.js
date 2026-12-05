@@ -124,9 +124,13 @@
         marco.src = src;
         marco.title = titulo || src;
         marco.style.height = (parseInt(div.getAttribute('data-alto'), 10) || 480) + 'px';
+        var ancho = div.getBoundingClientRect().width;     // el del cartel
         div.innerHTML = '';
         div.classList.add('abierto');
         div.appendChild(marco);
+        // Dentro de una figura con leyenda, markdeep ajusta la figura a su contenido: sin el cartel, encogería
+        // hasta el ancho por omisión de un iframe (300 px). Se queda con el que tenía el cartel.
+        if (ancho > 0 && div.getBoundingClientRect().width < ancho - 1) { div.style.width = Math.round(ancho) + 'px'; }
         var pie = document.createElement('div');
         pie.className = 'incrustado-pie';
         var nota = div.getAttribute('data-nota');
