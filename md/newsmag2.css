@@ -1247,6 +1247,27 @@ html.cabecera-oculta {
 
 
 /* =====================================================================
+   15b. Incrustados (<div class="incrustado" data-src="…">, md/incrustados.js): una página
+        que se carga al pulsar; antes, un cartel (su imagen, con data-sobre-imagen) con un botón
+   ===================================================================== */
+.md .incrustado { display: block; width: 100%; max-width: 100%; margin: 0 auto; }
+.md .incrustado-cartel { position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    min-height: 5em; border: 1px dashed var(--acento-suave); border-radius: 4px; background: rgba(0, 0, 0, .02); }
+.md .incrustado-cartel.con-imagen { display: block; border: none; background: none; }
+.md .incrustado-cartel.con-imagen img { display: block; margin: 0 auto; transition: filter .2s; }
+.md .incrustado-cartel.con-imagen:hover img { filter: brightness(.85); }
+.md .incrustado-boton { font: inherit; font-size: 15px; padding: .55em 1.2em; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--acento); background: var(--acento); color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+    transition: transform .12s; }
+.md .incrustado-cartel.con-imagen .incrustado-boton { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.md .incrustado-cartel:hover .incrustado-boton { transform: scale(1.04); }
+.md .incrustado-cartel.con-imagen:hover .incrustado-boton { transform: translate(-50%, -50%) scale(1.04); }
+.md .incrustado iframe { display: block; width: 100%; border: 1px solid var(--acento-suave); border-radius: 4px; background: #fff; }
+.md .incrustado-pie { text-align: right; font-size: 12px; color: #777; font-style: italic; margin-top: 3px; }
+@media print { .md .incrustado-boton { display: none; } }
+
+
+/* =====================================================================
    16. Móvil (pantallas estrechas)
    ===================================================================== */
 

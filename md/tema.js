@@ -40,6 +40,10 @@ document.write('<script src="' +
 // plegables.js: los bloques de código con <details> se abren y cierran enteros
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'plegables.js') + '"><\/script>');
+// incrustados.js: <div class="incrustado" data-src="…">, una página (un simulador, una aplicación) que se carga al
+// pulsar, en el sitio de una imagen si se quiere (data-sobre-imagen); se ajusta a su alto si la página lo avisa
+document.write('<script src="' +
+    document.currentScript.src.replace(/[^/]*$/, 'incrustados.js') + '"><\/script>');
 // movil.js: en pantallas estrechas (sin índice lateral), un botón «☰ Índice» con el índice de la página
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'movil.js') + '"><\/script>');
