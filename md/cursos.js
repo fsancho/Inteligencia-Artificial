@@ -156,7 +156,7 @@
     function dibujarNavegacion(ant, sig, rotulo) {
         if (!ant && !sig) { return; }
         var titulo = document.querySelector('#article h1');
-        var completo = function (x) { return (x.num ? x.num + ' · ' : '') + x.titulo; };
+        var completo = function (x) { return (x.num ? x.num + ' · ' : '') + textoPlano(x.titulo); };   // (el title: sin fórmulas)
         var arriba = document.createElement('nav');
         arriba.className = 'cap-nav cap-nav-arriba';
         arriba.setAttribute('aria-label', 'Capítulos anterior y siguiente');
@@ -179,6 +179,39 @@
             '<div class="tarjetas">' + tarjeta(ant, 'ant', '← Anterior') + tarjeta(sig, 'sig', 'Siguiente →') + '</div>';
         var pie = document.querySelector('.pie-licencia') || document.querySelector('.markdeepFooter');
         if (pie) { pie.before(abajo); } else { document.body.append(abajo); }
+        formulasEn([arriba, abajo]);
+    }
+
+    /** Un título con fórmulas ($\mathcal K(X)$) como texto: sin los $ ni las órdenes de LaTeX (K(X)). */
+    function textoPlano(t) {
+        return String(t).replace(/\$([^$]*)\$/g, function (_, f) { return f.replace(/\\[A-Za-z]+\s*/g, '').replace(/[{}]/g, ''); });
+    }
+
+    /** La navegación llega DESPUÉS del primer dibujo de MathJax (carga el manifiesto aparte): sus títulos con fórmulas se
+        dibujan aquí. Si la página no tiene MathJax (no tiene fórmulas en el texto), se quedan como texto plano. */
+    function formulasEn(nodos) {
+        var titulos = [];
+        nodos.forEach(function (n) {
+            Array.prototype.forEach.call(n.querySelectorAll('a, .tit'), function (e) {
+                if (!e.children.length && /\$[^$]+\$/.test(e.textContent)) { titulos.push(e); }
+            });
+        });
+        if (!titulos.length) { return; }
+        if (!window.MathJax) {
+            titulos.forEach(function (e) { e.textContent = textoPlano(e.textContent); });
+            return;
+        }
+        // (markdeep dibuja las fórmulas en línea con \( \): se pasan a esa forma)
+        titulos.forEach(function (e) { e.textContent = e.textContent.replace(/\$([^$]+)\$/g, '\\($1\\)'); });
+        var inicio = Date.now();
+        (function esperar() {                 // (window.MathJax puede ser aún solo su configuración, mientras se descarga)
+            var M = window.MathJax;
+            if (M && M.startup && M.startup.promise) {
+                M.startup.promise.then(function () { return M.typesetPromise(titulos); }).catch(function () {});
+            } else if (Date.now() - inicio < 30000) {
+                setTimeout(esperar, 100);
+            }
+        })();
     }
 
     function empezar() {

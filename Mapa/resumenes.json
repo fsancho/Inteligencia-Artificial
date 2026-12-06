@@ -59,7 +59,7 @@
   "texto": "Minimizar una función $f:X\\to\\mathbb{R}$ consiste en encontrar un valor de parámetros $\\theta^*\\in X$ que haga mínimo el valor de la función, lo que se expresa formalmente como $\\theta^* = \\arg\\min_{\\theta\\in X} f(\\theta)$. Los problemas de optimización aparecen en contextos muy diversos bajo el escenario común de optimizar una medida objetivo con respecto a un conjunto de parámetros. Los mecanismos de optimización existentes se pueden clasificar, entre otros criterios, según el tipo de variables que usa la función objetivo: discretas, en la optimización discreta; continuas, en la optimización continua, lo que puede permitir métodos específicos basados en derivadas; o una mezcla de ambas, en la optimización mixta, que requiere métodos especializados.",
   "modelo": "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp",
   "fecha": "2026-11-22 12:15",
-  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2c74d57a59891d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
+  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2b40703204c13d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
   "revisado": true
  },
  "probabilidad.distribucion_conjunta": {
@@ -255,7 +255,7 @@
   "texto": "Un algoritmo de clustering agrupa los objetos de un dataset no etiquetado según su similaridad, medida con una función de distancia $d: X \\times X \\to \\mathbb{R}$, de modo que los objetos de un mismo grupo (cluster) sean más similares entre sí que los que caen en grupos distintos. Formalmente, un $k$-clustering $C = \\{C_1,\\dots,C_k\\}$ de $X$ es una $k$-partición de $X$: $C_i \\cap C_j = \\emptyset$ para $i \\neq j$ y $\\cup_{i=1}^k C_i = X$; se escribe $x \\sim_C y$ cuando $x$ e $y$ están en el mismo cluster. Una función de clustering $f$ toma una función de distancia sobre $X$ y produce una partición de $X$. La noción de cluster no puede definirse con precisión, lo que explica la variedad de algoritmos propuestos. Un mismo conjunto de datos admite agrupamientos distintos y razonables: los mismos $16$ puntos, agrupados con K-medias en $2$ y en $4$ grupos.",
   "modelo": "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp",
   "fecha": "2026-11-22 14:15",
-  "huella": "9849c4d58133ba6427c98e3c3a3756d56adef7b24289b64d53d7754264c186d98012e720170914936d225d708543de3b4522e44a11a52901dd038034",
+  "huella": "9849c4d58133ba6427c98e3c3a3756d56adef7b24289b64d53d7754264c17972f796c508170914936d225d708543de3b4522e44a11a52901dd038034",
   "revisado": true
  },
  "logica.regla_resolucion": {
@@ -1537,7 +1537,7 @@
   "texto": "Un problema de búsqueda básico queda descrito por la 4-tupla $(X,S,G,T)$: $X$ es el conjunto de estados o espacio de estados; $S \\subseteq X$ es un conjunto no vacío de estados iniciales; $G \\subseteq X$ es un conjunto no vacío de estados finales; y $T: X \\rightarrow \\cal{P}(X)$ es la función de transición, de modo que cada estado puede tener varios sucesores. El problema consiste en decidir si, desde los estados de $S$, se puede alcanzar algún estado de $G$ mediante la aplicación sucesiva de $T$. Un ejemplo lo plantea alcanzar un número objetivo desde uno inicial usando solo multiplicar por $3$, sumar $7$ o restar $2$, trabajando con números positivos.",
   "modelo": "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp",
   "fecha": "2026-11-22 12:05",
-  "huella": "d7858d5ba16ec89716c7f2cb996c41861d24",
+  "huella": "d7858d5ba16ec89716c7f2cbea1c62c75ac3",
   "revisado": true
  },
  "modelos_basicos.regresion_lineal": {
@@ -1642,7 +1642,7 @@
   "texto": "Una función de coste indica cuánto cuesta aplicar una acción determinada a un estado determinado. Puede ser necesaria según la estrategia de control utilizada o las necesidades de la búsqueda. A partir de ella se asigna un coste global al camino completo que conecta un estado inicial con un estado final, lo que permite comparar entre sí los distintos caminos que existen para resolver el problema.",
   "modelo": "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp",
   "fecha": "2026-11-22 12:05",
-  "huella": "d7858d5ba16ec89716c7f2cb996c41861d24",
+  "huella": "d7858d5ba16ec89716c7f2cbea1c62c75ac3",
   "revisado": true
  },
  "optimizacion.busqueda_por_optimizacion": {
@@ -1761,7 +1761,7 @@
   "texto": "Una cadena de Markov cuyo estado son las últimas $k$ palabras ya es un modelo de lenguaje: $p(x_t \\mid x_{<t}) \\approx p(x_t \\mid x_{t-k}, \\dots, x_{t-1})$. Esas probabilidades se estiman contando, en un texto de entrenamiento, qué palabra sigue a cada secuencia de $k$ palabras; es la idea con la que Shannon generó a mano frases «en inglés», y los modelos de $n$-gramas son esto mismo con técnicas para las secuencias no vistas. En la librería, `ModeloMarkov(texto; orden = k)` lo construye con palabras y signos de puntuación como tokens, y `distribucion_siguiente(modelo, contexto)` da la probabilidad de cada palabra siguiente. Entrenado con unos $37\\,000$ tokens de texto sobre agentes, tras «el agente» la palabra más probable es «basado», aunque hay muchas más opciones.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "1de9d7ccce8c",
+  "huella": "c8523a83422c",
   "revisado": true
  },
  "agentes_llm.no_determinismo": {
@@ -1824,7 +1824,7 @@
   "texto": "Un modelo de lenguaje no trabaja con letras ni con palabras, sino con tokens: trozos de texto de un vocabulario fijo, de decenas a cientos de miles de elementos, que incluye palabras frecuentes completas («agente»), trozos de palabras («recolect», «ores») y signos. El vocabulario se construye antes de entrenar el modelo, con algoritmos como la codificación por pares de bytes (*byte-pair encoding*), que parte de los caracteres y fusiona una y otra vez los dos símbolos que aparecen juntos más a menudo. En inglés, un token tiene de media unos $4$ caracteres; en español, algo menos, porque los vocabularios se construyen con más texto en inglés. Para el modelo, un texto es una secuencia de tokens $x_1, x_2, \\dots, x_n$.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "1bb2b0a3ebf9",
+  "huella": "fdde93267684",
   "revisado": true
  },
  "agentes_llm.validacion_argumentos": {
@@ -1845,7 +1845,7 @@
   "texto": "Número máximo de tokens que un modelo de lenguaje puede tener en cuenta a la vez, sumando el texto de entrada y el que genera; lo que no cabe en ella, para el modelo, no existe. Una cadena de Markov que mira las dos últimas palabras tiene una ventana de dos palabras, y ampliarla no sirve: con un texto finito casi todos los contextos largos aparecen una sola vez (con $k = 4$, el $98\\,\\%$) y el modelo recita en vez de generar. Un LLM aprende $p(x_t \\mid x_{<t})$ con una red en la que cada token es un *embedding*, de modo que contextos parecidos dan predicciones parecidas, y la atención le permite usar todo el contexto. Sus ventanas van de miles a más de un millón de tokens, pero son finitas y cada token se paga; para un agente, la ventana es su memoria de trabajo.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "a8497f776954",
+  "huella": "2b8535f2d313",
   "revisado": true
  },
  "arboles.atributos_continuos": {
@@ -2090,7 +2090,7 @@
   "texto": "Cuadrícula de $n\\times m$ con $n\\times m-1$ piezas numeradas y un hueco, en la que hay que deslizar las piezas aprovechando el hueco hasta conseguir un orden predeterminado. Los estados son las colocaciones de piezas y hueco, el estado final es único y las transiciones mueven el hueco en una de las $4$ direcciones ($3$ en los bordes, $2$ en las esquinas); lo que se busca no es el estado final, que se conoce, sino el camino hasta él. Un invariante de paridad hace que solo la mitad de las configuraciones sean resolubles. El 8-puzzle ($3\\times 3$) tiene $9!/2 = 181\\,440$ estados alcanzables y admite búsqueda exhaustiva; el 15-puzzle ($4\\times 4$), unos $10^{13}$, exige estrategias más eficientes.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "996c41861d24",
+  "huella": "ea1c62c75ac3",
   "revisado": true
  },
  "busqueda.representacion": {
@@ -2139,7 +2139,7 @@
   "texto": "DBSCAN recibe dos parámetros que juntos fijan la densidad mínima: $\\varepsilon$, el radio de los entornos que se miran alrededor de cada punto, y $MinPts$, el número mínimo de puntos que debe haber en un entorno para superar esa densidad. El entorno de un punto $P$ del dataset $D$ es $E(P,\\varepsilon)=\\{P'\\in D:\\ d(P,P')<\\varepsilon\\}$. Los puntos cuyo entorno tiene al menos $MinPts$ puntos son puntos núcleo; los que no llegan pero caen en el entorno de uno son puntos frontera de su cluster, y el resto se marcan como outliers o ruido. Si hay grupos con densidades muy diferentes, ninguna combinación de $(MinPts, \\varepsilon)$ sirve para todos a la vez.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "86d98012e720",
+  "huella": "7972f796c508",
   "revisado": true
  },
  "clustering.funcion_clustering": {
@@ -2223,7 +2223,7 @@
   "texto": "Región de la imagen original de la que depende una neurona. Como en una red convolucional ninguna neurona ve toda la imagen, la información global se recupera mediante la composición de capas, cuyas ventanas se solapan: si cada capa tiene un kernel $k \\times k$ y el campo receptivo de la anterior es $r \\times r$, el de la actual es $r + k - 1$. Tras $L$ capas iguales es $(k-1)L + 1$: con $k = 5$ y $6$ capas solo se alcanzan $25$ píxeles, y cubrir una imagen de $256 \\times 256$ requeriría unas $64$ capas. Por eso se intercalan operaciones que reducen la resolución, como el pooling o el stride: cada reducción multiplica el crecimiento del campo receptivo.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe792fcae0a7eb9da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
+  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe608a5eea83e69da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
   "revisado": true
  },
  "cnn.capa_convolucional": {
@@ -2237,7 +2237,7 @@
   "texto": "Red neuronal pensada para imágenes que evita la explosión de parámetros de una red totalmente conectada: con una imagen de $256 \\times 256$ y $400$ neuronas, una capa densa tendría $26\\,214\\,400$ pesos. Sus ideas estructurales son interpretar las neuronas de cada capa como una matriz 2D, conectar cada neurona solo con una ventana local de $k \\times k$ píxeles (localidad), aplicar el mismo conjunto de pesos en todas las ventanas (pesos compartidos) y usar varios filtros, cada uno con sus pesos, que producen mapas de características independientes. Una capa convolucional tiene $k^2 \\cdot C_{in} \\cdot C_{out} + C_{out}$ parámetros: con kernel $5 \\times 5$ y $400$ filtros sobre una imagen monocroma, $10\\,400$. La información global se recupera apilando capas, y los filtros se aprenden por retropropagación.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe792fcae0a7eb9da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
+  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe608a5eea83e69da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
   "revisado": true
  },
  "cnn.conexiones_residuales": {
@@ -2258,14 +2258,14 @@
   "texto": "La visión por computador clásica extrae características de las imágenes con filtros diseñados a mano. Los detectores de bordes de Sobel y Prewitt son exactamente convoluciones con kernels fijos de $3 \\times 3$: uno de los de Sobel (Gx) responde a los cambios de intensidad en horizontal, es decir, a los bordes verticales, y el otro (Gy), a los bordes horizontales. El de Canny empieza también con convoluciones (un suavizado gaussiano y el gradiente), seguidas de pasos no lineales. La diferencia con una CNN es que esta aprende los kernels de los datos mediante retropropagación: una capa convolucional con los dos kernels de Sobel, sesgo $0$ y activación lineal calcula exactamente el gradiente del detector clásico, y las capas posteriores aprenden a combinar los bordes en formas.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe792fcae0a7eb9da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
+  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe608a5eea83e69da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
   "revisado": true
  },
  "cnn.gradiente_convolucion": {
   "texto": "Si una capa calcula la correlación cruzada $y = x \\star W$ de su entrada $x \\in \\mathbb{R}^{h \\times w}$ con un kernel $W \\in \\mathbb{R}^{k \\times k}$ y le llega el gradiente $\\delta_y = \\partial C / \\partial y$, la regla de la cadena da el gradiente respecto a la entrada como la convolución (con reflejo) del gradiente rellenado con el mismo kernel: $\\delta_x = \\tilde\\delta_y * W = \\tilde\\delta_y \\star W^{\\perp}$, donde $\\tilde\\delta_y$ es $\\delta_y$ con $k-1$ filas y columnas de ceros por cada lado y $W^{\\perp}$ es el kernel rotado $180°$. El gradiente respecto a los pesos es la correlación cruzada, sin reflejo, de la entrada con el gradiente: $\\delta_W = x \\star \\delta_y$. La asimetría se debe a que la convolución es la correlación cruzada con reflejo: el paso hacia atrás aplica la operación traspuesta de la del paso hacia delante, no su inversa.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "792fcae0a7eb",
+  "huella": "608a5eea83e6",
   "revisado": true
  },
  "cnn.imagenet_top5": {
@@ -2279,7 +2279,7 @@
   "texto": "Son las dos restricciones propiamente dichas de una red convolucional. Por la localidad, cada neurona de la capa $l$ no se conecta con todas las de la capa $l-1$, sino solo con una ventana local de $k \\times k$ píxeles: un detector de bordes en la posición $(i,j)$ solo necesita los píxeles vecinos. Por los pesos compartidos, el mismo conjunto de pesos $W^{(l)}$ se aplica en todas las ventanas deslizantes, de modo que el detector de bordes horizontales es el mismo en cualquier esquina de la imagen y no hay que aprender un detector independiente para cada posición en la que puede aparecer un patrón. Se pierde la capacidad de modelar dependencias globales en una sola capa, que se recupera componiendo capas.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe792fcae0a7eb9da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
+  "huella": "c955fb786da2da39a3ee5e6be5adaf7ac741a7daace90ea2187561cc64412858ac048c2a65ce96e368466de3df3faa0cca7ef56e11fe608a5eea83e69da69d4166078b029c4e0f2a37b159676c2d0a5bf3dd5b53fc3409a755d80d1272c43693319d58e7a42e",
   "revisado": true
  },
  "cnn.mapa_caracteristicas": {
@@ -2307,7 +2307,7 @@
   "texto": "En la retropropagación, el max-pooling, diferenciable en casi todas partes como la ReLU, deja pasar el gradiente de cada valor de salida solo al elemento que tuvo el máximo en su ventana; los demás reciben $0$. Con ventana $t \\times t$ y stride $t$, si $y_{ij} = \\max_{p,q} x_{(i-1)t+p,\\,(j-1)t+q}$, entonces $\\partial C / \\partial x_{(i-1)t+p,\\,(j-1)t+q}$ vale $\\delta_{y_{ij}}$ si $(p,q)$ es la posición del máximo de su ventana y $0$ en otro caso. Así, el pooling actúa como una puerta selectiva: solo el píxel más activo transmite información hacia atrás. Si varios elementos empatan en el máximo, el gradiente va a uno solo, para no contarlo dos veces (`MaxPool` elige el primero recorriendo la ventana por columnas).",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "792fcae0a7eb",
+  "huella": "608a5eea83e6",
   "revisado": true
  },
  "cnn.stride": {
@@ -3168,14 +3168,14 @@
   "texto": "La temperatura del templado simulado baja según una estrategia de enfriamiento: partiendo de $T_0$, tras $N$ iteraciones a temperatura fija, $T$ se multiplica por un factor $\\gamma < 1$, hasta llegar a un umbral mínimo $\\epsilon$. Si el enfriamiento es muy rápido, el algoritmo hace pocos ciclos, deja enseguida de aceptar estados peores y se comporta casi como un ascenso de colinas voraz, atrapado en óptimos locales; cuanto más cerca de $1$ esté $\\gamma$, más suave es la bajada y más opciones hay de llegar al óptimo global, a cambio de tiempo. Un $N$ grande da más oportunidades de mejora local. La temperatura inicial y la tasa de enfriamiento determinan el comportamiento del algoritmo y suelen elegirse experimentando; en `SA`, `tasa_T` es un porcentaje, con $\\gamma = 1 -$ `tasa_T`$/100$.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c74d57a59891",
+  "huella": "b40703204c13",
   "revisado": true
  },
  "optimizacion.funcion_energia": {
   "texto": "Trasladando la analogía física del recocido, el templado simulado llama función de energía $E$ a la que mide la calidad de una solución y que se quiere minimizar, y temperatura $T$ al parámetro que controla el algoritmo. Si el sucesor generado es mejor, se acepta; si es peor, se acepta con más probabilidad cuanto mayor sea $T$ y cuanto menor sea el incremento de energía $\\Delta E$. A diferencia de una heurística de $A^*$, $E$ no estima cuánto falta para la solución ni tiene que ser admisible; solo se le pide que esté acotada inferiormente (puede ser negativa, porque se usan diferencias), que $E(s)$ sea mínima si y solo si $s$ es un óptimo, y que $E(s_1) < E(s_2)$ cuando $s_1$ es mejor solución que $s_2$. Para maximizar una calidad, basta minimizar su opuesta.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "538f08fff7a2c74d57a59891d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b",
+  "huella": "538f08fff7a2b40703204c13d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b",
   "revisado": true
  },
  "optimizacion.justificacion_taylor": {
@@ -3210,21 +3210,21 @@
   "texto": "Cuando el vecino generado empeora la energía, con $\\Delta E = E(s_1) - E(s_0) > 0$, el templado simulado no lo descarta sin más: lo acepta con probabilidad $e^{-\\Delta E/T}$, que es menor que $1$. Esa probabilidad es más pequeña cuanto mayor es el empeoramiento $\\Delta E$, de modo que los estados que empeoran mucho la energía se aceptan menos que los que la empeoran poco, y también disminuye al bajar la temperatura, ya que $\\lim_{T\\to 0} e^{-\\Delta E/T} = 0$. Así, al principio, con $T$ alta, se aceptan muchos empeoramientos y la energía oscila, y conforme el sistema se enfría casi solo se aceptan mejoras. Si $\\Delta E < 0$, el vecino se acepta siempre.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c74d57a59891",
+  "huella": "b40703204c13",
   "revisado": true
  },
  "optimizacion.problema_viajante": {
   "texto": "Dado un conjunto de $N$ ciudades conectadas entre sí (en una primera versión, todas con todas), se busca una ruta cerrada, o *tour*, que pase una sola vez por cada ciudad y vuelva a la de partida, con recorrido total mínimo. Para resolverlo con templado simulado, las ciudades se sitúan en $[0,1]\\times[0,1]$, una ruta (`Ruta`) guarda el orden de visita y la matriz de distancias, la energía es su coste total (incluida la vuelta de la última ciudad a la primera) y un vecino se obtiene invirtiendo el orden de las ciudades entre dos posiciones aleatorias (`cambia_tour`). Con $50$ ciudades al azar, se parte de una ruta aleatoria, que es muy mala, y se aplica `SA` con un enfriamiento lento.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c74d57a59891",
+  "huella": "b40703204c13",
   "revisado": true
  },
  "optimizacion.restricciones_duras_blandas": {
   "texto": "Cuando las variables independientes de la función objetivo están sujetas a restricciones, de forma parecida a lo que ocurre en los CSP, estas pueden ser de dos tipos. Las duras deben satisfacerse obligatoriamente: una solución que no las cumpla no se admite. Las blandas, en cambio, admiten soluciones que no las verifiquen, pero cada incumplimiento penaliza la función objetivo, y el valor de la penalización suele ir en función de la medida en que no se satisfagan. Así, en un problema de minimización, violar una restricción blanda empeora el valor de la solución sin descartarla.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2c74d57a59891d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
+  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2b40703204c13d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
   "revisado": true
  },
  "optimizacion.rmsprop": {
@@ -3245,14 +3245,14 @@
   "texto": "Inspirado en el recocido de metales, donde un enfriamiento controlado lleva a un estado final mejor, este algoritmo estocástico genera en cada paso un único vecino $s_1$ al azar del estado actual $s_0$ y calcula $\\Delta E = E(s_1) - E(s_0)$. Si $\\Delta E < 0$, lo acepta siempre; si no, lo acepta con probabilidad $e^{-\\Delta E/T}$. A cada temperatura se hacen $N$ intentos, después $T \\leftarrow T\\cdot\\gamma$ con $\\gamma < 1$, y se para cuando $T \\le \\epsilon$. Aceptar a veces estados peores le permite escapar de los óptimos locales en los que se queda un algoritmo voraz como el ascenso de colinas. En `Opt.jl` es `SA`, que devuelve el mejor estado encontrado y su energía. Por ejemplo, en las $N$ reinas el estado da la fila de cada reina, un vecino cambia una reina de fila al azar y la energía es el número de amenazas.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "c74d57a59891",
+  "huella": "b40703204c13",
   "revisado": true
  },
  "optimizacion.tipos_optimizacion": {
   "texto": "El problema general es minimizar una función $f:X\\to\\mathbb{R}$, es decir, hallar $\\theta^* = \\arg\\min_{\\theta\\in X} f(\\theta)$, y los métodos se clasifican, entre otros criterios, según el tipo de variables de la función objetivo ($\\theta$). En la optimización discreta, las variables solo toman valores de un conjunto finito o, como mucho, de un conjunto disperso de valores, similar a los números naturales. En la continua, las variables son continuas, lo que puede permitir métodos específicos, por ejemplo basados en derivadas. En la mixta, unas variables son discretas y otras continuas, lo que hace el problema más complejo y exige métodos especializados.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2c74d57a59891d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
+  "huella": "85540781a09579778326911bd622e05d96e9538f08fff7a2b40703204c13d24186f6ea05c535fa3549a7dd94ac4face24822274bbc5b8bee7199faeb4e193ae412d6dd2a04f03586a4cbc12845f5fb5ec6ea5607a2f5ec50323fb4c96632bbd3ec303732d705491e451e9114a8ae28523094be99a443dddf",
   "revisado": true
  },
  "planificacion.accion_relevante": {

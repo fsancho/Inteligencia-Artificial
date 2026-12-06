@@ -74,13 +74,13 @@ Un modelo de lenguaje no trabaja con letras ni con palabras, sino con **tokens**
 !!!def:#modelo-lenguaje Modelo de lenguaje autorregresivo
    Un **modelo de lenguaje** asigna una probabilidad a cada secuencia de tokens. Un modelo **autorregresivo** lo hace descomponiéndola, con la regla de la cadena, en la probabilidad de cada token dados los anteriores:
    $$p(x_1, \dots, x_n) = \prod_{t=1}^{n} p(x_t \mid x_1, \dots, x_{t-1})$$
-   Para **generar** texto, se parte de un texto inicial (el *prompt*) y se repite: calcular la distribución $p(x_t \mid x_{<t})$ del token siguiente, **elegir** un token de esa distribución, añadirlo al texto.
+   Para **generar** texto, se parte de un texto inicial (el *prompt*) y se repite: calcular la distribución $p(x_t \mid x_{ < t})$ del token siguiente, **elegir** un token de esa distribución, añadirlo al texto.
 
 Todo lo que hace un LLM, desde responder una pregunta hasta pedir una herramienta, es repetir ese paso: **predecir el siguiente token**. No hay un módulo de razonamiento ni una base de datos de hechos aparte; si el modelo "sabe" que París es la capital de Francia es porque, tras "La capital de Francia es", el token más probable es "París".
 
 ### Un LLM de juguete
 
-Podemos construir un modelo de lenguaje con lo que ya sabemos. Las [cadenas de Markov](../Razonamiento_Probabilistico/index.html#razonar_en_el_tiempo/cadenas_de_markov) del capítulo de Razonamiento Probabilístico describen secuencias en las que el estado siguiente solo depende del actual. Si el "estado" son las **últimas $k$ palabras**, una cadena de Markov es un modelo de lenguaje: $p(x_t \mid x_{<t}) \approx p(x_t \mid x_{t-k}, \dots, x_{t-1})$, y esas probabilidades se estiman **contando**, en un texto de entrenamiento, qué palabra sigue a cada secuencia de $k$ palabras ^[Es la idea con la que Claude Shannon inauguró la teoría de la información: en *A Mathematical Theory of Communication* [@shannon1948] generó a mano frases "en inglés" eligiendo cada palabra según la anterior, con un libro abierto al azar como fuente de estadísticas. Los modelos de $n$-gramas, que son esto mismo con técnicas para las secuencias no vistas, fueron la base del reconocimiento de voz y de la traducción automática hasta la década de 2010.].
+Podemos construir un modelo de lenguaje con lo que ya sabemos. Las [cadenas de Markov](../Razonamiento_Probabilistico/index.html#razonar_en_el_tiempo/cadenas_de_markov) del capítulo de Razonamiento Probabilístico describen secuencias en las que el estado siguiente solo depende del actual. Si el "estado" son las **últimas $k$ palabras**, una cadena de Markov es un modelo de lenguaje: $p(x_t \mid x_{ < t}) \approx p(x_t \mid x_{t-k}, \dots, x_{t-1})$, y esas probabilidades se estiman **contando**, en un texto de entrenamiento, qué palabra sigue a cada secuencia de $k$ palabras ^[Es la idea con la que Claude Shannon inauguró la teoría de la información: en *A Mathematical Theory of Communication* [@shannon1948] generó a mano frases "en inglés" eligiendo cada palabra según la anterior, con un libro abierto al azar como fuente de estadísticas. Los modelos de $n$-gramas, que son esto mismo con técnicas para las secuencias no vistas, fueron la base del reconocimiento de voz y de la traducción automática hasta la década de 2010.].
 
 `ModeloMarkov(texto; orden = k)` hace exactamente eso, con palabras y signos de puntuación como tokens. Lo entrenamos con el texto de los cuatro primeros capítulos de esta parte (unos $37\,000$ tokens, contando los signos de puntuación, sin el código ni las fórmulas).
 
@@ -161,7 +161,7 @@ Nuestro modelo de juguete solo tiene en cuenta las dos últimas palabras: su **v
    end
    ~~~~
 
-Un LLM resuelve los dos problemas a la vez. En lugar de contar, **aprende** una función $p(x_t \mid x_{<t})$ con una red neuronal, en la que cada token se representa por un vector (su *embedding*, como los de Word2Vec) y en la que contextos parecidos dan predicciones parecidas aunque no compartan palabras: así generaliza. Y gracias al mecanismo de **atención** puede tener en cuenta **todo** el contexto, no solo los últimos tokens.
+Un LLM resuelve los dos problemas a la vez. En lugar de contar, **aprende** una función $p(x_t \mid x_{ < t})$ con una red neuronal, en la que cada token se representa por un vector (su *embedding*, como los de Word2Vec) y en la que contextos parecidos dan predicciones parecidas aunque no compartan palabras: así generaliza. Y gracias al mecanismo de **atención** puede tener en cuenta **todo** el contexto, no solo los últimos tokens.
 
 !!!def:#ventana Ventana de contexto
    La **ventana de contexto** de un modelo de lenguaje es el número máximo de tokens que puede tener en cuenta a la vez: el texto de entrada más el que genera. Lo que no cabe en la ventana, para el modelo, **no existe**.

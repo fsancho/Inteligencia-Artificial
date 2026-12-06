@@ -157,6 +157,32 @@
             span.innerHTML = enTexto ? trozos.join('; ') : '(' + trozos.join('; ') + ')';
         });
         document.querySelectorAll('.referencias').forEach(function (div) { lista(div, R, citadas); });
+        formulasEn(document.querySelectorAll('.referencias li'));
+    }
+
+    // Las listas llegan DESPUÉS del primer dibujo de MathJax (el registro se carga aparte): los títulos con fórmulas
+    // («subgroups of $\mathrm{PSL}(2,\mathbb C)$») se dibujan aquí, como en cursos.js; sin MathJax en la página, sin los $.
+    function formulasEn(nodos) {
+        var con = Array.prototype.filter.call(nodos, function (n) { return /\$[^$]+\$/.test(n.textContent); });
+        if (!con.length) { return; }
+        var textos = function (n, cambio) {
+            var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), t;
+            while ((t = w.nextNode())) { t.nodeValue = t.nodeValue.replace(/\$([^$]+)\$/g, cambio); }
+        };
+        if (!window.MathJax) {
+            con.forEach(function (n) { textos(n, function (_, f) { return f.replace(/\\[A-Za-z]+\s*/g, '').replace(/[{}]/g, ''); }); });
+            return;
+        }
+        con.forEach(function (n) { textos(n, function (_, f) { return '\\(' + f + '\\)'; }); });
+        var inicio = Date.now();
+        (function esperar() {                 // (window.MathJax puede ser aún solo su configuración, mientras se descarga)
+            var M = window.MathJax;
+            if (M && M.startup && M.startup.promise) {
+                M.startup.promise.then(function () { return M.typesetPromise(con); }).catch(function () {});
+            } else if (Date.now() - inicio < 30000) {
+                setTimeout(esperar, 100);
+            }
+        })();
     }
 
     function orden(R) {

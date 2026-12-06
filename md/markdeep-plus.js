@@ -949,4 +949,10 @@ function trasDibujar(fn) {
     }
     window.libroTrasDibujar.push(fn);
 }
+
+// La señal para MathJax (su configuración, en markdeep2.min.js, espera a window.libroPaginaLista): cuando el
+// despachador ha llamado a TODAS las funciones apuntadas (las de los scripts que se registran después, también: el
+// setTimeout corre al acabar la vuelta entera). Si MathJax dibujaba antes, los retoques de esos scripts (numerar,
+// mover notas, plegar...) dejaban fórmulas sin dibujar o con las extensiones a medias (\boldsymbol en rojo).
+trasDibujar(function () { setTimeout(function () { window.libroPaginaLista = true; }, 0); });
 })();

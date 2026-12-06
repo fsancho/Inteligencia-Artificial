@@ -9,7 +9,7 @@
  },
  "edicion": "2026-27 (códice: cada curso académico se marca con una etiqueta de git)",
  "web": "https://fsancho.github.io/Inteligencia-Artificial/",
- "generado": "2026-11-30",
+ "generado": "2026-12-06",
  "idioma": "es",
  "portal": {
   "area": [
@@ -159,7 +159,7 @@
   },
   {
    "id": "fundamentos_ml",
-   "titulo": "Fundamentos Teóricos de ML",
+   "titulo": "Fundamentos Teóricos",
    "bloque": "b2",
    "numero": "12",
    "pagina": "Temas/Fundamentos_de_ML/index.html",
@@ -223,7 +223,7 @@
   },
   {
    "id": "redes",
-   "titulo": "Redes Neuronales Feed-Forward",
+   "titulo": "RN Feed-Forward",
    "bloque": "b2",
    "numero": "20",
    "pagina": "Temas/Redes_Feed_Forward/index.html",
@@ -231,7 +231,7 @@
   },
   {
    "id": "cnn",
-   "titulo": "Redes Neuronales Convolucionales",
+   "titulo": "RN Convolucionales",
    "bloque": "b2",
    "numero": "21",
    "pagina": "Temas/Redes_Convolucionales/index.html",
@@ -239,7 +239,7 @@
   },
   {
    "id": "generativas",
-   "titulo": "Redes Neuronales Generativas",
+   "titulo": "RN Generativas",
    "bloque": "b2",
    "numero": "22",
    "pagina": "Temas/Redes_Generativas/index.html",

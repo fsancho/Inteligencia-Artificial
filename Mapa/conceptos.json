@@ -125,7 +125,7 @@
   },
   {
    "id": "fundamentos_ml",
-   "titulo": "Fundamentos Teóricos de ML",
+   "titulo": "Fundamentos Teóricos",
    "bloque": "b2",
    "numero": "12",
    "orden": 12,
@@ -189,7 +189,7 @@
   },
   {
    "id": "redes",
-   "titulo": "Redes Neuronales Feed-Forward",
+   "titulo": "RN Feed-Forward",
    "bloque": "b2",
    "numero": "20",
    "orden": 20,
@@ -197,7 +197,7 @@
   },
   {
    "id": "cnn",
-   "titulo": "Redes Neuronales Convolucionales",
+   "titulo": "RN Convolucionales",
    "bloque": "b2",
    "numero": "21",
    "orden": 21,
@@ -205,7 +205,7 @@
   },
   {
    "id": "generativas",
-   "titulo": "Redes Neuronales Generativas",
+   "titulo": "RN Generativas",
    "bloque": "b2",
    "numero": "22",
    "orden": 22,

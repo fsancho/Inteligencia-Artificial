@@ -596,13 +596,13 @@ y en ese caso, $\frac{\partial y_{mn}}{\partial x_{ij}} = W_{i - (m-1)s,\; j - (
 
      $$\boxed{\;\delta_x = \tilde\delta_y * W = \tilde\delta_y \star W^{\perp}\;}$$
 
-    donde $\tilde\delta_y$ es $\delta_y$ rellenado con $k-1$ filas y columnas de ceros por cada lado (con stride $s>1$, también con $s-1$ ceros entre cada dos valores), $W^{\perp}_{pq} = W_{k-p+1,\; k-q+1}$ es el kernel rotado $180°$, y $*$ denota la convolución (con reflejo) de la [[#def_conv]].
+    donde $\tilde\delta_y$ es $\delta_y$ rellenado con $k-1$ filas y columnas de ceros por cada lado (con stride $s > 1$, también con $s-1$ ceros entre cada dos valores), $W^{\perp}_{pq} = W_{k-p+1,\; k-q+1}$ es el kernel rotado $180°$, y $*$ denota la convolución (con reflejo) de la [[#def_conv]].
 
     El gradiente con respecto a los **pesos** del kernel es la **correlación cruzada** de la entrada con el gradiente saliente:
 
      $$\boxed{\;\delta_W = x \star \delta_y\;}$$
 
-    (la entrada, ya rellenada si hay padding, hace de imagen y $\delta_y$ de kernel; con $s>1$, $\delta_y$ dilatado con $s-1$ ceros entre cada dos valores), es decir, $\delta_W$ se calcula aplicando a cada posición del kernel la suma de productos entre $\delta_y$ y la ventana correspondiente de $x$.
+    (la entrada, ya rellenada si hay padding, hace de imagen y $\delta_y$ de kernel; con $s > 1$, $\delta_y$ dilatado con $s-1$ ceros entre cada dos valores), es decir, $\delta_W$ se calcula aplicando a cada posición del kernel la suma de productos entre $\delta_y$ y la ventana correspondiente de $x$.
 
 !!!note
     Observa la asimetría: para el gradiente respecto a la *entrada* se usa la convolución **con** reflejo ($*$), y para el gradiente respecto a los *pesos* se usa la correlación cruzada **sin** reflejo ($\star$). Esto no es arbitrario: es una consecuencia directa de la definición de convolución como correlación cruzada con reflejo. Si en el feed-forward usamos correlación cruzada ($\star$), en el backward respecto a la entrada usamos la convolución con reflejo ($*$) del gradiente rellenado, que es la operación _traspuesta_ de la del paso hacia delante (no su inversa).
