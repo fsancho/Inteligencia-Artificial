@@ -147,9 +147,43 @@
             });
             if (ids.indexOf(u.id) < 0) { libro(); return; }
             var corto = curso.corto || C.corto || '';
+            marcarQuitadas((curso.sin_detalle || {})[u.id] || [], corto);
             conOrden(ids, {href: RAIZ + (C.ruta || 'Cursos/' + C.id + '/index.html'), titulo: 'Página del curso ' + corto, num: ''},
                      'Itinerario de ' + corto);
         }).catch(libro);
+    }
+
+    /** Las secciones que el curso QUITA de este capítulo (campo «sin» de curso.json; PLAN.md §4): no se esconden (el
+        códice es de todos y el alumno curioso puede leerlas), se atenúan con un rótulo bajo su título, y su entrada del
+        índice lateral, también. Markdeep envuelve cada sección en su elemento (.h2-section, .h3-section), con sus
+        subsecciones dentro: se marca ese envoltorio. */
+    function marcarQuitadas(quitadas, corto) {
+        if (!quitadas.length || document.querySelector('.fuera-del-curso')) { return; }
+        var comparable = function (a) {
+            try { a = decodeURIComponent(a); } catch (e) { /* tal cual */ }
+            return a.toLowerCase().replace(/ /g, '_');
+        };
+        var anclas = quitadas.map(function (q) { return comparable(q.ancla); });
+        var dentro = function (a) {
+            a = comparable(a);
+            return anclas.some(function (q) { return a === q || a.indexOf(q + '/') === 0; });
+        };
+        Array.prototype.forEach.call(document.querySelectorAll('h2 > a.target[name], h3 > a.target[name]'), function (t) {
+            if (anclas.indexOf(comparable(t.getAttribute('name'))) < 0) { return; }
+            var titulo = t.parentElement, seccion = titulo.parentElement;
+            if (!seccion || seccion.closest('.fuera-del-curso')) { return; }        // (ya va dentro de una quitada)
+            seccion.classList.add('fuera-del-curso');
+            var aviso = document.createElement('div');
+            aviso.className = 'aviso-fuera-del-curso';
+            aviso.textContent = 'No entra en ' + (corto || 'tu curso') + ' · puedes leerla igualmente';
+            titulo.after(aviso);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('a[href^="#"]'), function (a) {
+            if (a.closest('#article h2, #article h3') || !dentro(a.getAttribute('href').slice(1))) { return; }
+            a.classList.add('fuera-del-curso-indice');
+            a.title = 'No entra en ' + (corto || 'tu curso');
+        });
+        window.dispatchEvent(new Event('resize'));       // (las notas al margen, a la altura de su llamada otra vez)
     }
 
     /** Dibuja la navegación: una línea discreta arriba (sobre el rótulo del capítulo) y dos tarjetas al final. */
@@ -264,9 +298,13 @@
                     g.unidades.map(function (id) {
                         var u = porId[id];
                         if (!u) { return ''; }
+                        // (las secciones que el curso quita de este capítulo, con su título: «Sin: …»)
+                        var sin = ((C.sin_detalle || {})[id] || []).map(function (q) { return textoPlano(q.titulo); });
                         return '<a class="tarjeta" href="' + esc(RAIZ + u.pagina) + '"><span class="num">' + esc(u.numero) +
                                '</span><span class="tit">' + esc(u.titulo) + '</span><span class="desc">' +
-                               esc(u.descripcion) + '</span></a>';
+                               esc(u.descripcion) + '</span>' +
+                               (sin.length ? '<span class="sin-secciones">Sin: ' + esc(sin.join(' · ')) + '</span>' : '') +
+                               '</a>';
                     }).join('') + (g.nota ? '<div class="bloque-nota">' + esc(g.nota) + '</div>' : '') + '</div>';
             }).join('') + '</div>';
         // Los itinerarios del catálogo del mapa que recomienda el curso (campo opcional "itinerarios" de curso.json)

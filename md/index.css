@@ -162,6 +162,8 @@ html.portada .portada-sub { margin-top: .4em; }
 .lecturas .tarjeta { margin-bottom: 0; background: #fafbfc; }
 .lecturas .tarjeta .num { color: color-mix(in srgb, var(--acento, #1d3a5f) 60%, white); font-size: 1.3em; }
 .tarjeta .rel { font-size: .75em; color: var(--acento); margin-top: .15em; }
+/* (en la página de un curso: las secciones que el curso quita de ese capítulo, campo «sin» de curso.json) */
+.tarjeta .sin-secciones { grid-column: 2; font-size: .75em; color: #8a5a12; margin-top: .2em; line-height: 1.3; text-align: left; }
 .lecturas-intro { text-align: center; color: #888; font-style: italic; font-size: .92em; margin: -.4em 0 1em; }
 
 

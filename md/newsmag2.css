@@ -310,6 +310,7 @@ img {
    ===================================================================== */
 
 .md .note, .md .warn, .md .def, .md .alg, .md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .note-right,
+.md .principio, .md .observacion,
 .md .ejemplo, .md .demo, .md .att, .md .code, .md .ejercicio, .md .avanzado {
     position: relative;
     margin: 1rem 0;
@@ -325,7 +326,8 @@ img {
 .md .warn       { --color-bloque: var(--adatencion);  background-color: rgba(255, 145, 0, .15); }
 .md .att        { --color-bloque: var(--adatencion); }
 .md .def        { --color-bloque: var(--addef); }
-.md .teorema, .md .lema, .md .proposicion, .md .corolario { --color-bloque: var(--adteorema); }
+.md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .principio { --color-bloque: var(--adteorema); }
+.md .observacion { --color-bloque: var(--adnote); }
 .md .alg        { --color-bloque: var(--adalgo); }
 .md .ejemplo    { --color-bloque: var(--adejemplo); }
 .md .note-right { --color-bloque: var(--adnoteright); }
@@ -337,6 +339,7 @@ img {
 .md .note > .admonition-title, .md .demo > .admonition-title, .md .att > .admonition-title,
 .md .def > .admonition-title, .md .teorema > .admonition-title, .md .alg > .admonition-title,
 .md .lema > .admonition-title, .md .proposicion > .admonition-title, .md .corolario > .admonition-title,
+.md .principio > .admonition-title, .md .observacion > .admonition-title,
 .md .ejemplo > .admonition-title, .md .note-right > .admonition-title,
 .md .code > .admonition-title, .md .ejercicio > .admonition-title, .md .avanzado > .admonition-title {
     border-color: var(--color-bloque);
@@ -348,7 +351,8 @@ img {
    bloque empieza con texto (si empieza con una lista, una fórmula o código, va en su
    propia línea). markdeep-plus.js parte el título en .bloque-etiqueta y .bloque-nombre.
    Los teoremas, en cursiva, como en los libros de matemáticas. */
-.md .def, .md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .alg, .md .ejemplo, .md .demo,
+.md .def, .md .teorema, .md .lema, .md .proposicion, .md .corolario, .md .principio, .md .observacion, .md .alg, .md .ejemplo,
+.md .demo,
 .md .ejercicio:has(> .admonition-title > .bloque-etiqueta) {
     background: none;
     border-radius: 0;
@@ -357,7 +361,8 @@ img {
     margin: 1.4rem 0;
 }
 .md .def       { --color-bloque: rgba(170, 40, 40, .55); }
-.md :is(.teorema, .lema, .proposicion, .corolario) { --color-bloque: rgba(40, 60, 170, .55); }
+.md :is(.teorema, .lema, .proposicion, .corolario, .principio) { --color-bloque: rgba(40, 60, 170, .55); }
+.md .observacion { --color-bloque: rgba(2, 119, 189, .45); }
 .md .alg       { --color-bloque: rgba(60, 60, 60, .45); }
 .md .ejemplo   { --color-bloque: rgba(40, 140, 40, .5); }
 .md .demo      { --color-bloque: rgba(120, 120, 120, .35); }
@@ -377,7 +382,7 @@ img {
 .md .ejercicio .bloque-etiqueta { color: var(--acento); }
 .md .ejercicio .bloque-nombre strong { font-weight: inherit; }
 
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title {
     border: none;
     margin: 0 0 .3em;
     padding: 0;
@@ -385,9 +390,9 @@ img {
     font-weight: normal;
     background: none;
 }
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) .bloque-etiqueta { font-weight: bold; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) .bloque-etiqueta { font-weight: bold; }
 /* el punto final del título (en la demostración, «Demostración.» en negrita, como las demás etiquetas) */
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title::after { content: "."; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title::after { content: "."; }
 /* (también si el autor escribe el título, «!!!demo: Demostración»; el :is, para igualar la especificidad de la regla
    general de los títulos de arriba, que los pone en letra normal) */
 .md .demo:is(.demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title { font-weight: bold; }
@@ -399,23 +404,23 @@ img {
 .md .demo .fin-demo-solo { margin: 0; }
 
 /* El párrafo vacío que markdeep pone tras el título sobra */
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty { display: none; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty { display: none; }
 /* Título en línea con el primer párrafo, si el bloque empieza con uno */
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)):has(> .admonition-title + p:empty + p:not(:empty)) > .admonition-title {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)):has(> .admonition-title + p:empty + p:not(:empty)) > .admonition-title {
     display: inline;
     margin: 0 .35em 0 0;
 }
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) {
     display: inline;
 }
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) + * {
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > .admonition-title + p:empty + p:not(:empty) + * {
     margin-top: .8em;
 }
-.md :is(.def, .teorema, .lema, .proposicion, .corolario, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > :last-child { margin-bottom: 0; }
+.md :is(.def, .teorema, .lema, .proposicion, .corolario, .principio, .observacion, .alg, .ejemplo, .demo, .ejercicio:has(> .admonition-title > .bloque-etiqueta)) > :last-child { margin-bottom: 0; }
 
-/* Teoremas (y lemas, proposiciones y corolarios) en cursiva (las fórmulas y el código, no) */
-.md :is(.teorema, .lema, .proposicion, .corolario) > :not(.admonition-title) { font-style: italic; }
-.md :is(.teorema, .lema, .proposicion, .corolario) :is(code, mjx-container) { font-style: normal; }
+/* Teoremas (y lemas, proposiciones y corolarios, y principios) en cursiva (las fórmulas y el código, no) */
+.md :is(.teorema, .lema, .proposicion, .corolario, .principio) > :not(.admonition-title) { font-style: italic; }
+.md :is(.teorema, .lema, .proposicion, .corolario, .principio) :is(code, mjx-container) { font-style: normal; }
 
 /* ---- Recuadros (note, att, warn, avanzado, note-right, code, ejercicio) ----
    Lo que acompaña al texto (notas, avisos, código, ejercicios), en recuadros suaves para
@@ -581,6 +586,40 @@ img {
         background-color: color-mix(in srgb, var(--acento, #1d3a5f) 4%, transparent);
     }
 }
+
+/* Una sección AVANZADA («## Título {avanzado}»; markdeep-plus deja un <span class="nivel-avanzado"> vacío): una
+   etiqueta discreta junto al título, también en los índices que lo copian. El texto lo pone el CSS (::after), así que
+   no entra en el título que leen las anclas y el mapa. Un códice la cambia con --texto-avanzado y --color-avanzado. */
+.md .nivel-avanzado::after {
+    content: var(--texto-avanzado, "avanzado");
+    display: inline-block;
+    margin-left: .55em;
+    padding: .08em .5em .1em;
+    border: 1px solid currentColor;
+    border-radius: 1em;
+    color: var(--color-avanzado, #8a5a12);
+    font: 600 .5em/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    vertical-align: .35em;
+    opacity: .85;
+}
+
+/* Una sección que el CURSO del lector quita de este capítulo (md/cursos.js, campo «sin» de curso.json): atenuada, con un
+   rótulo bajo su título, y su entrada del índice lateral, también. No se esconde: se puede leer igualmente. */
+.md .fuera-del-curso > :not(h2):not(h3):not(.aviso-fuera-del-curso) { opacity: .5; transition: opacity .2s; }
+.md .fuera-del-curso:hover > :not(h2):not(h3):not(.aviso-fuera-del-curso) { opacity: .85; }
+.md .fuera-del-curso > h2, .md .fuera-del-curso > h3 { opacity: .7; }
+.md .aviso-fuera-del-curso {
+    display: inline-block;
+    margin: -.3em 0 .6em;
+    padding: .15em .7em;
+    border-radius: 1em;
+    background: color-mix(in srgb, var(--color-avanzado, #8a5a12) 10%, transparent);
+    color: var(--color-avanzado, #8a5a12);
+    font: .78em/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.fuera-del-curso-indice { opacity: .5; }
 
 
 /* =====================================================================
@@ -780,6 +819,9 @@ code:not(pre code) {
     padding: .45em .9em .35em;
     vertical-align: bottom;
 }
+/* Una tabla sin cabecera (markdeep la exige: `|  |  |` vacía antes de la raya; markdeep-plus.js marca la fila): no se ve,
+   y la raya gruesa de arriba queda sola */
+.md table tr.sin-cabecera { display: none; }
 .md table.table td {
     border: none;
     padding: .3em .9em;

@@ -31,7 +31,9 @@
    Se cambia por la llamada y la nota se escribe como bloque !!!side al acabar
    el párrafo (o el bloque !!! o la lista en la que está, que no se parten).
    También en el título de un bloque (!!!ejercicio:# Logaritmos ^[nota]), igual
-   que $^#$ y $^{#etiqueta}$: la nota sale al acabar el bloque.
+   que $^#$ y $^{#etiqueta}$: la nota sale al acabar el bloque. Y en el título
+   de una sección (## Título ^[nota]): la nota, a su altura; el ancla de la
+   sección y los índices, sin el número de la llamada.
 
    Colocación: en pantallas anchas, cada nota sale del texto y se coloca en la
    columna de notas a la altura de su llamada, sin solaparse con la anterior
@@ -107,6 +109,8 @@ function procesar() {
         lema: 'Lema',
         proposicion: 'Proposición',
         corolario: 'Corolario',
+        principio: 'Principio',
+        observacion: 'Observación',
         alg: 'Algoritmo',
         demo: 'Demostración',
         note: 'Nota',
@@ -118,7 +122,8 @@ function procesar() {
 
     // Tipos que son ENUNCIADOS FORMALES: su título numerado se escribe como en los libros
     // (ver la sección 7 de newsmag2.css), no como «Definición 4: Satisfactibilidad»
-    var FORMALES = { def: 1, teorema: 1, lema: 1, proposicion: 1, corolario: 1, alg: 1, ejemplo: 1, demo: 1 };
+    var FORMALES = { def: 1, teorema: 1, lema: 1, proposicion: 1, corolario: 1, principio: 1, observacion: 1, alg: 1,
+                     ejemplo: 1, demo: 1 };
     // Una página puede añadir otros: markdeepPlusOptions = {formales: ['ejercicio']} (la hoja de
     // ejercicios: «Ej. 3 (Título).» en línea con el enunciado, sin caja)
     (opciones.formales || []).forEach(function (t) { FORMALES[String(t).toLowerCase()] = 1; });
@@ -133,6 +138,7 @@ function procesar() {
     var RE_BLOQUE    = new RegExp('^!!![ \\t]*([A-Za-z][\\w-]*)[ \\t]*:[ \\t]*#(' + ETIQ + ')?[ \\t]*(.*)$');
     var RE_DEMO      = /^([ \t]*)!!![ \t]*(demo)[ \t]*:?[ \t]*$/i;
     var RE_TITULO    = /^(#{1,6})[ \t]+\S/;
+    var RE_AVANZADO  = /[ \t]*\{avanzad[oa]\}[ \t]*$/i;     // la marca de nivel al final de un título
     var RE_VALLA     = /^[ \t]*(~{3,}|`{3,})/;
     // (con los espacios de delante: la llamada va pegada a la palabra)
     var RE_NOTA_ULT  = /[ \t]*\$\^\{?#\}?\$/g;
@@ -525,6 +531,21 @@ function procesar() {
                 seccion[nivel]++;
                 for (var j = nivel + 1; j < seccion.length; j++) { seccion[j] = 0; }
                 if (opciones.reiniciar && nivel <= opciones.reiniciar) { contadores = {}; }
+                // (una sección AVANZADA, «## Título {avanzado}» —PLAN.md §4—: la marca sale del texto y queda un <span>
+                // VACÍO, que no cambia el ancla —como la llamada de una nota—; la etiqueta la pone el CSS, con ::after,
+                // así que tampoco entra en el texto que leen el índice, las anclas o el mapa)
+                if (RE_AVANZADO.test(linea)) {
+                    linea = linea.replace(RE_AVANZADO, '') +
+                            ' <span class="nivel-avanzado" title="Sección avanzada: se puede dejar para una segunda lectura"></span>';
+                }
+                // (una nota en el título de una sección, «## Título ^[nota]», como en el texto: la llamada en el
+                // título y la nota al margen, a su altura. La llamada, vacía: markdeep hace el ancla de la sección con
+                // el texto del título, y con el número dentro cambiaba («…objetivo1…»); lo pone llamadasDeTitulos, al
+                // acabar, solo en el título, no en los índices que lo copian)
+                if (linea.indexOf('^[') >= 0) {
+                    linea = notasEnLinea(linea, false).replace(/(<sup class="nota-llamada" data-nota="\d+")>([^<]*)<\/sup>/g,
+                                                               '$1 data-numero="$2"></sup>');
+                }
                 return antes + linea;
             }
             // Una demostración sin título («!!!demo» o «!!!demo:»): «Demostración.», en negrita, como en los libros
@@ -949,6 +970,26 @@ function trasDibujar(fn) {
     }
     window.libroTrasDibujar.push(fn);
 }
+
+// Las llamadas de las notas de un título (vacías, con su número en data-numero: ver la pasada 1): el número, en el
+// título; en los índices que copian el título (el del lado, el de la página), fuera.
+trasDibujar(function llamadasDeTitulos() {
+    document.querySelectorAll('sup.nota-llamada[data-numero]').forEach(function (s) {
+        if (s.closest('h1, h2, h3, h4, h5, h6') && !s.closest('.tocTitle')) { s.textContent = s.getAttribute('data-numero'); }
+        else { s.remove(); }
+    });
+});
+
+// Una tabla sin cabecera: markdeep la exige, así que se escribe vacía (`|  |  |` antes de la raya, como hace el
+// importador de LaTeX con un tabular sin rayas); esa fila no se ve (clase «sin-cabecera», en newsmag2.css).
+trasDibujar(function () {
+    document.querySelectorAll('table tr').forEach(function (tr) {
+        var th = tr.querySelectorAll(':scope > th');
+        if (th.length && Array.prototype.every.call(th, function (c) { return !c.textContent.trim(); })) {
+            tr.classList.add('sin-cabecera');
+        }
+    });
+});
 
 // La señal para MathJax (su configuración, en markdeep2.min.js, espera a window.libroPaginaLista): cuando el
 // despachador ha llamado a TODAS las funciones apuntadas (las de los scripts que se registran después, también: el

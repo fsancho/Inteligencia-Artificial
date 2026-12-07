@@ -959,139 +959,6 @@
   "alt": "Figura [fig-sistemas]: Una explicación informal de cómo ver un LLM como una gigantesca memoria externa no verídica que actúa como un pseudo-Sistema 1. N. del T.: a la izquierda, el Sistema 2 (deliberativo: razonamiento a partir de primeros principios) y el Sistema 1 (reflejo: conocimiento obtenido directamente del entorno o compilado desde el Sistema 2 por memorización), ambos fruto de la evolución; del Sistema 1 al 2 suben regularidades de orden superior, como los modelos del mundo. A la derecha, el LLM (reflejo: «conocimiento» obtenido directamente de las huellas digitales de la humanidad, con el preentrenamiento sobre la web, o mediante ajuste fino con datos de una tarea concreta), sobre la arquitectura Transformer de Vaswani y otros.",
   "existe": true
  },
- "Temas/Instalar_Julia/img/pkg_grafo_dependencias.png": {
-  "tipo": "diagrama",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (grafo de dependencias de MacroTools según el Manifest.toml de la guía; externo en azul, estándar en rojo). Sustituye a img/graphviz.png.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Instalar_Julia/index.html"
-  ],
-  "contexto": [
-   "Podemos ver el grafo de dependencias que Pkg resolvió en el `Manifest.toml`, si nos fijamos en los campos `deps`: ![](img/pkg_grafo_dependencias.png width=55%) !!!side:#"
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_loglog_latex.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (solo Plots; LaTeX de GR). Sustituye a img/plot_28.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_loglog_latex.png) ## Cambiando el Tipo de Serie: Gráficos de dispersión"
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_normal.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (densidad de N(3, 5) por su fórmula, sin Distributions). Sustituye a img/plot_57.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_normal.png) Las recetas de tipos son una forma muy cómoda de graficar un tipo especializado que no requiere más intervención."
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_tabla_dispersion.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl. Sustituye a img/plot_56.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_tabla_dispersion.png) ### Uso de una receta tipo"
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_tabla_lineas.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (equivale a @df df plot(:a, [:b :c]) sin StatsPlots). Sustituye a img/plot_55.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_tabla_lineas.png) No hay mucho más que hacer, todos los comandos de antes (atributos, tipos de series, etc.) seguirán funcionando con estos datos:"
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_violin.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (violín dibujado a mano con núcleos gaussianos, sin StatsPlots). Sustituye a img/plot_58.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_violin.png) Podemos añadir un `boxplot` encima utilizando los mismos comandos de mutación que antes:"
-  ],
-  "alt": "",
-  "existe": true
- },
- "Temas/Graficos_con_Plots/img/plots_violin_caja.png": {
-  "tipo": "grafica",
-  "origen": "propia",
-  "autor": "Fernando Sancho Caparrini",
-  "fuente": "",
-  "licencia": "CC BY-NC-SA 4.0",
-  "accion": "mantener",
-  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (violín + diagrama de caja a mano). Sustituye a img/plot_59.svg.",
-  "propuesta": {},
-  "revisado": true,
-  "paginas": [
-   "Temas/Graficos_con_Plots/index.html"
-  ],
-  "contexto": [
-   "``` ![](img/plots_violin_caja.png) ## Cosas adicionales"
-  ],
-  "alt": "",
-  "existe": true
- },
  "Temas/Arboles_de_Decision/img/entropia_binaria.png": {
   "tipo": "grafica",
   "origen": "propia",
@@ -1382,7 +1249,7 @@
    "Temas/Clustering/index.html"
   ],
   "contexto": [
-   "$$ E(P,\\varepsilon)=\\{P'\\in D:\\ d(P,P')<\\varepsilon\\} $$ ![Con $MinPts = 4$: los puntos rojos (como $A$) son puntos núcleo, con al menos $4$ puntos en su entorno; $B$ y $C$ no lo son, pero están en el entorno de uno, así que son puntos frontera del mismo cluster; $N$ es ruido.](./img/dbscan2.png width=300px) ![](img/dbscan_pasos.gif align=right width=300px)Esencialmente, el algoritmo comienza por "
+   "$$ E(P,\\varepsilon)=\\{P'\\in D:\\ d(P,P') < \\varepsilon\\} $$ ![Con $MinPts = 4$: los puntos rojos (como $A$) son puntos núcleo, con al menos $4$ puntos en su entorno; $B$ y $C$ no lo son, pero están en el entorno de uno, así que son puntos frontera del mismo cluster; $N$ es ruido.](./img/dbscan2.png width=300px) ![](img/dbscan_pasos.gif align=right width=300px)Esencialmente, el algoritmo comienza po"
   ],
   "alt": "Con $MinPts = 4$: los puntos rojos (como $A$) son puntos núcleo, con al menos $4$ puntos en su entorno; $B$ y $C$ no lo son, pero están en el entorno de uno, así que son puntos frontera del mismo cluster; $N$ es ruido.",
   "existe": true
@@ -2034,6 +1901,120 @@
   "alt": "Figura [tipos_problemas]: Regresión (predecir un número), clasificación binaria y clasificación multiclase (las tres especies de iris, según el tamaño de sus pétalos).",
   "existe": true
  },
+ "Temas/Graficos_con_Plots/img/plots_loglog_latex.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (solo Plots; LaTeX de GR). Sustituye a img/plot_28.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_loglog_latex.png) ## Cambiando el Tipo de Serie: Gráficos de dispersión"
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Graficos_con_Plots/img/plots_normal.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (densidad de N(3, 5) por su fórmula, sin Distributions). Sustituye a img/plot_57.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_normal.png) Las recetas de tipos son una forma muy cómoda de graficar un tipo especializado que no requiere más intervención."
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Graficos_con_Plots/img/plots_tabla_dispersion.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl. Sustituye a img/plot_56.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_tabla_dispersion.png) ### Uso de una receta tipo"
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Graficos_con_Plots/img/plots_tabla_lineas.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (equivale a @df df plot(:a, [:b :c]) sin StatsPlots). Sustituye a img/plot_55.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_tabla_lineas.png) No hay mucho más que hacer, todos los comandos de antes (atributos, tipos de series, etc.) seguirán funcionando con estos datos:"
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Graficos_con_Plots/img/plots_violin.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (violín dibujado a mano con núcleos gaussianos, sin StatsPlots). Sustituye a img/plot_58.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_violin.png) Podemos añadir un `boxplot` encima utilizando los mismos comandos de mutación que antes:"
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Graficos_con_Plots/img/plots_violin_caja.png": {
+  "tipo": "grafica",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (violín + diagrama de caja a mano). Sustituye a img/plot_59.svg.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Graficos_con_Plots/index.html"
+  ],
+  "contexto": [
+   "``` ![](img/plots_violin_caja.png) ## Cosas adicionales"
+  ],
+  "alt": "",
+  "existe": true
+ },
  "Temas/Historia_de_la_IA/img/aprendizaje_frontera.gif": {
   "tipo": "animacion",
   "origen": "propia",
@@ -2551,6 +2532,25 @@
   ],
   "contexto": [
    "!!!side:# La idea es que, al seleccionar la máquina con el límite superior más alto de este intervalo, estamos balanceando la exploración de nuevas máquinas con la explotación de las máquinas que ya han demostrado ser buenas. ![](img/ucb1_carrera.gif align=right width=50%)Al usar esa máquina, el valor medio observado en ella se desplazará a su valor real y su intervalo de confianza se reducirá (ya"
+  ],
+  "alt": "",
+  "existe": true
+ },
+ "Temas/Instalar_Julia/img/pkg_grafo_dependencias.png": {
+  "tipo": "diagrama",
+  "origen": "propia",
+  "autor": "Fernando Sancho Caparrini",
+  "fuente": "",
+  "licencia": "CC BY-NC-SA 4.0",
+  "accion": "mantener",
+  "nota": "Generada con Temas/Graficos_con_Plots/img/figuras.jl (grafo de dependencias de MacroTools según el Manifest.toml de la guía; externo en azul, estándar en rojo). Sustituye a img/graphviz.png.",
+  "propuesta": {},
+  "revisado": true,
+  "paginas": [
+   "Temas/Instalar_Julia/index.html"
+  ],
+  "contexto": [
+   "Podemos ver el grafo de dependencias que Pkg resolvió en el `Manifest.toml`, si nos fijamos en los campos `deps`: ![](img/pkg_grafo_dependencias.png width=55%) !!!side:#"
   ],
   "alt": "",
   "existe": true
@@ -4075,7 +4075,7 @@
    "Cursos/iaic-2026-27/index.html"
   ],
   "contexto": [
-   "</div> !!!alg: Algunos recursos para Julia ![](../../img/logo.svg align=\"right\" width=\"250px\") * [Instalación y Ecosistema de Julia: `juliaup`](../../Julia/Guias/installJulia.html)"
+   "</div> !!!alg: Algunos recursos para Julia ![](../../img/logo.svg align=\"right\" width=\"250px\") * [Instalar Julia, paquetes y entornos](../../Temas/Instalar_Julia/index.html) (apéndice D)"
   ],
   "alt": "",
   "existe": true

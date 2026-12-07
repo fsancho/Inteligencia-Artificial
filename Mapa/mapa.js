@@ -30,7 +30,8 @@
         problema:   { nombre: 'Problema', forma: 'hexagon' },
         propiedad:  { nombre: 'Propiedad', forma: 'triangle' },
         metrica:    { nombre: 'Métrica', forma: 'vee' },
-        idea:       { nombre: 'Idea', forma: 'round-octagon' }
+        idea:       { nombre: 'Idea', forma: 'round-octagon' },
+        herramienta: { nombre: 'Herramienta', forma: 'concave-hexagon' }
     };
 
     const $ = id => document.getElementById(id);
@@ -377,7 +378,8 @@
             'hexagon': '<polygon points="4,1 12,1 15,7 12,13 4,13 1,7"/>',
             'triangle': '<polygon points="8,1 15,13 1,13"/>',
             'vee': '<polygon points="1,1 8,5 15,1 8,13"/>',
-            'round-octagon': '<polygon points="5,1 11,1 15,5 15,9 11,13 5,13 1,9 1,5"/>'
+            'round-octagon': '<polygon points="5,1 11,1 15,5 15,9 11,13 5,13 1,9 1,5"/>',
+            'concave-hexagon': '<polygon points="1,2 15,2 12,7 15,12 1,12 4,7"/>'
         };
         return '<svg width="16" height="14" fill="#bbb" stroke="#666">' + (formas[forma] || formas.ellipse) + '</svg>';
     }
@@ -509,7 +511,7 @@
             const ids = datos.conceptos.filter(c => c.unidad === u.id && visibles.getElementById(c.id).length).map(c => c.id);
             ids.sort((a, b) => nivelDe(a) - nivelDe(b) || datos.conceptos.indexOf(porId[a]) - datos.conceptos.indexOf(porId[b]));
             const filas = Math.max(1, Math.ceil(ids.length / POR_FILA));
-            return { ids, ancho: Math.min(ids.length, POR_FILA) * DX, alto: filas * DY };
+            return { u, ids, ancho: Math.min(ids.length, POR_FILA) * DX, alto: filas * DY };
         });
         // Rejilla de cajas: cada fila de la rejilla tan alta como su caja más alta
         let y = 0;
@@ -519,6 +521,8 @@
             fila.forEach((caja, k) => {
                 const x0 = k * (POR_FILA * DX + MARGEN_X);
                 caja.ids.forEach((id, j) => { pos[id] = { x: x0 + (j % POR_FILA) * DX, y: y + Math.floor(j / POR_FILA) * DY }; });
+                // Una unidad sin conceptos (un prólogo, unas conclusiones) también ocupa su hueco, en el orden del temario
+                if (!caja.ids.length) pos['u:' + caja.u.id] = { x: x0, y };
             });
             y += alto + MARGEN_Y;
         }
