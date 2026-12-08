@@ -74,8 +74,13 @@
           :::tab:Título 2
              contenido
    El bloque termina en la primera línea no vacía con menos de 3 espacios
-   de sangría. Estilo en newsmag2.css (.md .tabs). Funciona con cualquier
-   versión de markdeep.
+   de sangría (más la del propio :::tabs, que puede ir sangrado dentro de un
+   bloque !!!). Estilo en newsmag2.css (.md .tabs). Funciona con cualquier
+   versión de markdeep. Con `:::tabs sincronizadas`, el bloque va SINCRONIZADO:
+   elegir una pestaña (p. ej. «Julia») elige la del mismo título en los demás
+   bloques sincronizados de la página, y el navegador lo recuerda en las demás
+   páginas (para elegir una vez, p. ej., el lenguaje de los fragmentos de
+   código). Sin esa palabra, cada bloque es independiente.
 
    OPCIONES (opcionales, antes de cargar este script):
        <script>markdeepPlusOptions = {
@@ -245,19 +250,29 @@ function procesar() {
     //         contenido
     // Produce el mismo HTML que la antigua versión modificada de markdeep 1.18:
     //   <div class="tabs"> (input radio + label + div.tab-content) por pestaña </div>
-    // El estilo está en newsmag2.css (.md .tabs). El bloque termina en la primera
-    // línea no vacía con menos de 3 espacios de sangría.
-    // El contenido se desangra, para que markdeep lo trate como texto normal
-    // (y los !!! de dentro queden en la columna 0 y se numeren igual).
+    // El estilo está en newsmag2.css (.md .tabs). El bloque puede ir SANGRADO, dentro de un
+    // bloque !!! (un ejemplo, un ejercicio): su sangría, la de `:::tabs`, es la BASE, y el bloque
+    // de pestañas termina en la primera línea no vacía con menos de base + 3 espacios de sangría.
+    // El contenido se desangra hasta la base (en la columna 0 si `:::tabs` lo está), para que
+    // markdeep lo trate como texto normal del bloque en que está (y los !!! de dentro se numeren
+    // igual); el HTML que se escribe lleva también la base delante, para seguir dentro del bloque.
     (function pestanas() {
         var grupo = 0, indice = 0;
-        var enPestanas = false, enPestana = false, sangria = null;
+        var enPestanas = false, enPestana = false, sangria = null, base = '';
         var valla = null, inicioDeLinea = true, ultimoNodo = null;
+        var RE_INICIO = /^([ \t]*):::tabs(?:[ \t]+(sincronizadas))?[ \t]*$/;
 
+        function conBase(html) {
+            return html.split('\n').map(function (l) { return l === '' ? '' : base + l; }).join('\n');
+        }
         function cierre() {
-            var s = (enPestana ? '</div>\n' : '') + '</div>\n\n';
+            var s = conBase((enPestana ? '</div>\n' : '') + '</div>') + '\n\n';
             enPestanas = false; enPestana = false; sangria = null;
             return s;
+        }
+        function abrir(m) {
+            grupo++; indice = 0; enPestanas = true; base = m[1];
+            return base + '<div class="tabs' + (m[2] ? ' sincronizadas' : '') + '">';
         }
 
         nodos.forEach(function (nodo) {
@@ -272,41 +287,37 @@ function procesar() {
             }
             var lineas = texto.split('\n');
             for (var i = 0; i < lineas.length; i++) {
-                var linea = lineas[i];
+                var linea = lineas[i], m;
                 if (!((i > 0) || inicioDeLinea)) { continue; }   // continúa tras una etiqueta HTML
                 if (!enPestanas) {
                     if (RE_VALLA.test(linea)) { valla = valla ? null : linea; continue; }
-                    if (valla === null && /^:::tabs[ \t]*$/.test(linea)) {
-                        grupo++; indice = 0; enPestanas = true;
-                        lineas[i] = '<div class="tabs">';
-                    }
+                    if (valla === null && (m = RE_INICIO.exec(linea))) { lineas[i] = abrir(m); }
                     continue;
                 }
                 var t = /^[ \t]*:::tab:(.*)$/.exec(linea);
                 if (t) {
                     var id = 'mdptabs' + grupo + '-' + indice;
-                    lineas[i] = (enPestana ? '</div>\n' : '') +
+                    lineas[i] = conBase((enPestana ? '</div>\n' : '') +
                         '<input type="radio" name="mdptabs' + grupo + '" id="' + id + '"' +
                         (indice === 0 ? ' checked' : '') + ' />\n' +
                         // (solo se quitan espacios y tabuladores: los &nbsp; de relleno se conservan)
                         '<label for="' + id + '"> **' + t[1].replace(/^[ \t]+|[ \t]+$/g, '') + '** </label>\n' +
-                        '<div class="tab-content" id="' + id + '-content">';
+                        '<div class="tab-content" id="' + id + '-content">');
                     indice++; enPestana = true; sangria = null;
                     continue;
                 }
                 var blancos = /^[ \t]*/.exec(linea)[0].length;
                 var vacia = linea.trim() === '' && i < lineas.length - 1;  // la última puede preceder a una etiqueta
                 if (vacia) { lineas[i] = ''; continue; }
-                if (blancos < 3 && linea.trim() !== '') {
+                if (blancos < base.length + 3 && linea.trim() !== '') {
                     lineas[i] = cierre() + linea;
-                    if (/^:::tabs[ \t]*$/.test(linea)) {          // otro bloque justo después
-                        grupo++; indice = 0; enPestanas = true;
-                        lineas[i] = lineas[i].replace(/:::tabs[ \t]*$/, '<div class="tabs">');
+                    if ((m = RE_INICIO.exec(linea))) {               // otro bloque justo después
+                        lineas[i] = lineas[i].slice(0, lineas[i].length - linea.length) + abrir(m);
                     }
                     continue;
                 }
                 if (sangria === null && linea.trim() !== '') { sangria = blancos; }
-                lineas[i] = linea.slice(Math.min(blancos, sangria === null ? blancos : sangria));
+                lineas[i] = base + linea.slice(Math.min(blancos, sangria === null ? blancos : sangria));
             }
             var nuevo = lineas.join('\n');
             if (nuevo !== texto) { nodo.nodeValue = nuevo; }
@@ -988,6 +999,40 @@ trasDibujar(function () {
         if (th.length && Array.prototype.every.call(th, function (c) { return !c.textContent.trim(); })) {
             tr.classList.add('sin-cabecera');
         }
+    });
+});
+
+// Pestañas SINCRONIZADAS (solo los bloques `:::tabs sincronizadas`: en los demás, unas «Ejemplo 1», «Ejemplo 2»… de
+// bloques distintos no tienen nada que ver): al elegir una pestaña (p. ej. «Julia»), las de los demás bloques
+// sincronizados de la página que tengan otra con ese mismo título pasan también a ella, y el navegador lo recuerda (localStorage) para las demás
+// páginas del códice: el lector elige una vez, por ejemplo, el lenguaje en que quiere ver los fragmentos de código.
+trasDibujar(function pestanasSincronizadas() {
+    var CLAVE = 'codice.pestana';
+    var titulo = function (input) {
+        var l = document.querySelector('label[for="' + input.id + '"]');
+        return l ? l.textContent.trim() : '';
+    };
+    var grupos = Array.prototype.slice.call(document.querySelectorAll('.md .tabs.sincronizadas'));
+    if (grupos.length < 1) { return; }
+    var elegir = function (nombre) {
+        grupos.forEach(function (g) {
+            g.querySelectorAll(':scope > input[type="radio"]').forEach(function (r) {
+                if (!r.checked && titulo(r) === nombre) { r.checked = true; }
+            });
+        });
+    };
+    var guardada = null;
+    try { guardada = localStorage.getItem(CLAVE); } catch (e) { /* sin almacenamiento (file://…) */ }
+    if (guardada) { elegir(guardada); }
+    grupos.forEach(function (g) {
+        g.querySelectorAll(':scope > input[type="radio"]').forEach(function (r) {
+            r.addEventListener('change', function () {
+                if (!r.checked) { return; }
+                var nombre = titulo(r);
+                elegir(nombre);
+                try { localStorage.setItem(CLAVE, nombre); } catch (e) { /* nada */ }
+            });
+        });
     });
 });
 

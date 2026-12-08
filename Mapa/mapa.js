@@ -50,6 +50,7 @@
 
     let datos, cy;
     let porId = {}, unidadPorId = {}, colorUnidad = {};
+    const conConceptos = new Set();     // las unidades que aportan algún concepto (las demás no salen en el mapa)
     let dependientes = {};               // id → [ids de los conceptos que lo tienen como requisito]
     let objetivos = [];                  // conceptos objetivo del itinerario
     let seleccionado = null;
@@ -86,7 +87,7 @@
             const tono = Math.round(360 * i / datos.unidades.length);
             colorUnidad[u.id] = 'hsl(' + tono + ', 55%, ' + (i % 2 ? 62 : 52) + '%)';
         });
-        datos.conceptos.forEach(c => { porId[c.id] = c; dependientes[c.id] = []; });
+        datos.conceptos.forEach(c => { porId[c.id] = c; dependientes[c.id] = []; conConceptos.add(c.unidad); });
         datos.conceptos.forEach(c => (c.requisitos || []).forEach(r => {
             if (porId[r.id]) dependientes[r.id].push(c.id);
         }));
@@ -344,7 +345,8 @@
         const cont = $('unidades');
         cont.innerHTML = '';
         (datos.bloques || [{ id: null, titulo: '' }]).forEach(b => {
-            const unidades = datos.unidades.filter(u => b.id === null || u.bloque === b.id);
+            // (una unidad sin conceptos —un prólogo, unas conclusiones, una que aún no se ha mapeado— no sale en el mapa)
+            const unidades = datos.unidades.filter(u => (b.id === null || u.bloque === b.id) && conConceptos.has(u.id));
             if (!unidades.length) return;
             const div = document.createElement('div');
             div.className = 'bloque-unidades';
@@ -387,7 +389,7 @@
     // ------------------------------------------------------------------ grafo
     function elementos() {
         const els = [];
-        datos.unidades.forEach(u => els.push({ group: 'nodes', data: { id: 'u:' + u.id, etiqueta: (u.numero ? u.numero + ' · ' : '') + enUnicode(u.titulo), esUnidad: true, color: colorUnidad[u.id] } }));
+        datos.unidades.filter(u => conConceptos.has(u.id)).forEach(u => els.push({ group: 'nodes', data: { id: 'u:' + u.id, etiqueta: (u.numero ? u.numero + ' · ' : '') + enUnicode(u.titulo), esUnidad: true, color: colorUnidad[u.id] } }));
         datos.conceptos.forEach(c => els.push({
             group: 'nodes',
             data: { id: c.id, etiqueta: enUnicode(c.nombre), color: colorUnidad[c.unidad] || '#999', forma: (datos.tipos[c.tipo] || {}).forma || 'ellipse', padre: 'u:' + c.unidad, unidad: c.unidad }
@@ -521,8 +523,6 @@
             fila.forEach((caja, k) => {
                 const x0 = k * (POR_FILA * DX + MARGEN_X);
                 caja.ids.forEach((id, j) => { pos[id] = { x: x0 + (j % POR_FILA) * DX, y: y + Math.floor(j / POR_FILA) * DY }; });
-                // Una unidad sin conceptos (un prólogo, unas conclusiones) también ocupa su hueco, en el orden del temario
-                if (!caja.ids.length) pos['u:' + caja.u.id] = { x: x0, y };
             });
             y += alto + MARGEN_Y;
         }
