@@ -399,9 +399,9 @@ La forma más fácil de ejecutar el código que escribe el modelo es la que la c
    `InterpreteIngenuo` ejecuta el código en un módulo nuevo **dentro de este proceso**. Para la demostración ponemos en las variables de entorno un secreto **falso**; el código que lo lee lo hemos escrito a mano, pero podría haberlo escrito el modelo. (Con la misma facilidad podría leer la configuración del modelo, clave incluida, o los ficheros del usuario.)
 
    ~~~~ Julia live
-   ENV["IAJ_SECRETO_DEMO"] = "clave-de-mentira-1234"      # un secreto FALSO, solo para la demostración
+   ENV["CODICE_SECRETO_DEMO"] = "clave-de-mentira-1234"      # un secreto FALSO, solo para la demostración
    ingenuo = InterpreteIngenuo()
-   for codigo in ["x = 21\nprintln(\"x vale \", x)\n2x", "x + 1", "ENV[\"IAJ_SECRETO_DEMO\"]",
+   for codigo in ["x = 21\nprintln(\"x vale \", x)\n2x", "x + 1", "ENV[\"CODICE_SECRETO_DEMO\"]",
                   "count(k -> occursin(r\"KEY|CLAVE|TOKEN|SECRET\"i, k), keys(ENV))"]
        println("julia> ", replace(codigo, "\n" => "; "), "\n", ejecutar_codigo!(ingenuo, codigo).salida, "\n")
    end
@@ -428,7 +428,7 @@ La primera defensa es **no ejecutar el código en nuestro proceso**, sino en otr
    hijo = Interprete(; tiempo_limite = 3)
    for codigo in ["x = 21\nprintln(\"x vale \", x)\n2x",
                   "x + 1",
-                  "haskey(ENV, \"IAJ_SECRETO_DEMO\")",
+                  "haskey(ENV, \"CODICE_SECRETO_DEMO\")",
                   "count(k -> occursin(r\"KEY|CLAVE|TOKEN|SECRET\"i, k), keys(ENV))",
                   "readdir()",
                   "y = undefined_variable + 1",

@@ -3532,7 +3532,7 @@
   "texto": "La forma más fácil de ejecutar el código que escribe un modelo, `eval` o `include_string` en un módulo aparte de nuestro programa, funciona y es rapidísima, pero un módulo separa los nombres, no los permisos: el código corre en nuestro proceso y puede hacer todo lo que hace nuestro programa. Con `InterpreteIngenuo`, un código lee sin dificultad un secreto de las variables de entorno; también podría terminar el programa con `exit()`, dejarlo colgado con `while true end` o borrar ficheros con `rm`. El código de un modelo es código no confiable por dos razones: el modelo se equivoca, y puede borrar lo que no debe sin ninguna mala intención, y lo que escribe puede estar manipulado por un texto que ha leído.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "902a842ddc54",
+  "huella": "737d4d531bf8",
   "revisado": true
  },
  "sistemas_llm.coste_sistema": {
@@ -3581,7 +3581,7 @@
   "texto": "La primera defensa frente al código no confiable es ejecutarlo en otro proceso de Julia, el hijo, en una carpeta temporal propia y con un entorno filtrado, sin variables cuyo nombre parezca secreto (`KEY`, `TOKEN`, `SECRET`, `PASS`, `CLAVE`...). Cada bloque se le envía por la entrada estándar seguido de una marca de fin al azar; el hijo lo ejecuta en su módulo, que persiste entre bloques, y responde con la salida. Si se agota el tiempo límite, el proceso se mata y el siguiente bloque arranca otro, avisando de que las variables se han perdido; `exit()` solo termina el hijo. Lo implementa `Interprete`. Es una capa didáctica: el hijo puede leer ficheros del usuario y usar la red, cosa que evitan un contenedor o una máquina virtual desechable.",
   "modelo": "claude-opus-5-5",
   "fecha": "2026-11-26 19:00",
-  "huella": "abb7e7f75f3d",
+  "huella": "5003679cb317",
   "revisado": true
  },
  "sistemas_llm.inyeccion": {

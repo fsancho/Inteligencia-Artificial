@@ -17,7 +17,7 @@ autor_url = "https://www.cs.us.es/~fsancho"
 anio = "2026"
 afiliacion = "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla"
 idioma = "es"
-# nombre en clave del proyecto: el del paquete de prácticas (carpeta y .zip) y el de las variables de entorno IAJ_*
+# nombre en clave del proyecto: el del paquete de prácticas (carpeta y .zip); las variables de entorno del sistema empiezan por CODICE_ (antes IAJ_, que siguen valiendo)
 nombre_clave = "IAJulia"
 licencia_textos = "CC BY-NC-SA 4.0"
 licencia_codigo = "MIT"
@@ -27,7 +27,7 @@ edicion = "2026-27 (códice: cada curso académico se marca con una etiqueta de 
 [web]
 # dónde se publica el libro (el paquete de prácticas abre esta web al arrancar el servidor)
 url = "https://fsancho.github.io/Inteligencia-Artificial/"
-# webs a las que el servidor del libro permite ejecutar código (además de él mismo); IAJ_ORIGENES añade más
+# webs a las que el servidor del libro permite ejecutar código (además de él mismo); CODICE_ORIGENES añade más
 origenes = ["https://www.cs.us.es", "https://fsancho.github.io"]
 # lo que NO se publica, además de lo que nunca se publica (herramientas, notas de trabajo, entorno…): comodines desde la raíz
 excluir = ["archivar/*", "examenes/*", "Julia/Practicas/datasets/mnist_*.csv", "img/portada_original.png"]
@@ -44,7 +44,7 @@ proyectos = "Julia/Proyectos"
 generar = "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp"   # resúmenes, usos y preguntas de autoevaluación
 juez = "gpt-oss:120b"                                            # segunda opinión de las preguntas de opción múltiple y juez de comparar.jl (asistente)
 pegamento = "gpt-oss:120b"                                       # textos de enlace de los itinerarios (gemma4:31b hasta el 26-11-2026, retirado de LLAMUS)
-asistente = ""                                                   # «Pregunta al libro» y «¿Por qué falla?» (IAJ_ASISTENTE_MODELO manda)
+asistente = ""                                                   # «Pregunta al libro» y «¿Por qué falla?» (CODICE_ASISTENTE_MODELO manda)
 
 [asistente]
 # Cómo se presenta el libro en las instrucciones del asistente: «Eres el asistente del libro «<titulo>», <descripcion>.»

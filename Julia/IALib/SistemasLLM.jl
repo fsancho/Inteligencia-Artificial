@@ -912,7 +912,7 @@ end
 """
 
 "Los nombres de variables de entorno que NO se pasan al proceso hijo (claves, contraseñas...)."
-const VARIABLES_SECRETAS = r"KEY|TOKEN|SECRET|PASS|CRED|AUTH|CLAVE|SECRETO|IAJ_LLM|LLAMUS"i
+const VARIABLES_SECRETAS = r"KEY|TOKEN|SECRET|PASS|CRED|AUTH|CLAVE|SECRETO|CODICE_LLM|IAJ_LLM|LLAMUS"i
 
 """
     entorno_filtrado() -> Dict
