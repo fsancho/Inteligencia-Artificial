@@ -27,7 +27,7 @@ Para pararlo, cierra su ventana o pulsa `Ctrl+C` en ella.
 - **✎ Editar** (o doble clic en el código) permite modificarlo; `Ctrl+Enter` lo ejecuta. **↶ Original** vuelve al código de la página.
 - Se muestra lo que el código escribe (`println`...), las figuras de `Plots` y las animaciones de `animar`, y el valor de la última línea (como en el REPL; si acaba en `;`, no).
 - Los `include("Libreria.jl")` se buscan en la carpeta de las librerías del libro (la que dice su `libro.toml`), sin escribir la ruta. Una librería que ya se cargó en la sesión no se vuelve a cargar, salvo que el fichero haya cambiado.
-- **Límite de tiempo:** una ejecución que pase de 60 segundos se corta; Julia se reinicia y la sesión empieza de cero (se puede cambiar con la variable de entorno `IAJ_LIMITE`). Para no esperar, mientras un bloque trabaja su botón **▶ Ejecutar** pasa a ser **■ Detener**, con el mismo efecto.
+- **Límite de tiempo:** una ejecución que pase de 60 segundos se corta; Julia se reinicia y la sesión empieza de cero (se puede cambiar con la variable de entorno `CODICE_LIMITE`). Para no esperar, mientras un bloque trabaja su botón **▶ Ejecutar** pasa a ser **■ Detener**, con el mismo efecto.
 
 Sin el servidor, cada bloque muestra el resultado que se guardó al preparar la página (si lo hay), pero no se puede modificar ni volver a ejecutar.
 

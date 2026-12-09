@@ -60,6 +60,9 @@ using Random
 using Printf
 using LinearAlgebra
 
+# (las variables de entorno se llamaban IAJ_*: las que haya se copian a CODICE_*, que es lo que se lee, si no está ya)
+for (k, v) in collect(ENV); startswith(k, "IAJ_") && !haskey(ENV, "CODICE_" * k[5:end]) && (ENV["CODICE_" * k[5:end]] = v); end
+
 include("Prob.jl")              # muestrear (el LLM de juguete es una cadena de Markov)
 
 
@@ -67,14 +70,14 @@ include("Prob.jl")              # muestrear (el LLM de juguete es una cadena de 
 1. CONFIGURACIÓN
    Un perfil dice a qué servidor se le pide, con qué clave y qué modelos se
    usan. Se buscan, por este orden:
-     - el fichero de la variable de entorno IAJ_LLM_CONFIG;
+     - el fichero de la variable de entorno CODICE_LLM_CONFIG;
      - `mis_practicas/llm.toml` (el sitio para los alumnos: un paquete nuevo de
        prácticas sustituye todo salvo esa carpeta);
      - `llm.toml` en la raíz del libro;
-     - `~/.iajulia/llm.toml` (en la carpeta personal).
+     - `~/.codice/llm.toml` (en la carpeta personal; también la antigua, `~/.iajulia/llm.toml`).
    Dentro del fichero, `perfil = "..."` elige una sección. Las variables de
-   entorno IAJ_LLM_URL, IAJ_LLM_CLAVE, IAJ_LLM_MODELO,
-   IAJ_LLM_MODELO_EMBEDDINGS e IAJ_LLM_PERFIL tienen prioridad, y se aceptan
+   entorno CODICE_LLM_URL, CODICE_LLM_CLAVE, CODICE_LLM_MODELO,
+   CODICE_LLM_MODELO_EMBEDDINGS e CODICE_LLM_PERFIL tienen prioridad, y se aceptan
    también las LLAMUS_URL, LLAMUS_API_KEY, LLAMUS_MODEL y LLAMUS_EMBED_MODEL de
    las prácticas de SVRAI.
 ============================================================================#
@@ -105,10 +108,10 @@ const CONFIG_POR_DEFECTO = Dict(
 "Los ficheros de configuración posibles, en el orden en que se buscan."
 function ficheros_configuracion()
     candidatos = String[]
-    haskey(ENV, "IAJ_LLM_CONFIG") && push!(candidatos, ENV["IAJ_LLM_CONFIG"])
+    haskey(ENV, "CODICE_LLM_CONFIG") && push!(candidatos, ENV["CODICE_LLM_CONFIG"])
     push!(candidatos, joinpath(RAIZ_CURSO, "mis_practicas", "llm.toml"))
     push!(candidatos, joinpath(RAIZ_CURSO, "llm.toml"))
-    push!(candidatos, joinpath(homedir(), ".iajulia", "llm.toml"))
+    push!(candidatos, joinpath(homedir(), ".codice", "llm.toml"), joinpath(homedir(), ".iajulia", "llm.toml"))
     return candidatos
 end
 
@@ -122,7 +125,7 @@ dónde se ha leído (`origen`).
 function configuracion_llm(; perfil = nothing)
     conf = copy(CONFIG_POR_DEFECTO)
     origen = "valores por defecto"
-    elegido = something(perfil, get(ENV, "IAJ_LLM_PERFIL", nothing), Some(nothing))
+    elegido = something(perfil, get(ENV, "CODICE_LLM_PERFIL", nothing), Some(nothing))
     for f in ficheros_configuracion()
         isfile(f) || continue
         datos = TOML.parsefile(f)
@@ -137,11 +140,11 @@ function configuracion_llm(; perfil = nothing)
         origen = f
         break
     end
-    # Las variables de entorno mandan (las IAJ_LLM_* y, si no, las LLAMUS_* de SVRAI)
-    for (clave, variables) in ["url" => ["IAJ_LLM_URL", "LLAMUS_URL"],
-                               "clave" => ["IAJ_LLM_CLAVE", "LLAMUS_API_KEY"],
-                               "modelo" => ["IAJ_LLM_MODELO", "LLAMUS_MODEL", "LLAMUS_CHAT_MODEL"],
-                               "modelo_embeddings" => ["IAJ_LLM_MODELO_EMBEDDINGS", "LLAMUS_EMBED_MODEL"]]
+    # Las variables de entorno mandan (las CODICE_LLM_* y, si no, las LLAMUS_* de SVRAI)
+    for (clave, variables) in ["url" => ["CODICE_LLM_URL", "LLAMUS_URL"],
+                               "clave" => ["CODICE_LLM_CLAVE", "LLAMUS_API_KEY"],
+                               "modelo" => ["CODICE_LLM_MODELO", "LLAMUS_MODEL", "LLAMUS_CHAT_MODEL"],
+                               "modelo_embeddings" => ["CODICE_LLM_MODELO_EMBEDDINGS", "LLAMUS_EMBED_MODEL"]]
         for v in variables
             if !isempty(get(ENV, v, ""))
                 conf[clave] = ENV[v]
@@ -311,7 +314,7 @@ function ModeloAPI(; perfil = nothing, modelo = nothing, url = nothing, clave = 
     m = ModeloAPI(something(url, c.url), something(clave, c.clave), something(modelo, c.modelo),
                   something(modelo_embeddings, c.modelo_embeddings), c.tiempo_limite)
     isempty(m.url) && error("No hay URL del servidor de modelos. Copia llm.toml.ejemplo (en la raíz del libro) " *
-                            "a mis_practicas/llm.toml y complétalo, o define la variable de entorno IAJ_LLM_URL.")
+                            "a mis_practicas/llm.toml y complétalo, o define la variable de entorno CODICE_LLM_URL.")
     return m
 end
 Base.show(io::IO, m::ModeloAPI) = print(io, "ModeloAPI(", m.modelo, " en ", m.url, ")")
@@ -535,7 +538,7 @@ Un modelo que REPRODUCE respuestas grabadas en el fichero `nombre.json` de la
 `carpeta`. Cada petición (los mensajes, las herramientas, la temperatura...) se
 identifica por un resumen (*hash* SHA-256) de su contenido; si está grabada, se
 devuelve su respuesta sin contactar con ningún servidor. Si no lo está:
-  - si hay un modelo `real` (o la variable de entorno IAJ_LLM_GRABAR vale "1", y
+  - si hay un modelo `real` (o la variable de entorno CODICE_LLM_GRABAR vale "1", y
     entonces se usa `ModeloAPI()`), se le pide la respuesta y se GRABA;
   - si no, pero el usuario tiene configurado un modelo (su `llm.toml`), se le pide
     la respuesta EN DIRECTO, sin grabarla (así se pueden cambiar los prompts de los
@@ -559,7 +562,7 @@ end
 function ModeloGrabado(nombre::AbstractString; real = nothing, carpeta = CARPETA_GRABACIONES)
     fichero = joinpath(carpeta, nombre * ".json")
     grabaciones = isfile(fichero) ? JSON.parsefile(fichero) : Dict{String, Any}()
-    if real === nothing && get(ENV, "IAJ_LLM_GRABAR", "") == "1"
+    if real === nothing && get(ENV, "CODICE_LLM_GRABAR", "") == "1"
         real = ModeloAPI()
     end
     return ModeloGrabado(fichero, real, grabaciones, 0, Dict{String, Int}(), missing)
@@ -638,7 +641,7 @@ function grabado(f::Function, m::ModeloGrabado, peticion)
         directo === nothing && error("Esta petición no está grabada en ", basename(m.fichero),
             " y no hay ningún modelo configurado. Para usar uno, copia llm.toml.ejemplo a ",
             "mis_practicas/llm.toml y complétalo (las respuestas se piden en directo, sin grabarse); ",
-            "para grabarla, usa ModeloGrabado(\"...\"; real = ModeloAPI()) o IAJ_LLM_GRABAR=1.")
+            "para grabarla, usa ModeloGrabado(\"...\"; real = ModeloAPI()) o CODICE_LLM_GRABAR=1.")
         m.nuevas == 0 && println("(Petición no grabada: se pide en directo a ", directo, ", sin grabarla.)")
         m.nuevas += 1
         return f(directo)

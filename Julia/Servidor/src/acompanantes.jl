@@ -29,7 +29,7 @@ Reglas: si `salud` ya responde al arrancar (el lector lo lanzó a mano), se usa 
 carpeta no existe (una copia del libro sin él), se avisa y se sigue; el libro NUNCA espera al acompañante ni se para si
 este falla: se lanza en segundo plano, un vigilante avisa cuando está listo (o de que se ha parado, con su registro) y,
 mientras tanto, las páginas hacen lo que hagan sin él. Su salida va a un registro en la carpeta temporal.
-IAJ_SIN_ACOMPANANTES=1 arranca el libro sin ellos.
+CODICE_SIN_ACOMPANANTES=1 arranca el libro sin ellos.
 =#
 import HTTP
 
@@ -147,7 +147,7 @@ cuando responde (o si se para, o si tarda más de su `espera`). No espera a ning
 """
 function lanzar_acompanantes(raiz, configuracion; io = stdout)
     lanzados = Lanzado[]
-    get(ENV, "IAJ_SIN_ACOMPANANTES", "") == "1" && return lanzados
+    get(ENV, "CODICE_SIN_ACOMPANANTES", "") == "1" && return lanzados
     for a in acompanantes(raiz, configuracion; io)
         que = isempty(a.descripcion) ? a.nombre : "$(a.nombre) ($(a.descripcion))"
         dir = normpath(joinpath(raiz, a.carpeta))

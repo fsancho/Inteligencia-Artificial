@@ -24,7 +24,7 @@ el de la raíz del libro (el de los ejemplos), que no cambia.
 | Ruta | Entrada (JSON) | Salida (JSON) |
 |---|---|---|
 | `GET /api/salud` | | `{ok, version, paquete, asistente}` (`asistente`: si hay un modelo de lenguaje configurado, `llm.toml`) |
-| `POST /api/preguntar` | `{pregunta, pagina, fragmentos: [{ti, ru, tx}]}` | `{respuesta, modelo, segundos, tokens_entrada, tokens_salida}`: el asistente del lector (`src/asistente.jl`, módulo `Asistente`; carga `LLM.jl` la primera vez y usa el `llm.toml` del alumno; modelo: `IAJ_ASISTENTE_MODELO` o el del `llm.toml`). No usa el proceso de trabajo |
+| `POST /api/preguntar` | `{pregunta, pagina, fragmentos: [{ti, ru, tx}]}` | `{respuesta, modelo, segundos, tokens_entrada, tokens_salida}`: el asistente del lector (`src/asistente.jl`, módulo `Asistente`; carga `LLM.jl` la primera vez y usa el `llm.toml` del alumno; modelo: `CODICE_ASISTENTE_MODELO` o el del `llm.toml`). No usa el proceso de trabajo |
 | `POST /api/explicar` | `{codigo, error, pagina, fragmentos}` | Igual que `/api/preguntar`: explica el error de un bloque ejecutable y propone el cambio mínimo (botón «🛟 ¿Por qué falla?» de `ejecutable.js`; `fragmentos` = la ayuda de las funciones de las librerías que aparecen en el código y el error) |
 | `POST /api/sesion` | `{pagina}` | `{sesion}` |
 | `POST /api/ejecutar` | `{pagina, carpeta, codigo}` | `{salida, valor, figuras: [{tipo, datos}], error, segundos, sesion}` |
@@ -58,7 +58,7 @@ debe volver a ejecutar los bloques anteriores.
   puede cargarlo, se queda la imagen. El JSON también va en los `.salidas.js`.
 - Salida: stdout y stderr a un fichero temporal; `display(...)` de figuras se captura con una `AbstractDisplay`
   propia; el valor final con `invokelatest` (world age de Julia ≥ 1.12) y `IOContext(:module => sesión)`.
-- Límite de tiempo (`IAJ_LIMITE`, 60 s): se espera a una tarea local (no a `isready` del Future, que necesita
+- Límite de tiempo (`CODICE_LIMITE`, 60 s): se espera a una tarea local (no a `isready` del Future, que necesita
   que el proceso de trabajo conteste); al vencer, se mata el proceso (`kill` del proceso del worker) y se arranca
   otro en segundo plano.
 
@@ -81,7 +81,7 @@ Se ejecuta código arbitrario en el ordenador del alumno, así que:
 - escucha solo en `127.0.0.1`; cabecera `Host` obligatoria `127.0.0.1:PUERTO` o `localhost:PUERTO`
   (contra *DNS rebinding*);
 - `/api/…` solo desde los orígenes de `origenes_permitidos()`: los de `[web] origenes` en `libro.toml`, el propio servidor y los de
-  `IAJ_ORIGENES` (separados por comas); peticiones sin `Origin` (no navegador, p. ej. `curl`) se aceptan;
+  `CODICE_ORIGENES` (separados por comas); peticiones sin `Origin` (no navegador, p. ej. `curl`) se aceptan;
   `Origin: null` (ficheros abiertos desde disco, iframes aislados de cualquier web) se rechaza: aquí no hay un
   intérprete restringido;
 - responde a la petición previa de Chrome para llegar a la red local (`Access-Control-Allow-Private-Network`);

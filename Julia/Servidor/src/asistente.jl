@@ -6,7 +6,7 @@ mejor la responden (numerados). Este módulo pide a un modelo de lenguaje, con l
 (su llm.toml: LLAMUS), una respuesta breve que use solo esos fragmentos y cite cada afirmación con su número.
 
 · LLM.jl (Julia/Servidor/llm) se carga la PRIMERA vez que se pregunta, no al arrancar el servidor.
-· El modelo: la variable de entorno IAJ_ASISTENTE_MODELO, si no el de libro.toml ([modelos] asistente) y si no el del llm.toml.
+· El modelo: la variable de entorno CODICE_ASISTENTE_MODELO, si no el de libro.toml ([modelos] asistente) y si no el del llm.toml.
 · La política del libro (PLAN_ASISTENTE.md §5) va en las instrucciones: citar siempre, decir cuándo el libro no
   trata algo, y en los ejercicios y proyectos ayudar a plantearlos sin dar la solución completa.
 · «¿Por qué falla?» (explicar_error): cuando un bloque ejecutable da un error, md/ejecutable.js manda el código, el
@@ -60,11 +60,11 @@ llamar(f::Symbol, args...; kw...) = Base.invokelatest(getfield(@__MODULE__, f), 
 
 """¿Hay un modelo configurado? (sin cargar LLM.jl: basta con que haya un llm.toml o la clave en el entorno)."""
 function disponible(raiz)
-    for v in ("IAJ_LLM_CLAVE", "LLAMUS_API_KEY")
+    for v in ("CODICE_LLM_CLAVE", "LLAMUS_API_KEY")
         isempty(get(ENV, v, "")) || return true
     end
-    candidatos = [get(ENV, "IAJ_LLM_CONFIG", ""), joinpath(raiz, "mis_practicas", "llm.toml"),
-                  joinpath(raiz, "llm.toml"), joinpath(homedir(), ".iajulia", "llm.toml")]
+    candidatos = [get(ENV, "CODICE_LLM_CONFIG", ""), joinpath(raiz, "mis_practicas", "llm.toml"),
+                  joinpath(raiz, "llm.toml"), joinpath(homedir(), ".codice", "llm.toml"), joinpath(homedir(), ".iajulia", "llm.toml")]
     return any(f -> !isempty(f) && isfile(f), candidatos)
 end
 
@@ -91,9 +91,9 @@ function preguntar(pregunta, pagina, fragmentos)
     return pedir(INSTRUCCIONES, usuario)
 end
 
-# Una petición al modelo (el de IAJ_ASISTENTE_MODELO o el del llm.toml) con unas instrucciones y un mensaje
+# Una petición al modelo (el de CODICE_ASISTENTE_MODELO o el del llm.toml) con unas instrucciones y un mensaje
 function pedir(instrucciones, usuario)
-    nombre = get(ENV, "IAJ_ASISTENTE_MODELO", dato(CONFIGURACION, "modelos", "asistente"))   # (variable, libro.toml o llm.toml)
+    nombre = get(ENV, "CODICE_ASISTENTE_MODELO", dato(CONFIGURACION, "modelos", "asistente"))   # (variable, libro.toml o llm.toml)
     modelo = isempty(nombre) ? llamar(:ModeloAPI) : llamar(:ModeloAPI; modelo = nombre)
     mensajes = [Dict("role" => "system", "content" => instrucciones), Dict("role" => "user", "content" => usuario)]
     r = llamar(:responder, modelo, mensajes; temperatura = 0.2)

@@ -9,12 +9,12 @@ un puerto que Windows reserva), el siguiente libre; las páginas lo buscan en el
 reconocen el suyo por la clave del códice. Si el de esta copia ya está en marcha, se abre ese y no se arranca otro.
 
 Variables de entorno (opcionales):
-    IAJ_NO_NAVEGADOR=1     no abrir el navegador al terminar de arrancar
-    IAJ_LIMITE=120         segundos máximos por ejecución (60 por defecto)
-    IAJ_ORIGENES=...       otras webs a las que se permite ejecutar código (separadas por comas)
-    IAJ_PANEL=1            lo ha arrancado el panel de mantenimiento: se para al recibir una línea por su entrada
+    CODICE_NO_NAVEGADOR=1     no abrir el navegador al terminar de arrancar
+    CODICE_LIMITE=120         segundos máximos por ejecución (60 por defecto)
+    CODICE_ORIGENES=...       otras webs a las que se permite ejecutar código (separadas por comas)
+    CODICE_PANEL=1            lo ha arrancado el panel de mantenimiento: se para al recibir una línea por su entrada
                            (o al cerrarse el panel)
-    IAJ_SIN_ACOMPANANTES=1 no lanzar los servidores acompañantes de libro.toml
+    CODICE_SIN_ACOMPANANTES=1 no lanzar los servidores acompañantes de libro.toml
 
 Si libro.toml declara SERVIDORES ACOMPAÑANTES ([[servidores]]: otros programas que usan las páginas, como la aplicación
 de otro proyecto con sus widgets), se lanzan aquí en segundo plano y se cierran al parar este (src/acompanantes.jl).
@@ -24,6 +24,8 @@ La primera vez instala los paquetes del servidor (HTTP y JSON) en su propio ento
 unos minutos. Después, arrancar lleva menos de un minuto (lo más lento es cargar Plots).
 =#
 
+# (las variables de entorno se llamaban IAJ_*: las que haya se copian a CODICE_*, que es lo que se lee, si no está ya)
+for (k, v) in collect(ENV); startswith(k, "IAJ_") && !haskey(ENV, "CODICE_" * k[5:end]) && (ENV["CODICE_" * k[5:end]] = v); end
 import Pkg
 Base.exit_on_sigint(false)       # Ctrl+C llega como InterruptException: así se cierra el servidor con orden
 
@@ -74,7 +76,7 @@ const YA_EN_MARCHA = PUERTO_PEDIDO === nothing ? servidor_de_esta_copia() : noth
 if YA_EN_MARCHA !== nothing
     url = "http://127.0.0.1:$YA_EN_MARCHA"
     println("El servidor de este códice ya está en marcha en $url: se usa ese (esta ventana se puede cerrar).")
-    isempty(get(ENV, "IAJ_NO_NAVEGADOR", "")) && abrir_navegador(PAGINAS_LOCALES ? url * "/index.html" : WEB_CURSO)
+    isempty(get(ENV, "CODICE_NO_NAVEGADOR", "")) && abrir_navegador(PAGINAS_LOCALES ? url * "/index.html" : WEB_CURSO)
     exit(0)
 end
 const PUERTO = PUERTO_PEDIDO === nothing ? primero_libre(PUERTOS_LIBRO) :
@@ -94,7 +96,7 @@ PUERTO_PEDIDO === nothing && PUERTO != first(PUERTOS_LIBRO) &&
 const ACOMPANANTES = lanzar_acompanantes(RAIZ_CURSO, CONFIGURACION_CURSO)
 atexit(() -> cerrar_acompanantes(ACOMPANANTES; io = devnull))   # (también si el arranque falla)
 
-const LIMITE = parse(Float64, get(ENV, "IAJ_LIMITE", "60"))
+const LIMITE = parse(Float64, get(ENV, "CODICE_LIMITE", "60"))
 const URL = "http://127.0.0.1:$PUERTO"
 
 include(joinpath(@__DIR__, "src", "ServidorLibro.jl"))
@@ -116,10 +118,10 @@ else
 end
 isempty(ServidorLibro.VERSION_PAQUETE) || println("      Versión de las prácticas: ", ServidorLibro.VERSION_PAQUETE)
 println("      Para pararlo: cierra esta ventana o pulsa Ctrl+C.")
-isempty(get(ENV, "IAJ_NO_NAVEGADOR", "")) && abrir_navegador(INICIO)
-# Arrancado desde el panel de mantenimiento (IAJ_PANEL=1): el panel lo para escribiendo una línea en su entrada, y si
+isempty(get(ENV, "CODICE_NO_NAVEGADOR", "")) && abrir_navegador(INICIO)
+# Arrancado desde el panel de mantenimiento (CODICE_PANEL=1): el panel lo para escribiendo una línea en su entrada, y si
 # el panel se cierra (la entrada se acaba), se para también. Así se cierra con orden, con su proceso de trabajo.
-if get(ENV, "IAJ_PANEL", "") == "1"
+if get(ENV, "CODICE_PANEL", "") == "1"
     @async begin
         try readline(stdin) catch end
         close(servidor)

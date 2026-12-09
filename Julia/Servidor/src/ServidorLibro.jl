@@ -57,7 +57,7 @@ const PUERTO = Ref(8100)
 function origenes_permitidos()
     p = PUERTO[]
     lista = vcat(String.(dato(CONFIGURACION, "web", "origenes", String[])), ["http://127.0.0.1:$p", "http://localhost:$p"])   # (libro.toml)
-    extra = get(ENV, "IAJ_ORIGENES", "")                 # otros, separados por comas
+    extra = get(ENV, "CODICE_ORIGENES", "")                 # otros, separados por comas
     append!(lista, filter(!isempty, strip.(split(extra, ','))))
     return lista
 end
