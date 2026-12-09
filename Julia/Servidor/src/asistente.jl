@@ -18,7 +18,7 @@ include("configuracion.jl")                # libro.toml: cómo se presenta el li
 const CONFIGURACION = configuracion_libro(normpath(joinpath(@__DIR__, "..", "..", "..")))
 const PRESENTACION = "Eres el asistente del libro «$(dato(CONFIGURACION, "libro", "titulo"))», $(dato(CONFIGURACION, "asistente", "descripcion"))."
 
-const LLM_JL = normpath(joinpath(@__DIR__, "..", "llm", "LLM.jl"))   # (la copia del sistema, no la del libro)
+const LLM_JL = normpath(joinpath(@__DIR__, "..", "llm", "LLM.jl"))   # (el cliente de modelos del sistema)
 const CARGADO = Ref(false)
 const CERROJO = ReentrantLock()
 

@@ -32,6 +32,8 @@ origenes = ["https://www.cs.us.es", "https://fsancho.github.io"]
 # lo que NO se publica, además de lo que nunca se publica (herramientas, notas de trabajo, entorno…): comodines desde la raíz
 excluir = ["archivar/*", "examenes/*", "Julia/Practicas/datasets/mnist_*.csv", "img/portada_original.png"]
 publicar_en = "https://github.com/fsancho/Inteligencia-Artificial"
+# hojas de estilo PROPIAS de este libro (md/libro/), que md/tema.js carga en todas las páginas tras las del sistema
+estilos = ["md/libro/crono.css"]           # las líneas temporales (.crono) de Historia de la IA
 
 [codigo]
 lenguaje = "julia"
