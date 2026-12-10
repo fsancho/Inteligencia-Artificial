@@ -1,0 +1,676 @@
+{
+ "en_portal": true,
+ "portal": "https://codicarium.eu/",
+ "nota": "",
+ "conceptos": {
+  "complejos.agrupamiento": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Coeficiente de agrupamiento",
+    "capitulo": "Extendiendo el lenguaje: Profiler, Sonido, SIG, Arrays y Tablas,...",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Extensiones/index.html#algunas_extensiones_desarrolladas_por_el_equipo_de_netlogo/new_netlogo_network_extension_nw"
+   }
+  ],
+  "complejos.apego_preferente": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Red libre de escala (enlace preferencial)",
+    "capitulo": "Extendiendo el lenguaje: Profiler, Sonido, SIG, Arrays y Tablas,...",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Extensiones/index.html#algunas_extensiones_desarrolladas_por_el_equipo_de_netlogo/new_netlogo_network_extension_nw"
+   }
+  ],
+  "complejos.automata_celular": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Juego de la vida",
+    "capitulo": "Descubriendo la potencia de NetLogo: Los Conjuntos de Agentes",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Conjuntos_de_Agentes/index.html#ejemplos_completos/el_juego_de_la_vida"
+   }
+  ],
+  "complejos.clases_wolfram": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Autómata celular unidimensional (reglas elementales)",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   }
+  ],
+  "complejos.emergencia": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Modelado multiagente",
+    "capitulo": "Un paseo por NetLogo. Antecedentes y entorno",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Un_Paseo_por_NetLogo/index.html#qu%C3%A9_es_netlogo"
+   }
+  ],
+  "complejos.juego_vida": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Juego de la vida",
+    "capitulo": "Descubriendo la potencia de NetLogo: Los Conjuntos de Agentes",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Conjuntos_de_Agentes/index.html#ejemplos_completos/el_juego_de_la_vida"
+   }
+  ],
+  "complejos.ley_potencias": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Medir a distintas escalas: la idea de dimensión fractal",
+    "capitulo": "Introducción",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/P3Introduccion/index.html"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Red libre de escala (enlace preferencial)",
+    "capitulo": "Extendiendo el lenguaje: Profiler, Sonido, SIG, Arrays y Tablas,...",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Extensiones/index.html#algunas_extensiones_desarrolladas_por_el_equipo_de_netlogo/new_netlogo_network_extension_nw"
+   }
+  ],
+  "complejos.medidas_red": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Grado de un nodo",
+    "capitulo": "Grafos/redes en NetLogo",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Grafos_y_Redes/index.html#introducci%C3%B3n_teor%C3%ADa_de_grafos"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Red compleja",
+    "capitulo": "Grafos/redes en NetLogo",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Grafos_y_Redes/index.html#para_qu%C3%A9_puede_servir_un_grafo"
+   }
+  ],
+  "complejos.numeracion_wolfram": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Autómata celular unidimensional (reglas elementales)",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   }
+  ],
+  "complejos.red_aleatoria": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Grafo aleatorio",
+    "capitulo": "Grafos/redes en NetLogo",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Grafos_y_Redes/index.html#ejemplos_completos/grafo_aleatorio"
+   }
+  ],
+  "complejos.red_libre_escala": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Red libre de escala (enlace preferencial)",
+    "capitulo": "Extendiendo el lenguaje: Profiler, Sonido, SIG, Arrays y Tablas,...",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Extensiones/index.html#algunas_extensiones_desarrolladas_por_el_equipo_de_netlogo/new_netlogo_network_extension_nw"
+   }
+  ],
+  "complejos.regla_184": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Autómata celular unidimensional (reglas elementales)",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   }
+  ],
+  "complejos.transicion_fase": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Transición de fase",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#problemas_de_tr%C3%A1fico"
+   }
+  ],
+  "complejos.umbral_percolacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Fractal",
+    "capitulo": "Introducción",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Introduccion/index.html#un_poco_de_historia"
+   }
+  ],
+  "conocimiento.mundo_abierto": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Hipótesis de mundo abierto",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#taxonom%C3%ADas_y_sistemas_expertos"
+   }
+  ],
+  "conocimiento.subsuncion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Taxonomías y sistemas expertos",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#taxonom%C3%ADas_y_sistemas_expertos"
+   }
+  ],
+  "csp.coloreado_mapas": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Coloreado de mapas",
+    "capitulo": "Aplicaciones de la LP",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/coloreado_de_mapas"
+   }
+  ],
+  "csp.n_reinas": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Problema de las N reinas",
+    "capitulo": "Aplicaciones de la LP",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/problema_de_las_n_reinas"
+   }
+  ],
+  "csp.sudoku": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Sudoku",
+    "capitulo": "Aplicaciones de la LP",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/sudoku"
+   }
+  ],
+  "intro.agente": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Agente",
+    "capitulo": "Un paseo por NetLogo. Antecedentes y entorno",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Un_Paseo_por_NetLogo/index.html#qu%C3%A9_es_netlogo"
+   }
+  ],
+  "julia.despacho_multiple": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Despacho múltiple",
+    "capitulo": "Lógica en Julia",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/Julia/index.html#funciones/multiple_dispatch"
+   }
+  ],
+  "julia.funciones_anonimas": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Procedimientos anónimos",
+    "capitulo": "Uso avanzado de listas",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Listas/index.html#procedimientos_an%C3%B3nimos"
+   }
+  ],
+  "julia.modulos": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Módulos",
+    "capitulo": "Lógica en Julia",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/Julia/index.html#varios/m%C3%B3dulos"
+   }
+  ],
+  "logica.agente_logico": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Base de conocimiento",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia"
+   }
+  ],
+  "logica.clausula_horn": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Cláusulas de Horn",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#resoluci%C3%B3n/estrategias_de_resoluci%C3%B3n"
+   }
+  ],
+  "logica.consecuencia_logica": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Consecuencia lógica",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/consecuencia_l%C3%B3gica"
+   }
+  ],
+  "logica.dpll": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Algoritmo DPLL",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#algoritmo_dpll"
+   }
+  ],
+  "logica.encadenamiento_adelante": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Reglas recursivas y Datalog",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia/reglas_recursivas"
+   }
+  ],
+  "logica.forma_clausal": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Cláusula y cubo",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#formas_normales_conjuntiva_y_disyuntiva/literales_proposicionales"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Cláusula vacía",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#forma_clausal"
+   }
+  ],
+  "logica.formalizacion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Formalización en LP",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#representaci%C3%B3n_en_lp"
+   }
+  ],
+  "logica.formas_normales": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Formas normales conjuntiva y disyuntiva",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#formas_normales_conjuntiva_y_disyuntiva/formas_normales"
+   }
+  ],
+  "logica.formulas_equivalentes": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Equivalencia lógica",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#equivalencias"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Leyes del álgebra proposicional",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#equivalencias"
+   }
+  ],
+  "logica.literal": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Literal",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#formas_normales_conjuntiva_y_disyuntiva/literales_proposicionales"
+   }
+  ],
+  "logica.literal_puro": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Literal puro",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#algoritmo_dpll/literales_puros"
+   }
+  ],
+  "logica.logica_proposicional": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Lógica Proposicional",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sintaxis_de_lp/el_alfabeto_proposicional"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Fórmula proposicional",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sintaxis_de_lp/el_alfabeto_proposicional"
+   }
+  ],
+  "logica.paso_forma_normal": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Cálculo de formas normales",
+    "capitulo": "Equivalencias y Formas Normales",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#formas_normales_conjuntiva_y_disyuntiva/formas_normales"
+   }
+  ],
+  "logica.problema_sat": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Problema SAT",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/modelos_satisfactibilidad_y_validez"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Satisfactibilidad",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/modelos_satisfactibilidad_y_validez"
+   }
+  ],
+  "logica.propagacion_unidades": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Algoritmo DPLL",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#algoritmo_dpll"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Estrategias de resolución",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#resoluci%C3%B3n/estrategias_de_resoluci%C3%B3n"
+   }
+  ],
+  "logica.reduccion_absurdo": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Teorema de la consecuencia",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/consecuencia_l%C3%B3gica"
+   }
+  ],
+  "logica.regla_resolucion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Regla de resolución",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#resoluci%C3%B3n"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Cláusula vacía",
+    "capitulo": "Formas Clausales, DPLL y Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasClausalesDPLLResolucion/index.html#forma_clausal"
+   }
+  ],
+  "logica.satisfactibilidad": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Satisfactibilidad",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/modelos_satisfactibilidad_y_validez"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Tautología",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/modelos_satisfactibilidad_y_validez"
+   }
+  ],
+  "logica.tabla_verdad": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Tabla de verdad",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/tablas_de_verdad"
+   }
+  ],
+  "logica.valoracion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Valoración",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/valoraciones_y_valores_de_verdad"
+   }
+  ],
+  "lpo.completitud_refutacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Resolución no restringida",
+    "capitulo": "Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#resoluci%C3%B3n_no_restringida"
+   }
+  ],
+  "lpo.comprobacion_ocurrencia": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Algoritmo de unificación",
+    "capitulo": "Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#unificaci%C3%B3n"
+   }
+  ],
+  "lpo.encadenamiento_adelante": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Reglas recursivas y Datalog",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia/reglas_recursivas"
+   }
+  ],
+  "lpo.estructura": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "L-estructura",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sem%C3%A1ntica_de_lpo/interpretaci%C3%B3n_de_s%C3%ADmbolos"
+   }
+  ],
+  "lpo.lenguaje_primer_orden": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Lenguaje de primer orden",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo"
+   }
+  ],
+  "lpo.programa_logico": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Base de conocimiento",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Respuestas por unificación",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia/preguntas_con_respuesta"
+   }
+  ],
+  "lpo.resolucion_sld": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Respuestas por unificación",
+    "capitulo": "Aplicaciones de la LPO",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#bases_de_conocimiento_una_familia/preguntas_con_respuesta"
+   }
+  ],
+  "lpo.semidecidibilidad": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Completitud y semidecidibilidad de la LPO",
+    "capitulo": "Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#los_l%C3%ADmites_de_la_lpo_completitud_e_indecidibilidad"
+   }
+  ],
+  "lpo.skolemizacion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Forma de Skolem",
+    "capitulo": "Formas Normales: Prenex y Skolem",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/PrenexSkolemLPO/index.html#formas_normales_en_lpo/forma_de_skolem"
+   }
+  ],
+  "lpo.sustitucion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Sustitución",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/sustituciones"
+   }
+  ],
+  "lpo.terminos_formulas": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Fórmula de primer orden",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/f%C3%B3rmulas"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Término",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/t%C3%A9rminos"
+   }
+  ],
+  "lpo.unificacion": [
+   {
+    "tipo": "mismo",
+    "libro": "Lógica Informática",
+    "nombre": "Algoritmo de unificación",
+    "capitulo": "Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#unificaci%C3%B3n"
+   }
+  ],
+  "lpo.unificador_mas_general": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Unificación",
+    "capitulo": "Resolución",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#unificaci%C3%B3n"
+   }
+  ],
+  "lpo.variables_libres_ligadas": [
+   {
+    "tipo": "relacionado",
+    "libro": "Lógica Informática",
+    "nombre": "Fórmula cerrada y abierta",
+    "capitulo": "Sintaxis y Semántica",
+    "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/cuantificadores_y_variables"
+   }
+  ],
+  "modelos_basicos.distancia_similitud": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Espacio métrico",
+    "capitulo": "Previo sobre Espacios Métricos",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html"
+   }
+  ],
+  "probabilidad.cadena_markov": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "El operador de Markov hace evolucionar la ley del juego del caos",
+    "capitulo": "Medida invariante asociada a un IFS probabilístico",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html#el_operador_de_markov"
+   }
+  ],
+  "probabilidad.distribucion_estacionaria": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "El operador de Markov hace evolucionar la ley del juego del caos",
+    "capitulo": "Medida invariante asociada a un IFS probabilístico",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html#el_operador_de_markov"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Medida invariante de un IFS probabilístico",
+    "capitulo": "Medida invariante asociada a un IFS probabilístico",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html"
+   }
+  ],
+  "sma.dilema_prisionero": [
+   {
+    "tipo": "mismo",
+    "libro": "NetLogo",
+    "nombre": "Dilema del prisionero",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#el_dilema_del_prisionero"
+   }
+  ],
+  "sma.dinamica_ecologica": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Dilema del prisionero iterado",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#el_dilema_del_prisionero"
+   }
+  ],
+  "sma.estrategias_dilema": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Dilema del prisionero iterado",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#el_dilema_del_prisionero"
+   }
+  ],
+  "sma.juego_forma_normal": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Dilema del prisionero",
+    "capitulo": "Propuesta de proyectos",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#el_dilema_del_prisionero"
+   }
+  ],
+  "sma.sistema_multiagente": [
+   {
+    "tipo": "relacionado",
+    "libro": "NetLogo",
+    "nombre": "Modelado multiagente",
+    "capitulo": "Un paseo por NetLogo. Antecedentes y entorno",
+    "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Un_Paseo_por_NetLogo/index.html#qu%C3%A9_es_netlogo"
+   }
+  ]
+ }
+}

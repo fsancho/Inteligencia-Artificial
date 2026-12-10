@@ -1058,6 +1058,9 @@
                 }).join('') + '</ul>';
             }
         }
+        // El mismo concepto (o uno relacionado) en OTROS CÓDICES (opcional: otros_codices.js, window.MAPA_OTROS_CODICES;
+        // lo escribe herramientas/mapa/otros_codices.jl con los enlaces que publica el portal de códices)
+        h += otrosCodices(c);
         // Preguntas de autoevaluación del concepto (opcional: solo si la página carga md/autoevaluacion.js, que las
         // busca entre las revisadas de su capítulo); el hueco se rellena después, al llegar
         if (c.definido_en && window.LibroAutoevaluacion) h += '<div class="md autoeval-ficha" id="autoeval-ficha"></div>';
@@ -1159,6 +1162,8 @@
                  c.codigo.slice(0, max).map(k => '<code>' + escapar(k) + '</code>').join(' ') +
                  (c.codigo.length > max ? ' …' : '') + '</div>';
         }
+        const otros = window.MAPA_OTROS_CODICES && window.MAPA_OTROS_CODICES.conceptos && window.MAPA_OTROS_CODICES.conceptos[id] || [];
+        if (otros.length) h += '<div class="ficha-deps">También en: ' + escapar([...new Set(otros.map(x => x.libro))].join(', ')) + '</div>';
         h += '<div class="ficha-deps">Necesita ' + requisitosDe(id).length + ' · lo necesitan ' + dependientes[id].length +
              '<span class="ficha-pista">' + (explorando ? 'clic: detalles y botones para abrir · doble clic: abrir sus requisitos y lo que lo necesita'
                                                      : 'clic: detalles · doble clic: abrir la sección') + '</span></div>';
@@ -1219,6 +1224,21 @@
         try { localStorage.setItem('mapa-plegables', JSON.stringify(plegadoGuardado)); } catch (e) {}
     }
     // Una sección plegable con su número; abierta si así se dejó la última vez o, si no, si es corta
+    function otrosCodices(c) {
+        const O = window.MAPA_OTROS_CODICES;
+        const lista = O && O.conceptos && O.conceptos[c.id] || [];
+        if (!lista.length) return '';
+        const li = x => '<li>' + (x.url ? '<a href="' + escapar(x.url) + '" target="_blank" rel="noopener">' + formatear(x.nombre) + '</a>'
+                                         : formatear(x.nombre)) +
+            '<span class="porque">' + escapar(x.libro) + (x.capitulo ? ' › ' + escapar(x.capitulo) : '') + '</span></li>';
+        const mismo = lista.filter(x => x.tipo === 'mismo'), rel = lista.filter(x => x.tipo !== 'mismo');
+        let h = '<h3>En otros códices</h3>';
+        if (mismo.length) h += '<p class="rol">También lo explica' + (mismo.length > 1 ? 'n' : '') + ':</p><ul class="otros-codices">' + mismo.map(li).join('') + '</ul>';
+        if (rel.length) h += '<p class="rol">Relacionado:</p><ul class="otros-codices">' + rel.map(li).join('') + '</ul>';
+        if (O.portal) h += '<p class="rol"><a href="' + escapar(O.portal.replace(/\/?$/, '/') + 'index-rerum.html?q=' + encodeURIComponent(enUnicode(c.nombre))) +
+            '" target="_blank" rel="noopener">Buscarlo en todos los códices ↗</a></p>';
+        return h;
+    }
     function seccionPlegable(clave, titulo, n, contenido, abiertaSiHasta) {
         const abierta = plegadoGuardado[clave] !== undefined ? plegadoGuardado[clave] : n <= (abiertaSiHasta || 6);
         return '<details class="seccion-plegable" data-recordar="' + clave + '"' + (abierta ? ' open' : '') + '><summary>' +
