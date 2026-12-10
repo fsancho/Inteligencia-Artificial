@@ -309,8 +309,9 @@ function ModeloAPI(; perfil = nothing, modelo = nothing, url = nothing, clave = 
     c = configuracion_llm(; perfil)
     m = ModeloAPI(something(url, c.url), something(clave, c.clave), something(modelo, c.modelo),
                   something(modelo_embeddings, c.modelo_embeddings), c.tiempo_limite)
-    isempty(m.url) && error("No hay URL del servidor de modelos. Copia llm.toml.ejemplo (en la raíz del libro) " *
-                            "a mis_practicas/llm.toml y complétalo, o define la variable de entorno CODICE_LLM_URL.")
+    isempty(m.url) && error("No hay URL del servidor de modelos. Configúralo en la página «Configurar el modelo de lenguaje» " *
+                            "del servidor del libro (http://127.0.0.1:<su puerto>/configurar-modelo), o copia llm.toml.ejemplo " *
+                            "(en la raíz del libro) a mis_practicas/llm.toml y complétalo, o define la variable de entorno CODICE_LLM_URL.")
     return m
 end
 Base.show(io::IO, m::ModeloAPI) = print(io, "ModeloAPI(", m.modelo, " en ", m.url, ")")
@@ -559,7 +560,8 @@ function grabado(f::Function, m::ModeloGrabado, peticion)
     if m.real === nothing
         directo = modelo_directo(m)
         directo === nothing && error("Esta petición no está grabada en ", basename(m.fichero),
-            " y no hay ningún modelo configurado. Para usar uno, copia llm.toml.ejemplo a ",
+            " y no hay ningún modelo configurado. Para usar uno, configúralo en la página «Configurar el modelo de ",
+            "lenguaje» del servidor del libro (http://127.0.0.1:<su puerto>/configurar-modelo) o copia llm.toml.ejemplo a ",
             "mis_practicas/llm.toml y complétalo (las respuestas se piden en directo, sin grabarse); ",
             "para grabarla, usa ModeloGrabado(\"...\"; real = ModeloAPI()) o CODICE_LLM_GRABAR=1.")
         m.nuevas == 0 && println("(Petición no grabada: se pide en directo a ", directo, ", sin grabarla.)")

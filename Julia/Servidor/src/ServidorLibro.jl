@@ -30,6 +30,9 @@ Rutas:
                                (con consola = true, además "consola": una entrada por expresión)
   POST /api/reiniciar {pagina} → {sesion}
   POST /api/detener            → {detenido}         (corta la ejecución en curso: se reinicia Julia)
+  GET  /configurar-modelo      → la página para configurar el modelo de lenguaje del lector (paginas/modelo.html)
+  GET  /api/modelo/estado, POST /api/modelo/modelos|probar|guardar {servicio, url, clave, modelo}
+                               (solo desde las páginas de este servidor: modelo_lector.jl)
 =#
 
 module ServidorLibro
@@ -45,6 +48,8 @@ const EJECUTOR = joinpath(@__DIR__, "ejecutor.jl")
 include("configuracion.jl")                # libro.toml: título, web, orígenes… (PLAN_PANEL.md, fase 6 bis)
 const CONFIGURACION = configuracion_libro(RAIZ)
 include("asistente.jl")                    # módulo Asistente: /api/preguntar (PLAN_ASISTENTE.md, fase 2)
+include("modelo_lector.jl")                # módulo ModeloLector: /configurar-modelo y /api/modelo/... (el llm.toml del lector)
+const PAGINA_MODELO = normpath(joinpath(@__DIR__, "..", "paginas", "modelo.html"))
 const LIMITE_SEGUNDOS = Ref(60.0)          # tiempo máximo de una ejecución
 # Versión del paquete de prácticas (la fecha en que se generó: la escribe empaquetar.jl en el
 # fichero VERSION). En la copia del profesor no existe: "" (las páginas no avisan de nada).
@@ -210,7 +215,18 @@ function api(req, ruta)
                                                        "paquete" => VERSION_PAQUETE,
                                                        "libro" => identificador_libro(RAIZ),     # (para el panel)
                                                        "clave" => string(dato(CONFIGURACION, "libro", "nombre_clave")),   # (para las páginas: la de md/tema.js)
-                                                       "asistente" => Asistente.disponible(RAIZ)))
+                                                       "asistente" => Asistente.disponible(RAIZ, ModeloLector.guardada)))
+    if startswith(ruta, "/api/modelo/")             # el modelo de lenguaje del lector (solo desde este servidor: atender)
+        ruta == "/api/modelo/estado" && return respuesta_json(ModeloLector.estado(RAIZ, string(dato(CONFIGURACION, "libro", "titulo")),
+                                                                                  string(dato(CONFIGURACION, "modelos", "asistente")),
+                                                                                  string(dato(CONFIGURACION, "web", "url"))))
+        req.method == "POST" || return HTTP.Response(405)
+        d = JSON.parse(String(req.body))
+        ruta == "/api/modelo/modelos" && return respuesta_json(ModeloLector.modelos(RAIZ, d))
+        ruta == "/api/modelo/probar" && return respuesta_json(ModeloLector.probar(RAIZ, d))
+        ruta == "/api/modelo/guardar" && return respuesta_json(ModeloLector.guardar(RAIZ, d))
+        return HTTP.Response(404)
+    end
     req.method == "POST" || return HTTP.Response(405)
     ruta == "/api/detener" && return respuesta_json(Dict("detenido" => detener()))
     datos = JSON.parse(String(req.body))
@@ -297,6 +313,10 @@ function atender(req::HTTP.Request)
         # Sin cabecera Origin: no es un navegador (p. ej. curl desde este ordenador)
         permitido = isempty(origen) || origen in origenes_permitidos()
         permitido || return HTTP.Response(403, "Origen no permitido: $origen")
+        # La configuración del modelo del lector (con su clave): solo desde las páginas de ESTE servidor, nunca desde
+        # una web, ni siquiera la del códice (modelo_lector.jl)
+        startswith(ruta, "/api/modelo/") && !(isempty(origen) || origen in ("http://127.0.0.1:$p", "http://localhost:$p")) &&
+            return HTTP.Response(403, "La configuración del modelo solo se cambia desde http://127.0.0.1:$p/configurar-modelo")
         cors = isempty(origen) ? Pair{String, String}[] : cabeceras_cors(req, origen)
         req.method == "OPTIONS" && return HTTP.Response(204, cors)
         res = try
@@ -308,6 +328,11 @@ function atender(req::HTTP.Request)
         return res
     end
     req.method == "GET" || return HTTP.Response(405)
+    # La página para configurar el modelo de lenguaje del lector (va en el paquete de prácticas: empaquetar.jl). Sin
+    # que la incruste ninguna otra página (que no pueda disfrazarla dentro de otra web)
+    ruta == "/configurar-modelo" && return HTTP.Response(200, ["Content-Type" => "text/html; charset=utf-8", "Cache-Control" => "no-cache",
+                                                               "X-Frame-Options" => "DENY", "Content-Security-Policy" => "frame-ancestors 'none'"],
+                                                         read(PAGINA_MODELO))
     return fichero(ruta)
 end
 

@@ -58,14 +58,14 @@ function cargar!()
 end
 llamar(f::Symbol, args...; kw...) = Base.invokelatest(getfield(@__MODULE__, f), args...; kw...)
 
-"""¿Hay un modelo configurado? (sin cargar LLM.jl: basta con que haya un llm.toml o la clave en el entorno)."""
-function disponible(raiz)
-    for v in ("CODICE_LLM_CLAVE", "LLAMUS_API_KEY")
+"""¿Hay un modelo configurado? (sin cargar LLM.jl): una dirección del servicio en el entorno o en el llm.toml que se usa
+(no basta con que exista el fichero: uno sin dirección haría que el asistente ofreciera redactar y fallara)."""
+function disponible(raiz, guardada)
+    for v in ("CODICE_LLM_URL", "LLAMUS_URL", "CODICE_LLM_CLAVE", "LLAMUS_API_KEY")
         isempty(get(ENV, v, "")) || return true
     end
-    candidatos = [get(ENV, "CODICE_LLM_CONFIG", ""), joinpath(raiz, "mis_practicas", "llm.toml"),
-                  joinpath(raiz, "llm.toml"), joinpath(homedir(), ".codice", "llm.toml"), joinpath(homedir(), ".iajulia", "llm.toml")]
-    return any(f -> !isempty(f) && isfile(f), candidatos)
+    _, c = guardada(raiz)                # (ModeloLector.guardada: el perfil del fichero que se usa)
+    return !isempty(strip(string(get(c, "url", ""))))
 end
 
 recortar(s, n) = (s = strip(string(s)); length(s) <= n ? s : first(s, n) * "…")

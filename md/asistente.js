@@ -418,15 +418,22 @@
     // puerto en que lo encuentre servidor.js (hayModelo, abajo, lo deja aquí antes de preguntarle nada)
     var SERVIDOR = window.LIBRO_SERVIDOR || 'http://127.0.0.1:8100';
     var servidor = null;                 // promesa: ¿hay servidor con modelo configurado? (true/false)
+    var conServidor = false;             // ¿hay servidor (aunque no tenga modelo)? Entonces se puede configurar uno
     function hayModelo() {
         if (servidor) return servidor;
         servidor = window.libroServidor().then(function (s) {
             if (!s) return false;
             SERVIDOR = s.url;
             nucleo.servidor = s.url;
+            conServidor = true;
             return s.salud.asistente === true;
         });
         return servidor;
+    }
+    // La página del servidor para configurar el modelo de lenguaje (Julia/Servidor/paginas/modelo.html): se abre desde
+    // él, nunca desde la web, que no puede tocar esa configuración
+    function enlaceModelo(texto) {
+        return '<a href="' + SERVIDOR + '/configurar-modelo" target="_blank" rel="noopener">' + texto + '</a>';
     }
 
     // La respuesta del modelo: Markdown mínimo, fórmulas para MathJax y citas [n] enlazadas a los fragmentos.
@@ -534,11 +541,19 @@
             pintar(res, b.fichas(busqueda));
             if (!res.length) return;
             hayModelo().then(function (si) {
-                if (!si || entrada.value.trim() !== texto) return;
+                if (entrada.value.trim() !== texto) return;
                 var caja = document.createElement('div');
                 caja.className = 'asis-redactar';
+                if (!si) {
+                    // con servidor pero sin modelo: decir que se puede tener (sin servidor, nada: la búsqueda basta)
+                    if (!conServidor) return;
+                    caja.innerHTML = '<span class="asis-ruta">Con un modelo de lenguaje, el asistente también redacta ' +
+                        'una respuesta citando el libro: ' + enlaceModelo('configura el tuyo') + '.</span>';
+                    zona.insertBefore(caja, zona.firstChild);
+                    return;
+                }
                 caja.innerHTML = '<button type="button">✍ Redactar una respuesta</button> ' +
-                    '<span class="asis-ruta">con el modelo de tu servidor del libro (tu llm.toml)</span>';
+                    '<span class="asis-ruta">con tu modelo de lenguaje (' + enlaceModelo('cambiarlo') + ')</span>';
                 zona.insertBefore(caja, zona.firstChild);
                 caja.querySelector('button').addEventListener('click', function () {
                     redactar(caja, paraModelo, fragmentosConMapa(b, res, busqueda, 8));

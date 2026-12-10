@@ -136,6 +136,7 @@ else
     println("      Sus bloques de código se ejecutarán aquí mientras esta ventana esté abierta.")
 end
 isempty(ServidorLibro.VERSION_PAQUETE) || println("      Versión de las prácticas: ", ServidorLibro.VERSION_PAQUETE)
+println("      Tu modelo de lenguaje (para que el asistente redacte respuestas): $URL/configurar-modelo")
 paso("      Para pararlo: cierra esta ventana o pulsa Ctrl+C.")
 isempty(get(ENV, "CODICE_NO_NAVEGADOR", "")) && abrir_navegador(INICIO)
 # Arrancado desde el panel de mantenimiento (CODICE_PANEL=1): el panel lo para escribiendo una línea en su entrada, y si
