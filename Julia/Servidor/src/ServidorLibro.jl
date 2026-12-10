@@ -197,11 +197,12 @@ function cabeceras_cors(req, origen)
     return h
 end
 
-"""La carpeta de prácticas que pide la página, comprobando que está dentro del libro."""
+"""La carpeta de prácticas que pide la página, comprobando que está dentro del libro. Si no existe (un códice sin
+librerías: su paquete no trae la carpeta), la raíz del libro: los bloques que no cargan nada se ejecutan igual."""
 function carpeta_de(texto)
     c = normpath(joinpath(RAIZ, String(texto)))
-    (startswith(c, RAIZ) && isdir(c)) || error("carpeta no válida: $texto")
-    return c
+    startswith(c, RAIZ) || error("carpeta no válida: $texto")
+    return isdir(c) ? c : RAIZ
 end
 
 function api(req, ruta)
