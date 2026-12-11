@@ -3,7 +3,10 @@
 
 Algunos bloques de código de los capítulos son **ejecutables**: debajo tienen los botones **▶ Ejecutar**, **✎ Editar** y **↺ Reiniciar**. Puedes cambiar el código y ver al momento lo que hace: la salida de texto, el valor final y las figuras.
 
-El código no se ejecuta en la web, sino **en tu ordenador**, con tu instalación de Julia y las librerías del libro. Para ello tienes que arrancar el **servidor del libro**, un pequeño programa en Julia que se queda esperando en una ventana mientras trabajas.
+El código de **Julia** no se ejecuta en la web, sino **en tu ordenador**, con tu instalación de Julia y las librerías del libro. Para ello tienes que arrancar el **servidor del libro**, un pequeño programa en Julia que se queda esperando en una ventana mientras trabajas.
+
+!!!note: Python y JavaScript no necesitan nada
+   Los bloques de **Python** y de **JavaScript** (si el libro los tiene) se ejecutan en el propio navegador, sin instalar nada y también en la web publicada. Python, con [Pyodide](https://pyodide.org): la primera vez que ejecutas uno, el navegador descarga Python y los paquetes que use (unos segundos, con conexión a internet); después quedan guardados. Funcionan los paquetes más habituales (numpy, pandas, scipy, scikit-learn, statsmodels, networkx, matplotlib…) y los de PyPI escritos solo en Python, pero no los que tienen código compilado sin versión para el navegador (PyTorch, TensorFlow…).
 
 ## Arrancar el servidor
 
@@ -45,7 +48,7 @@ Aun así, ejecuta solo código que entiendas, como harías en tu propio Julia.
 
 <details><summary>Ver cómo se hacen</summary>
 
-Un bloque ejecutable es un bloque de código con la palabra `live` tras el lenguaje, con valla de `~~~~` o de comillas (puede ir sangrado dentro de un `!!!`, de una pestaña, de un `<details>`...):
+Un bloque ejecutable es un bloque de código con la palabra `live` tras el lenguaje, con valla de `~~~~` o de comillas (puede ir sangrado dentro de un `!!!`, de una pestaña, de un `<details>`...). El lenguaje es la primera palabra: `Julia live` (en el servidor del libro), `Python live` y `JS live` (en el navegador). Cada lenguaje tiene su sesión:
 
 ~~~~none
 ```Julia live
@@ -54,7 +57,7 @@ suma_hasta(10)
 ```
 ~~~~
 
-Con `Julia live repl`, el bloque se ejecuta **como en la consola de Julia**: expresión a expresión, y la salida muestra cada una tras `julia>` con su resultado (salvo si termina en `;`); un error se muestra en su expresión y no detiene las demás. En todos los bloques valen las reglas de ámbito de la consola (y de VS Code): un bucle de primer nivel puede modificar una variable global.
+Con `Julia live repl`, el bloque se ejecuta **como en la consola de Julia**: expresión a expresión, y la salida muestra cada una tras `julia>` con su resultado (salvo si termina en `;`); un error se muestra en su expresión y no detiene las demás. Lo mismo con `Python live repl` (tras `>>>`) y `JS live repl` (tras `>`). En todos los bloques valen las reglas de ámbito de la consola (y de VS Code): un bucle de primer nivel puede modificar una variable global.
 
 La página indica en su primera línea, antes de `tema.js`, la carpeta donde se buscan los `include` (la de las librerías del libro, la de `[codigo] librerias` en `libro.toml`; en este ejemplo, `Julia/Librerias`):
 
@@ -62,7 +65,9 @@ La página indica en su primera línea, antes de `tema.js`, la carpeta donde se 
 <meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/Librerias'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
 ```
 
-Para que se vean los resultados sin servidor, se guardan junto a la página (`index.html` → `index.salidas.js`, que se publica con ella):
+En Python, las librerías del libro (las de `[codigo.python] librerias`, o `Python/Librerias`) se importan sin más (`import Ejemplo`) y los paquetes se cargan solos al importarlos; las figuras de matplotlib se muestran al acabar el bloque. En JavaScript, las librerías se cargan con `cargar("Ejemplo.js")`.
+
+Para que se vean los resultados de Julia sin servidor, se guardan junto a la página (`index.html` → `index.salidas.js`, que se publica con ella):
 
 ```none
 julia --project=. Julia/Servidor/guardar_resultados.jl Temas/<Capítulo>/index.html

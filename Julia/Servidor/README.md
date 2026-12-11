@@ -23,7 +23,7 @@ el de la raíz del libro (el de los ejemplos), que no cambia.
 
 | Ruta | Entrada (JSON) | Salida (JSON) |
 |---|---|---|
-| `GET /api/salud` | | `{ok, version, paquete, asistente}` (`asistente`: si hay un modelo de lenguaje configurado, `llm.toml`) |
+| `GET /api/salud` | | `{ok, version, paquete, asistente, lenguajes}` (`asistente`: si hay un modelo de lenguaje configurado, `llm.toml`; `lenguajes`: los que ejecuta este servidor, hoy `["julia"]`: Python y JavaScript se ejecutan en el navegador, `md/ejecutor_python.js` y `md/ejecutor_javascript.js`) |
 | `POST /api/preguntar` | `{pregunta, pagina, fragmentos: [{ti, ru, tx}]}` | `{respuesta, modelo, segundos, tokens_entrada, tokens_salida}`: el asistente del lector (`src/asistente.jl`, módulo `Asistente`; carga `LLM.jl` la primera vez y usa el `llm.toml` del alumno; modelo: `CODICE_ASISTENTE_MODELO` o el del `llm.toml`). No usa el proceso de trabajo |
 | `POST /api/explicar` | `{codigo, error, pagina, fragmentos}` | Igual que `/api/preguntar`: explica el error de un bloque ejecutable y propone el cambio mínimo (botón «🛟 ¿Por qué falla?» de `ejecutable.js`; `fragmentos` = la ayuda de las funciones de las librerías que aparecen en el código y el error) |
 | `POST /api/sesion` | `{pagina}` | `{sesion}` |
