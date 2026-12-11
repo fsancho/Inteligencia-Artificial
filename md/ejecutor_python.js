@@ -30,6 +30,12 @@
    si se da, recibe los avisos de lo que tarda: «cargando Python…», «instalando causal-learn…»).
    El resultado tiene la forma del de /api/ejecutar: {salida, valor, figuras, error, segundos,
    sesion} (y, en modo consola, «consola»: una entrada por sentencia).
+
+   DE PYTHON A JULIA: `await julia(código, variables)` pide a la sesión de Julia de la página (en el
+   servidor del códice) que ejecute el código con las variables definidas antes (un diccionario de
+   datos: números, textos, listas, arrays de numpy…) y da su VALOR como datos (una matriz, la lista de
+   sus filas). La petición la hace la página, como la de los bloques de JavaScript (md/ejecutable.js):
+   antes, ejecuta los bloques de Julia anteriores que falten. Sin servidor, un error ErrorDeJulia.
    ===================================================================== */
 
 (function () {
@@ -48,6 +54,16 @@
             if (actual !== null) { postMessage({id: actual, progreso: texto}); }
         }
         self.avisarCodice = avisar;               // (el ayudante de Python lo llama: «instalando…»)
+
+        // julia(…) del ayudante de Python: la petición la hace la página; la respuesta, en JSON ({datos, salida, error})
+        var pedidas = {}, numPedida = 0;
+        self.pedirJuliaCodice = function (codigo, variables) {
+            return new Promise(function (bien) {
+                var n = ++numPedida;
+                pedidas[n] = bien;
+                postMessage({julia: n, ejecucion: actual, codigo: String(codigo), variables: JSON.parse(variables)});
+            });
+        };
 
         function cargar() {
             if (listo) { return listo; }
@@ -70,6 +86,12 @@
 
         self.onmessage = function (e) {
             var d = e.data;
+            if (d.respuestaJulia) {
+                var bien = pedidas[d.respuestaJulia];
+                delete pedidas[d.respuestaJulia];
+                if (bien) { bien(JSON.stringify({datos: d.datos === undefined ? null : d.datos, salida: d.salida || '', error: d.error || null})); }
+                return;
+            }
             actual = d.id;
             salida = [];
             cargar().then(function () {
@@ -193,7 +215,8 @@
         '    te = traceback.TracebackException.from_exception(e)',
         '    pila = list(te.stack)',
         '    i = next((k for k, f in enumerate(pila) if f.filename == BLOQUE), None)',
-        '    te.stack = traceback.StackSummary.from_list(pila[i:] if i is not None else [])',
+        '    pila = [f for f in pila[i:] if f.filename != "<exec>"] if i is not None else []   # (sin las del ayudante)',
+        '    te.stack = traceback.StackSummary.from_list(pila)',
         '    return "".join(te.format()).rstrip()',
         '',
         '# Compartir con los bloques de otros lenguajes: compartir(nombre, valor) deja datos simples (los arrays de numpy,',
@@ -222,6 +245,23 @@
         '    # (deja valor, en datos simples, a los bloques de otros lenguajes: compartido.nombre en JavaScript)',
         '    COMPARTIDO[str(nombre)] = a_datos(valor)',
         'ESPACIO["compartir"] = compartir',
+        '',
+        '# De Python a Julia: await julia(código, variables) calcula en la sesión de Julia de la página (servidor del códice)',
+        'class ErrorDeJulia(Exception):',
+        '    pass',
+        'async def julia(codigo, variables=None):',
+        '    # (las variables, un diccionario {nombre: valor} de datos; el valor del código vuelve como datos)',
+        '    import js',
+        '    if variables is not None and not isinstance(variables, dict):',
+        '        raise TypeError("julia(código, variables): las variables van en un diccionario, {nombre: valor}")',
+        '    r = json.loads(await js.pedirJuliaCodice(str(codigo), json.dumps(a_datos(variables or {}))))',
+        '    if r["salida"]:',
+        '        print(r["salida"].rstrip("\\n"))',
+        '    if r["error"]:',
+        '        raise ErrorDeJulia(r["error"])',
+        '    return r["datos"]',
+        'ESPACIO["julia"] = julia',
+        'ESPACIO["ErrorDeJulia"] = ErrorDeJulia',
         'ESPACIO["compartido"] = {}',
         '',
         'async def uno(codigo):',
@@ -274,7 +314,18 @@
     ].join('\n');
 
     // ── En la página: el worker de la sesión y las peticiones pendientes ──────────────────────
-    var worker = null, numero = 0, sesion = 0, pendientes = {};
+    var worker = null, numero = 0, sesion = 0, pendientes = {}, puentes = {};
+    // julia(…) de un bloque: la hace la página (md/ejecutable.js da el puente de cada ejecución) y contesta al worker
+    function pedirAJulia(w, d) {
+        var puente = puentes[d.ejecucion];
+        var hecho = puente ? puente(d.codigo, d.variables)
+                           : Promise.reject(new Error('julia(): esta página no puede llamar a Julia'));
+        hecho.then(function (r) {
+            if (w === worker) { w.postMessage({respuestaJulia: d.julia, datos: r.datos, salida: r.salida || ''}); }
+        }, function (err) {
+            if (w === worker) { w.postMessage({respuestaJulia: d.julia, error: (err && err.message) || String(err)}); }
+        });
+    }
     function nuevo() {
         if (worker) { worker.terminate(); }
         var fuente = '(' + trabajador.toString() + ')(' + JSON.stringify(URL_PYODIDE) + ', ' + JSON.stringify(AYUDANTE) + ')';
@@ -282,7 +333,9 @@
         worker = new Worker(url, {type: 'module'});     // (Pyodide ya no admite workers clásicos)
         URL.revokeObjectURL(url);
         sesion++;
+        var este = worker;
         worker.onmessage = function (e) {
+            if (e.data.julia) { pedirAJulia(este, e.data); return; }
             var p = pendientes[e.data.id];
             if (!p) { return; }
             if (e.data.progreso) { if (p.progreso) { p.progreso(e.data.progreso); } return; }
@@ -315,6 +368,7 @@
             return new Promise(function (bien) {
                 var id = ++numero;
                 pendientes[id] = {bien: bien, inicio: performance.now(), progreso: opciones.progreso};
+                if (opciones.julia) { puentes[id] = opciones.julia; }
                 worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base,
                                     compartido: opciones.compartido || {}});
             });

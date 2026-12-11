@@ -50,7 +50,7 @@ debe volver a ejecutar los bloques anteriores.
   expresiones de primer nivel con `Meta.parse(texto, pos)` (cada una con sus comentarios) y `ejecutar_consola`
   las ejecuta una a una, guardando de cada una su salida (tramo del fichero de salida), figuras, valor (salvo
   `;`) y error, en `"consola"`. Un error no detiene las demás ni marca el bloque como fallido.
-- Llamadas desde JavaScript (`julia(código, variables)` en un bloque `JS live`; `datos: true` y `variables` en
+- Llamadas desde JavaScript o Python (`julia(código, variables)` en un bloque `JS live`, `await julia(…)` en uno `Python live`; `datos: true` y `variables` en
   `/api/ejecutar`): las variables (JSON) se definen en la sesión de la página con `de_datos` (listas de números con su
   tipo; filas iguales de números, una matriz; objetos, `Dict{String, Any}`) y el valor del código vuelve en `datos`
   con `a_datos` (las reglas de `compartir`, con 10 cifras), sin texto ni figura.
