@@ -53,7 +53,9 @@
             if (listo) { return listo; }
             avisar('cargando Python…');
             listo = import(URL_PYODIDE + 'pyodide.mjs').then(function (m) {
-                return m.loadPyodide({indexURL: URL_PYODIDE, env: {MPLBACKEND: 'Agg'}});
+                // (las figuras de matplotlib, sin ventana; las barras de progreso de tqdm, apagadas: en la salida de un
+                //  bloque serían una línea por cada paso)
+                return m.loadPyodide({indexURL: URL_PYODIDE, env: {MPLBACKEND: 'Agg', TQDM_DISABLE: '1'}});
             }).then(function (p) {
                 py = p;
                 py.setStdout({batched: function (s) { if (!instalando) { salida.push(s); } }});
@@ -107,6 +109,7 @@
         'BASE = [""]',
         'ESPACIO = {"__name__": "__main__", "__builtins__": __builtins__}',
         'warnings.filterwarnings("ignore", message=".*non-interactive.*")   # plt.show() con Agg',
+        'warnings.filterwarnings("ignore", message="tqdm:disabling monitor support")   # (en el navegador no hay hilos)',
         '',
         '# Las librerías del códice: un buscador de módulos, el ÚLTIMO de sys.meta_path, que los lee de la web',
         'class Librerias(importlib.abc.MetaPathFinder, importlib.abc.Loader):',
