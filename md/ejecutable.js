@@ -13,8 +13,9 @@
 
    El LENGUAJE es la primera palabra de la valla (~~~~ Julia live, ~~~~ Python live,
    ~~~~ JS live): markdeep-plus.js lo deja en la clase lenguaje-… del bloque. Cada
-   lenguaje tiene su ejecutor (EJECUTORES, abajo; hoy, Julia en el servidor del
-   códice) y su sesión: los bloques de un lenguaje no ven lo de los de otro. Un
+   lenguaje tiene su ejecutor (EJECUTORES, abajo: Julia, en el servidor del códice;
+   JavaScript, en el propio navegador, md/ejecutor_javascript.js, también sin servidor y en
+   la web publicada) y su sesión: los bloques de un lenguaje no ven lo de otro. Un
    bloque de un lenguaje sin ejecutor se ve con su código, su resultado guardado si
    lo hay y un aviso.
 
@@ -59,17 +60,22 @@
         return LENGUAJES[l] || {nombre: l.charAt(0).toUpperCase() + l.slice(1), prompt: '> ', sigue: '  '};
     }
     // QUIÉN ejecuta cada lenguaje: 'servidor', el servidor del códice (si su /api/salud lo cuenta entre sus
-    // `lenguajes`; uno antiguo, sin esa lista, solo Julia). Un lenguaje que no está aquí no se ejecuta.
-    var EJECUTORES = {julia: 'servidor'};
+    // `lenguajes`; uno antiguo, sin esa lista, solo Julia), o 'navegador', un script de md/ (ejecutor_<lenguaje>.js)
+    // que deja en window.LibroEjecutores[lenguaje] {sesion, ejecutar, reiniciar, detener}. Un lenguaje que no está
+    // aquí no se ejecuta.
+    var EJECUTORES = {julia: 'servidor', javascript: 'navegador'};
     var lenguajesDelServidor = ['julia'];
-    function ejecutable(l, activo) { return EJECUTORES[l] === 'servidor' && activo && lenguajesDelServidor.indexOf(l) >= 0; }
+    function ejecutable(l, activo) {
+        return EJECUTORES[l] === 'navegador' || (EJECUTORES[l] === 'servidor' && activo && lenguajesDelServidor.indexOf(l) >= 0);
+    }
     // El lenguaje principal del códice (el primero de libro.toml, que aplicar.jl escribe en md/tema.js si hay varios)
     // y la carpeta de las librerías de cada uno, donde se buscan los include/import de sus bloques
     var OTROS = (window.LIBRO && window.LIBRO.lenguajes) || null;
     var PRINCIPAL = OTROS ? Object.keys(OTROS)[0] : 'julia';
     function carpetaDe(l) {
         if (l === PRINCIPAL) { return opciones.folder || LIBRERIAS(); }
-        return (OTROS && OTROS[l]) || LIBRERIAS();
+        // (sin declarar en libro.toml: <Lenguaje>/Librerias, como lenguajes_codigo de Julia/Servidor/src/configuracion.jl)
+        return (OTROS && OTROS[l]) || (l.charAt(0).toUpperCase() + l.slice(1) + '/Librerias');
     }
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
@@ -181,7 +187,7 @@
     var opciones = window.libroLive || {};
     var PAGINA = location.pathname;                      // cada página tiene su sesión en el servidor
     var bloques = [];                                    // {pre, original, editor, salida, estado, ...}
-    var sesion = null;                                   // identificador de la sesión del servidor
+    var sesiones = {};                                   // la sesión de cada lenguaje (cambia si su ejecutor se reinicia)
     var ejecutados = new Set();                          // bloques ya ejecutados en esa sesión
     var cola = Promise.resolve();                        // las ejecuciones van de una en una
 
@@ -332,13 +338,12 @@
         ponerEstado(b, 'ejecutando…', 'ej-ocupado');
         b.salida.hidden = false;
         b.salida.classList.add('ej-pendiente');
-        return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe(b.lenguaje), codigo: codigoDe(b),
-                                          consola: b.consola, interactivo: b.interactivo, lenguaje: b.lenguaje})
+        return ejecutorDe(b.lenguaje).ejecutar(b)
             .then(function (r) {
                 b.salida.classList.remove('ej-pendiente');
                 mostrar(b, r, false);
                 if (!r.detenido) { ofrecerExplicacion(b, r); }
-                if (r.sesion !== sesion) { sesion = r.sesion || null; ejecutados.clear(); }   // el servidor se ha reiniciado
+                apuntarSesion(b.lenguaje, r.sesion || null);   // (si su ejecutor se ha reiniciado, lo ejecutado ya no está)
                 if (r.detenido) {
                     ponerEstado(b, '■ detenido', 'ej-mal');
                 } else if (r.error) {
@@ -351,9 +356,44 @@
             })
             .catch(function () {
                 b.salida.classList.remove('ej-pendiente');
-                ponerEstado(b, '✗ sin conexión con el servidor', 'ej-mal');
+                ponerEstado(b, EJECUTORES[b.lenguaje] === 'navegador' ? '✗ no se ha podido ejecutar' : '✗ sin conexión con el servidor', 'ej-mal');
                 return false;
             });
+    }
+
+    // ── Los ejecutores: el servidor del códice o uno del navegador, con las mismas cuatro operaciones ──
+    function olvidar(l) { bloques.forEach(function (b) { if (b.lenguaje === l) { ejecutados.delete(b.indice); } }); }
+    function apuntarSesion(l, s) { if (s !== sesiones[l]) { sesiones[l] = s; olvidar(l); } }
+    var EN_SERVIDOR = {
+        sesion: function () { return peticion('/api/sesion', {pagina: PAGINA}).then(function (r) { return r.sesion; }); },
+        ejecutar: function (b) {
+            return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe(b.lenguaje), codigo: codigoDe(b),
+                                              consola: b.consola, interactivo: b.interactivo, lenguaje: b.lenguaje});
+        },
+        reiniciar: function () { return peticion('/api/reiniciar', {pagina: PAGINA}).then(function (r) { return r.sesion; }); },
+        detener: function () { return peticion('/api/detener', {}); }
+    };
+    var cargados = {};
+    function enNavegador(l) {
+        function cargar() {
+            if (!cargados[l]) { cargados[l] = cargarScript(AQUI + 'ejecutor_' + l + '.js'); }
+            return cargados[l].then(function () { return window.LibroEjecutores[l]; });
+        }
+        return {
+            sesion: function () { return cargar().then(function (e) { return e.sesion(); }); },
+            ejecutar: function (b) {
+                return cargar().then(function (e) {
+                    return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href});
+                });
+            },
+            reiniciar: function () { return cargar().then(function (e) { return e.reiniciar(); }); },
+            detener: function () { return cargar().then(function (e) { return e.detener(); }); }
+        };
+    }
+    var navegador = {};
+    function ejecutorDe(l) {
+        if (EJECUTORES[l] !== 'navegador') { return EN_SERVIDOR; }
+        return navegador[l] || (navegador[l] = enNavegador(l));
     }
 
     // ── «¿Por qué falla?» ────────────────────────────────────────────────────────
@@ -460,8 +500,8 @@
         var pararCronometro = cronometro(objetivo);
 
         cola = cola.then(function () {
-            return peticion('/api/sesion', {pagina: PAGINA}).then(function (r) {
-                if (r.sesion !== sesion) { sesion = r.sesion; ejecutados.clear(); }
+            return ejecutorDe(objetivo.lenguaje).sesion().then(function (s) {
+                apuntarSesion(objetivo.lenguaje, s);
             }).then(function () {
                 // (los de SU lenguaje: los de otro no comparten su sesión)
                 var previos = bloques.slice(0, k).filter(function (b) {
@@ -499,8 +539,10 @@
                         return ok;
                     });
                 });
-            }).catch(function () {
-                ponerEstado(objetivo, '✗ sin conexión con el servidor', 'ej-mal');
+            }).catch(function (e) {
+                console.error(e);
+                ponerEstado(objetivo, EJECUTORES[objetivo.lenguaje] === 'navegador' ? '✗ no se ha podido ejecutar'
+                                                                                    : '✗ sin conexión con el servidor', 'ej-mal');
             }).then(function () {
                 pararCronometro();
                 objetivo.ocupado = false;
@@ -528,15 +570,15 @@
         b.detener = true;
         b.botonEjecutar.disabled = true;
         ponerEstado(b, 'deteniendo…', 'ej-ocupado');
-        peticion('/api/detener', {}).catch(function () {});
+        ejecutorDe(b.lenguaje).detener().catch(function () {});
     }
 
-    function reiniciar() {
+    function reiniciar(l) {
         cola = cola.then(function () {
-            return peticion('/api/reiniciar', {pagina: PAGINA}).then(function (r) {
-                sesion = r.sesion; ejecutados.clear();
+            return ejecutorDe(l).reiniciar().then(function (s) {
+                apuntarSesion(l, s); olvidar(l);
                 bloques.forEach(function (b) {
-                    if (!b.ejecutable) { return; }                // (los que no ejecuta el servidor no cambian)
+                    if (!b.ejecutable || b.lenguaje !== l) { return; }    // (los de otro lenguaje no cambian)
                     b.salida.textContent = ''; b.salida.hidden = true; ponerEstado(b, '');
                     if (b.consola) { b.conResultado = false; if (!b.editando) { b.pre.hidden = false; } }
                 });
@@ -610,7 +652,8 @@
             var barra = el('div', {class: 'ej-barra'}, [
                 b.botonEjecutar,
                 b.botonEditar,
-                boton('↺ Reiniciar', 'Empezar de cero la sesión de ' + infoLenguaje(lenguaje).nombre + ' de esta página', reiniciar),
+                boton('↺ Reiniciar', 'Empezar de cero la sesión de ' + infoLenguaje(lenguaje).nombre + ' de esta página',
+                      function () { reiniciar(lenguaje); }),
                 b.estado]);
             // En modo consola la salida (que repite el código, tras "julia>") ocupa el sitio del
             // código cuando este se oculta: va antes de los botones, que quedan siempre debajo

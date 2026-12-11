@@ -25,6 +25,8 @@ include(joinpath(@__DIR__, "src", "configuracion.jl"))   # libro.toml: la carpet
 include(joinpath(@__DIR__, "src", "bloques.jl"))
 using .Bloques
 const EJECUTA = ("julia",)
+# (los que se ejecutan EN EL NAVEGADOR del lector, también sin servidor: no necesitan resultado guardado)
+const EN_EL_NAVEGADOR = ("javascript",)
 
 """La carpeta de prácticas de la página (opción libroLive = {folder: '…'}), o la de las librerías (libro.toml)."""
 function carpeta_de(texto)
@@ -81,8 +83,12 @@ function guardar(pagina)
         #  bloque con el suyo por su posición, y la página lo muestra sin salida)
         if !(lenguaje in EJECUTA)
             push!(resultados, Dict{String, Any}("codigo" => codigo, "lenguaje" => lenguaje, "resultado" => nothing))
-            lenguaje in sin_ejecutor || push!(sin_ejecutor, lenguaje)
-            println("  bloque $k ($lenguaje): este servidor no lo ejecuta, sin resultado guardado")
+            if lenguaje in EN_EL_NAVEGADOR
+                println("  bloque $k ($lenguaje): se ejecuta en el navegador del lector, sin resultado guardado")
+            else
+                lenguaje in sin_ejecutor || push!(sin_ejecutor, lenguaje)
+                println("  bloque $k ($lenguaje): este servidor no lo ejecuta, sin resultado guardado")
+            end
             continue
         end
         r = Ejecutor.ejecutar(id, codigo, carpeta; consola, interactivo)
