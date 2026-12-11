@@ -189,6 +189,12 @@
     var bloques = [];                                    // {pre, original, editor, salida, estado, ...}
     var sesiones = {};                                   // la sesión de cada lenguaje (cambia si su ejecutor se reinicia)
     var ejecutados = new Set();                          // bloques ya ejecutados en esa sesión
+    // Lo que COMPARTEN los bloques con los de otros lenguajes (compartir(nombre, valor) en Julia o Python…): nombre →
+    // datos, lo último que se compartió con ese nombre. Al abrir la página, lo de los resultados guardados (así un
+    // bloque de JavaScript dibuja lo que calculó Julia también sin servidor); después, lo que se ejecuta
+    var compartido = {};
+    var guardadosListos = null;                          // (la promesa de los resultados guardados)
+    function recogerCompartido(r) { if (r && r.compartido) { Object.assign(compartido, r.compartido); } }
     var cola = Promise.resolve();                        // las ejecuciones van de una en una
 
     // ── Sin servidor: qué hacer ──────────────────────────────────────────────────
@@ -257,6 +263,10 @@
         });
         (r.lienzos || []).forEach(function (c) { destino.append(c); });     // el lienzo vivo (bloques de JavaScript)
         if (r.valor) { destino.append(el('pre', {class: 'ej-valor', texto: r.valor})); }
+        if (r.compartido && Object.keys(r.compartido).length) {
+            destino.append(el('div', {class: 'ej-compartido', title: 'Lo leen los bloques de otros lenguajes de la página',
+                                      texto: '⇄ comparte ' + Object.keys(r.compartido).join(', ')}));
+        }
         if (r.error) { destino.append(el('pre', {class: 'ej-error', texto: r.error})); }
     }
 
@@ -342,6 +352,7 @@
         return ejecutorDe(b.lenguaje).ejecutar(b)
             .then(function (r) {
                 b.salida.classList.remove('ej-pendiente');
+                recogerCompartido(r);
                 mostrar(b, r, false);
                 if (!r.detenido) { ofrecerExplicacion(b, r); }
                 apuntarSesion(b.lenguaje, r.sesion || null);   // (si su ejecutor se ha reiniciado, lo ejecutado ya no está)
@@ -383,8 +394,10 @@
         return {
             sesion: function () { return cargar().then(function (e) { return e.sesion(); }); },
             ejecutar: function (b) {
-                return cargar().then(function (e) {
+                return Promise.all([cargar(), guardadosListos]).then(function (listos) {
+                    var e = listos[0];
                     return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href, bloque: b.indice,
+                                                    compartido: compartido,
                                                     progreso: function (t) { ponerEstado(b, t, 'ej-ocupado'); }});
                 });
             },
@@ -686,15 +699,29 @@
         var divs = Array.prototype.slice.call(document.querySelectorAll('pre code div.live'));
         if (!divs.length) { return; }
         cargarEstilo();
+        var cargaGuardados = cargarGuardados();          // (a la vez que se busca el servidor)
         servidorActivo().then(function (salud) {
             var activo = salud !== null;
             conAsistente = activo && salud.asistente === true;
             if (activo && Array.isArray(salud.lenguajes)) { lenguajesDelServidor = salud.lenguajes; }
             divs.forEach(function (d, i) { montar(d, i, activo); });
+            // Lo compartido en los resultados guardados (de los bloques cuyo código no ha cambiado), en orden: lo
+            // que ya se haya compartido al ejecutar, manda
+            guardadosListos = cargaGuardados.then(function (guardados) {
+                var antes = {};
+                bloques.forEach(function (b, i) {
+                    var g = guardados && guardados.bloques && guardados.bloques[i];
+                    if (g && g.resultado && g.resultado.compartido && normalizar(g.codigo) === b.original) {
+                        Object.assign(antes, g.resultado.compartido);
+                    }
+                });
+                Object.keys(antes).forEach(function (k) { if (!(k in compartido)) { compartido[k] = antes[k]; } });
+                return guardados;
+            });
             if (activo) { comprobarVersion(salud.paquete); }
             // Lo que no se puede ejecutar aquí (sin servidor, o de un lenguaje sin ejecutor): su resultado guardado
             if (bloques.every(function (b) { return b.ejecutable; })) { return; }
-            cargarGuardados().then(function (guardados) {
+            guardadosListos.then(function (guardados) {
                 bloques.forEach(function (b, i) {
                     if (b.ejecutable) { return; }
                     var g = guardados && guardados.bloques && guardados.bloques[i];

@@ -84,7 +84,7 @@
                 }).catch(function () {});
             }).then(function () {
                 avisar('ejecutando…');
-                return ejecutarPy(d.codigo, !!d.consola, d.base || '');
+                return ejecutarPy(d.codigo, !!d.consola, d.base || '', JSON.stringify(d.compartido || {}));
             }).then(function (json) {
                 var r = JSON.parse(json);            // (lo que no pasa por sys.stdout, delante)
                 r.salida = salida.concat(r.salida ? [r.salida] : []).join('\n');
@@ -196,7 +196,36 @@
         '    te.stack = traceback.StackSummary.from_list(pila[i:] if i is not None else [])',
         '    return "".join(te.format()).rstrip()',
         '',
+        '# Compartir con los bloques de otros lenguajes: compartir(nombre, valor) deja datos simples (los arrays de numpy,',
+        '# listas; una tabla de pandas, un diccionario columna → lista); lo de los demás, en compartido["nombre"]',
+        'COMPARTIDO = {}',
+        'def a_datos(x):',
+        '    import math',
+        '    if x is None or isinstance(x, (bool, int, str)):',
+        '        return x',
+        '    if isinstance(x, float):',
+        '        return x if math.isfinite(x) else None',
+        '    if isinstance(x, complex):',
+        '        return [a_datos(x.real), a_datos(x.imag)]',
+        '    if type(x).__module__.startswith("pandas") and hasattr(x, "columns"):',
+        '        return a_datos(x.to_dict(orient="list"))',
+        '    if hasattr(x, "tolist"):',
+        '        return a_datos(x.tolist())',
+        '    if isinstance(x, dict):',
+        '        return {str(k): a_datos(v) for k, v in x.items()}',
+        '    if isinstance(x, (list, tuple, set, frozenset, range)):',
+        '        return [a_datos(v) for v in x]',
+        '    if hasattr(x, "__dict__"):',
+        '        return {k: a_datos(v) for k, v in vars(x).items() if not k.startswith("_")}',
+        '    return str(x)',
+        'def compartir(nombre, valor):',
+        '    # (deja valor, en datos simples, a los bloques de otros lenguajes: compartido.nombre en JavaScript)',
+        '    COMPARTIDO[str(nombre)] = a_datos(valor)',
+        'ESPACIO["compartir"] = compartir',
+        'ESPACIO["compartido"] = {}',
+        '',
         'async def uno(codigo):',
+        '    COMPARTIDO.clear()',
         '    linecache.cache[BLOQUE] = (len(codigo), None, codigo.splitlines(True), BLOQUE)',
         '    valor, error, escrito = None, None, io.StringIO()',
         '    with contextlib.redirect_stdout(escrito), contextlib.redirect_stderr(escrito):',
@@ -210,7 +239,8 @@
         '        except BaseException as e:',
         '            error = texto_del_error(e)',
         '        figs = figuras()',
-        '    return {"salida": escrito.getvalue().rstrip("\\n"), "valor": valor, "error": error, "figuras": figs}',
+        '    return {"salida": escrito.getvalue().rstrip("\\n"), "valor": valor, "error": error, "figuras": figs,',
+        '            "compartido": dict(COMPARTIDO) or None}',
         '',
         '# Las sentencias de primer nivel, cada una con su texto (modo consola)',
         'def sentencias(codigo):',
@@ -221,8 +251,9 @@
         '        r.append("".join(lineas[desde - 1:n.end_lineno]).rstrip())',
         '    return r',
         '',
-        'async def ejecutar(codigo, consola, base):',
+        'async def ejecutar(codigo, consola, base, compartido):',
         '    BASE[0] = base',
+        '    ESPACIO["compartido"] = json.loads(compartido or "{}")',
         '    if not consola:',
         '        r = await uno(codigo)',
         '        return json.dumps(r)',
@@ -230,14 +261,16 @@
         '        trozos = sentencias(codigo)',
         '    except SyntaxError as e:',
         '        return json.dumps({"salida": "", "valor": None, "error": texto_del_error(e), "figuras": []})',
-        '    entradas = []',
+        '    entradas, todo = [], {}',
         '    for s in trozos:',
         '        r = await uno(s)',
         '        r["codigo"] = s',
+        '        todo.update(r.pop("compartido") or {})',
         '        entradas.append(r)',
         '        if r["error"]:',
         '            break',
-        '    return json.dumps({"salida": "", "valor": None, "error": None, "figuras": [], "consola": entradas})'
+        '    return json.dumps({"salida": "", "valor": None, "error": None, "figuras": [], "consola": entradas,',
+        '                       "compartido": todo or None})'
     ].join('\n');
 
     // ── En la página: el worker de la sesión y las peticiones pendientes ──────────────────────
@@ -282,7 +315,8 @@
             return new Promise(function (bien) {
                 var id = ++numero;
                 pendientes[id] = {bien: bien, inicio: performance.now(), progreso: opciones.progreso};
-                worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base});
+                worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base,
+                                    compartido: opciones.compartido || {}});
             });
         },
         reiniciar: function () { nuevo(); cortarPendientes({error: 'Sesión reiniciada'}); return Promise.resolve('py-' + sesion); },

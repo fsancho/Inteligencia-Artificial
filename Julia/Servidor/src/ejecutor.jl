@@ -15,7 +15,11 @@ De cada ejecución se devuelve:
     bloques interactivos (`~~~~ Julia live interactivo`), cada figura de Plots lleva además su
     versión para Plotly (datos y maquetación en JSON), que la página dibuja con plotly.js: se
     puede girar (3D), acercar y consultar cada punto;
-  - el valor de la última línea, como en el REPL (salvo si acaba en ';').
+  - el valor de la última línea, como en el REPL (salvo si acaba en ';');
+  - lo que el bloque COMPARTE con los bloques de otros lenguajes de la página, `compartir(nombre, valor)`
+    (p. ej. unos puntos que calcula Julia y dibuja un bloque de JavaScript con three.js): «compartido»,
+    nombre → datos simples (números, cadenas, vectores, diccionarios), que el servidor manda en JSON y
+    guardar_resultados.jl guarda con el resultado (así lo usan también las páginas sin servidor).
 =#
 
 module Ejecutor
@@ -99,6 +103,7 @@ function sesion(pagina::String)
         cargados = Dict{String, Float64}()
         Core.eval(modulo, :(eval(x) = Core.eval($modulo, x)))
         Core.eval(modulo, :(include(ruta) = $incluir($modulo, $cargados, ruta)))
+        Core.eval(modulo, :(compartir(nombre, valor; digitos = 6) = $compartir(nombre, valor; digitos)))
         Sesion(modulo, PROCESO * "-" * string(CONTADOR[]), mktempdir())
     end
 end
@@ -110,6 +115,48 @@ id_sesion(pagina::String) = sesion(pagina).id
 function reiniciar(pagina::String)
     delete!(SESIONES, pagina)
     return id_sesion(pagina)
+end
+
+# ───────────────────────── Compartir datos con los bloques de otros lenguajes ─────────────────────────
+const COMPARTIDO = Dict{String, Any}()      # lo que comparte el bloque en curso: nombre → datos
+const MAX_COMPARTIDO = 2_000_000            # números, como mucho, en lo que comparte un bloque
+
+"""
+    compartir(nombre, valor; digitos = 6) -> nothing
+
+Deja `valor` a los bloques de OTROS lenguajes de la página (los de JavaScript lo leen en `compartido.nombre`;
+los de Python, en `compartido["nombre"]`), en datos simples: los números, redondeados a `digitos` cifras
+significativas; los vectores, tuplas y conjuntos, listas; una MATRIZ, la lista de sus FILAS (una matriz n×3 de
+puntos, n puntos [x, y, z]); una NamedTuple o un diccionario, un objeto con sus claves; cualquier otra
+estructura, un objeto con sus campos. Lo compartido viaja con el resultado del bloque y se guarda con él.
+"""
+function compartir(nombre, valor; digitos::Integer = 6)
+    cuenta = Ref(0)
+    COMPARTIDO[string(nombre)] = a_datos(valor, digitos, cuenta)
+    return nothing
+end
+
+function contar!(n)
+    n[] += 1
+    n[] > MAX_COMPARTIDO && error("compartir: demasiados datos (más de $MAX_COMPARTIDO números): redúcelos antes de compartirlos")
+    return nothing
+end
+a_datos(x::Bool, d, n) = x
+a_datos(x::Integer, d, n) = (contar!(n); typemin(Int) <= x <= typemax(Int) ? Int(x) : Float64(x))
+a_datos(x::AbstractFloat, d, n) = (contar!(n); isfinite(x) ? round(Float64(x); sigdigits = d) : nothing)
+a_datos(x::Real, d, n) = a_datos(float(x), d, n)
+a_datos(x::Complex, d, n) = [a_datos(real(x), d, n), a_datos(imag(x), d, n)]
+a_datos(::Union{Nothing, Missing}, d, n) = nothing
+a_datos(x::Union{AbstractString, Symbol, AbstractChar}, d, n) = string(x)
+a_datos(x::Union{AbstractVector, Tuple, AbstractSet}, d, n) = Any[a_datos(v, d, n) for v in x]
+a_datos(x::AbstractArray, d, n) = Any[a_datos(collect(selectdim(x, 1, i)), d, n) for i in axes(x, 1)]   # filas
+a_datos(x::NamedTuple, d, n) = Dict{String, Any}(string(k) => a_datos(v, d, n) for (k, v) in pairs(x))
+a_datos(x::AbstractDict, d, n) = Dict{String, Any}(string(k) => a_datos(v, d, n) for (k, v) in x)
+a_datos(x::Pair, d, n) = Any[a_datos(first(x), d, n), a_datos(last(x), d, n)]
+function a_datos(x, d, n)
+    T = typeof(x)
+    (isstructtype(T) && fieldcount(T) > 0) || return string(x)
+    return Dict{String, Any}(string(f) => a_datos(getfield(x, f), d, n) for f in fieldnames(T))
 end
 
 # ───────────────────────── Figuras: lo que se muestra con display(...) ─────────────────────────
@@ -275,10 +322,14 @@ texto, la salida, las figuras, el valor y el error de cada una (un error no deti
 """
 function ejecutar(pagina::String, codigo::String, carpeta::String; consola::Bool = false, interactivo::Bool = false)
     INTERACTIVO[] = interactivo
+    empty!(COMPARTIDO)
     try
-        return consola ? ejecutar_consola(pagina, codigo, carpeta) : ejecutar_normal(pagina, codigo, carpeta)
+        r = consola ? ejecutar_consola(pagina, codigo, carpeta) : ejecutar_normal(pagina, codigo, carpeta)
+        isempty(COMPARTIDO) || (r["compartido"] = copy(COMPARTIDO))      # (solo si comparte algo)
+        return r
     finally
         INTERACTIVO[] = false
+        empty!(COMPARTIDO)
     end
 end
 

@@ -108,6 +108,14 @@
         // Las ayudas para los bloques: cargar una librería del códice y añadir una figura
         self.cargar = function (nombre) { importScripts(new URL(nombre, BASE).href); };
         self.figura = function (x) { figuras.push(x); };
+        // Lo que comparten los bloques de otros lenguajes (compartido.nombre) y compartir(nombre, valor) para dejarles algo
+        // (datos que se puedan copiar entre hilos: números, cadenas, arrays, objetos…)
+        var compartidoAhora = {};
+        self.compartido = {};
+        self.compartir = function (nombre, valor) {
+            try { compartidoAhora[String(nombre)] = structuredClone(valor); }
+            catch (e) { throw new Error('compartir: «' + nombre + '» no se puede compartir (solo datos: números, cadenas, arrays, objetos…)'); }
+        };
 
         // ── El LIENZO VIVO: lienzo(ancho, alto) da un OffscreenCanvas enlazado a un canvas de la página, bajo el
         //    bloque: lo que se dibuja en él se ve al momento (también una animación, con requestAnimationFrame).
@@ -266,7 +274,7 @@
         // Ejecuta un trozo: {salida, valor, figuras, error}. (La expresión final, en la MISMA línea en que empezaba: así
         // la línea de un error es la del bloque; en modo consola, cada sentencia es su propio trozo y no se dice)
         function trozo(codigo, sinLinea) {
-            salida = []; figuras = [];
+            salida = []; figuras = []; compartidoAhora = {};
             var p = partir(redefinible(codigo)), error = null, valor;
             // (si comparte línea con lo anterior, un `;` la separa sin cambiar de línea: un `}` antes la uniría)
             var junta = (!p.antes || /\n$/.test(p.antes)) ? '' : ';';
@@ -284,7 +292,8 @@
                 return Promise.all(figuras.map(aFigura));
             }).then(function (fs) {
                 return {salida: salida.join('\n'), valor: (error || valor === undefined) ? null : texto(valor, false),
-                        figuras: fs.filter(Boolean), error: error, lienzo: lienzoUsado};
+                        figuras: fs.filter(Boolean), error: error, lienzo: lienzoUsado,
+                        compartido: Object.keys(compartidoAhora).length ? compartidoAhora : undefined};
             });
         }
 
@@ -301,6 +310,7 @@
                 return;
             }
             BASE = d.base || BASE;
+            self.compartido = d.compartido || {};
             // la ejecución anterior de este bloque: sus animaciones se paran y su lienzo se olvida
             var previo = contextos[d.bloque];
             if (previo) { previo.muerto = true; (previo.lienzos || []).forEach(function (k) { delete lienzos[k]; }); }
@@ -314,7 +324,10 @@
                 hecho = sentencias(d.codigo).reduce(function (p, s) {
                     return p.then(function () { return trozo(s, true).then(function (r) { r.codigo = s; entradas.push(r); }); });
                 }, Promise.resolve()).then(function () {
-                    return {salida: '', valor: null, figuras: [], error: null, consola: entradas, lienzo: lienzoUsado};
+                    var todo = {};
+                    entradas.forEach(function (r) { Object.assign(todo, r.compartido || {}); delete r.compartido; });
+                    return {salida: '', valor: null, figuras: [], error: null, consola: entradas, lienzo: lienzoUsado,
+                            compartido: Object.keys(todo).length ? todo : undefined};
                 });
             } else {
                 hecho = trozo(d.codigo);
@@ -399,7 +412,8 @@
                 // (apuntado ya: lo que el bloque escucha en él llega antes que su resultado)
                 if (canvas) { lienzosDeLaPagina[id] = {canvas: canvas, worker: worker, escucha: {}}; }
                 worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base,
-                                    bloque: opciones.bloque, lienzo: lienzo}, lienzo ? [lienzo] : []);
+                                    bloque: opciones.bloque, lienzo: lienzo, compartido: opciones.compartido || {}},
+                                   lienzo ? [lienzo] : []);
             });
         },
         reiniciar: function () { nuevo(); cortarPendientes({error: 'Sesión reiniciada'}); return Promise.resolve('js-' + sesion); },

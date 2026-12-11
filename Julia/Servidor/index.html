@@ -67,6 +67,8 @@ La página indica en su primera línea, antes de `tema.js`, la carpeta donde se 
 
 En Python, las librerías del libro (las de `[codigo.python] librerias`, o `Python/Librerias`) se importan sin más (`import Ejemplo`) y los paquetes se cargan solos al importarlos; las figuras de matplotlib se muestran al acabar el bloque. En JavaScript, las librerías se cargan con `cargar("Ejemplo.js")` (y los módulos, como three.js, con `import("…").then(…)`), y `lienzo(ancho, alto)` pone bajo el bloque un lienzo vivo: lo que se dibuja en él se ve al momento, también animaciones y escenas 3D con WebGL, y recibe el ratón y el teclado.
 
+Los bloques de **lenguajes distintos** no ven sus variables, pero pueden pasarse datos: `compartir(:nombre, valor)` en Julia (o `compartir("nombre", valor)` en Python y JavaScript) deja el dato, y los bloques que vienen después lo leen en `compartido.nombre` (JavaScript) o `compartido["nombre"]` (Python). Bajo el bloque aparece «⇄ comparte nombre». Viajan datos: números, cadenas, listas y diccionarios (una matriz, como lista de filas; un `NaN`, como `null`; un `struct`, con sus campos). Lo que comparte un bloque de Julia se guarda con su resultado, así que sin servidor los bloques de JavaScript dibujan con los datos guardados: Julia calcula, JavaScript dibuja (el capítulo «Julia y JavaScript juntos»).
+
 Para que se vean los resultados de Julia sin servidor, se guardan junto a la página (`index.html` → `index.salidas.js`, que se publica con ella):
 
 ```none
