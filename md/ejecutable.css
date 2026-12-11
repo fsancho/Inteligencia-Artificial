@@ -197,6 +197,13 @@ details[open]:has(.ej)::details-content { max-height: none; overflow: visible; }
     margin: .4em 0;
 }
 .md .ej-interactiva { width: 100%; height: auto; }   /* figura de plotly.js (bloques live interactivo) */
+.md .ej-lienzo {                                      /* el lienzo vivo de un bloque de JavaScript: lienzo(ancho, alto) */
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: .4em 0;
+    outline: none;
+}
 .md .ej-guardado {
     margin-bottom: .4em;
     font-size: 12.5px;

@@ -255,6 +255,7 @@
             destino.append(img);
             if (f.plotly) { hacerInteractiva(img, f.plotly); }
         });
+        (r.lienzos || []).forEach(function (c) { destino.append(c); });     // el lienzo vivo (bloques de JavaScript)
         if (r.valor) { destino.append(el('pre', {class: 'ej-valor', texto: r.valor})); }
         if (r.error) { destino.append(el('pre', {class: 'ej-error', texto: r.error})); }
     }
@@ -383,7 +384,7 @@
             sesion: function () { return cargar().then(function (e) { return e.sesion(); }); },
             ejecutar: function (b) {
                 return cargar().then(function (e) {
-                    return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href,
+                    return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href, bloque: b.indice,
                                                     progreso: function (t) { ponerEstado(b, t, 'ej-ocupado'); }});
                 });
             },

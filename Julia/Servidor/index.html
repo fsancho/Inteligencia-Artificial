@@ -65,7 +65,7 @@ La página indica en su primera línea, antes de `tema.js`, la carpeta donde se 
 <meta charset="utf-8" lang="es"><script>libroLive = {folder: 'Julia/Librerias'};</script><script src="../../md/tema.js" markdeep="2"></script><plaintext>
 ```
 
-En Python, las librerías del libro (las de `[codigo.python] librerias`, o `Python/Librerias`) se importan sin más (`import Ejemplo`) y los paquetes se cargan solos al importarlos; las figuras de matplotlib se muestran al acabar el bloque. En JavaScript, las librerías se cargan con `cargar("Ejemplo.js")`.
+En Python, las librerías del libro (las de `[codigo.python] librerias`, o `Python/Librerias`) se importan sin más (`import Ejemplo`) y los paquetes se cargan solos al importarlos; las figuras de matplotlib se muestran al acabar el bloque. En JavaScript, las librerías se cargan con `cargar("Ejemplo.js")` (y los módulos, como three.js, con `import("…").then(…)`), y `lienzo(ancho, alto)` pone bajo el bloque un lienzo vivo: lo que se dibuja en él se ve al momento, también animaciones y escenas 3D con WebGL, y recibe el ratón y el teclado.
 
 Para que se vean los resultados de Julia sin servidor, se guardan junto a la página (`index.html` → `index.salidas.js`, que se publica con ella):
 

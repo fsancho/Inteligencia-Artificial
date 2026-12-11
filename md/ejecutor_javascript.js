@@ -16,7 +16,14 @@
    su última expresión (si la última sentencia es una expresión; una promesa, ya resuelta) y
    sus figuras: un OffscreenCanvas como valor, o figura(x) con un OffscreenCanvas o el texto
    de un SVG. Las librerías del códice ([codigo.javascript] librerias de libro.toml) se cargan
-   con cargar("Ejemplo.js"). Sin `await` de primer nivel (un script clásico no lo admite).
+   con cargar("Ejemplo.js"); los módulos ES (three.js…), con import("url").then(…), que el bloque
+   espera si es su última expresión. Sin `await` de primer nivel (un script clásico no lo admite).
+
+   LIENZO VIVO: lienzo(ancho, alto) da un OffscreenCanvas enlazado a un canvas bajo el bloque: lo
+   que se dibuja se ve al momento, también animaciones (requestAnimationFrame) y WebGL (three.js),
+   y recibe los eventos del ratón, la rueda y el teclado que el bloque escuche (sirve a
+   OrbitControls de three.js). Uno por bloque; al volver a ejecutar el bloque, sus animaciones
+   anteriores se paran, y «Detener» las corta todas.
 
    window.LibroEjecutores.javascript = {sesion, ejecutar(codigo, {consola, base}), reiniciar,
    detener}: lo que md/ejecutable.js espera de un ejecutor en el navegador. El resultado tiene
@@ -101,7 +108,76 @@
         // Las ayudas para los bloques: cargar una librería del códice y añadir una figura
         self.cargar = function (nombre) { importScripts(new URL(nombre, BASE).href); };
         self.figura = function (x) { figuras.push(x); };
+
+        // ── El LIENZO VIVO: lienzo(ancho, alto) da un OffscreenCanvas enlazado a un canvas de la página, bajo el
+        //    bloque: lo que se dibuja en él se ve al momento (también una animación, con requestAnimationFrame).
+        //    Cada ejecución trae su canvas (transferido); uno por bloque. Los eventos del canvas de la página
+        //    (ratón, rueda, teclado) llegan aquí y se disparan en el OffscreenCanvas, que además se hace pasar
+        //    por un elemento de la página (clientWidth, getBoundingClientRect, style…) para las librerías que
+        //    los atienden (OrbitControls de three.js…). La página solo manda los que se escuchan.
+        //    Las animaciones (requestAnimationFrame, setInterval) son de la EJECUCIÓN que las empezó: al volver
+        //    a ejecutar su bloque, se paran.
+        var esperar = setTimeout.bind(self);
+        var lienzoLibre = null, lienzoUsado = null, lienzos = {}, contexto = {muerto: false}, contextos = {};
+        function enSuContexto(f) {
+            var ctx = contexto;
+            return function () {
+                if (ctx.muerto) { return; }
+                var antes = contexto;
+                contexto = ctx;
+                try { return f.apply(this, arguments); } finally { contexto = antes; }
+            };
+        }
+        var raf = self.requestAnimationFrame ? self.requestAnimationFrame.bind(self)
+                                             : function (f) { return esperar(function () { f(performance.now()); }, 16); };
+        if (!self.cancelAnimationFrame) { self.cancelAnimationFrame = clearTimeout.bind(self); }
+        self.requestAnimationFrame = function (f) { return raf(enSuContexto(f)); };
+        var intervalo = setInterval.bind(self);
+        self.setInterval = function (f, ms) {
+            var ctx = contexto, g = enSuContexto(f), id;
+            id = intervalo(function () { if (ctx.muerto) { clearInterval(id); return; } g.apply(self, arguments); }, ms);
+            return id;
+        };
+        self.lienzo = function (ancho, alto) {
+            if (!lienzoLibre) {
+                throw new Error(lienzoUsado ? 'Un bloque solo puede tener un lienzo'
+                                            : 'Este navegador no permite dibujar en la página desde el bloque (falta OffscreenCanvas)');
+            }
+            var c = lienzoLibre.canvas, id = lienzoLibre.id;
+            lienzoLibre = null;
+            c.width = Math.round(ancho || 600);
+            c.height = Math.round(alto || 400);
+            var caja = {left: 0, top: 0, width: c.width, height: c.height};
+            c.__caja = caja;
+            Object.defineProperties(c, {
+                clientWidth: {get: function () { return caja.width; }, configurable: true},
+                clientHeight: {get: function () { return caja.height; }, configurable: true},
+                style: {value: {}, configurable: true}
+            });
+            c.getBoundingClientRect = function () {
+                return {left: caja.left, top: caja.top, x: caja.left, y: caja.top, width: caja.width, height: caja.height,
+                        right: caja.left + caja.width, bottom: caja.top + caja.height};
+            };
+            c.setPointerCapture = c.releasePointerCapture = c.focus = function () {};
+            c.hasPointerCapture = function () { return false; };
+            c.getRootNode = function () { return c; };
+            c.ownerDocument = c;
+            // (qué eventos escucha el bloque: la página solo manda esos, y solo esos le quitan su efecto normal)
+            var escuchar = c.addEventListener, dejar = c.removeEventListener, envueltas = new Map();
+            c.addEventListener = function (tipo, f, o) {
+                postMessage({lienzo: id, escucha: tipo});
+                if (!envueltas.has(f)) { envueltas.set(f, enSuContexto(typeof f === 'function' ? f : f.handleEvent.bind(f))); }
+                return escuchar.call(c, tipo, envueltas.get(f), o);
+            };
+            c.removeEventListener = function (tipo, f, o) { return dejar.call(c, tipo, envueltas.get(f) || f, o); };
+            lienzos[id] = c;
+            contexto.lienzos = (contexto.lienzos || []).concat([id]);
+            lienzoUsado = {id: id, ancho: c.width, alto: c.height};
+            return c;
+        };
+        function esLienzo(x) { return Object.keys(lienzos).some(function (k) { return lienzos[k] === x; }); }
         function aFigura(x) {
+            if (esLienzo(x)) { return Promise.resolve(null); }       // (el lienzo vivo ya se ve)
             if (typeof OffscreenCanvas !== 'undefined' && x instanceof OffscreenCanvas) {
                 return x.convertToBlob().then(function (b) {
                     var d = new FileReaderSync().readAsDataURL(b);
@@ -142,8 +218,11 @@
             var bs = [0].concat(cortes(limpio));
             for (var k = 0; k < bs.length; k++) {
                 var expr = limpio.slice(bs[k]).trim().replace(/;$/, '');
-                if (!expr || /^(let|const|var|function|class|if|for|while|do|switch|try|return|throw|import|export|break|continue)\b/.test(expr)) { continue; }
-                if (esExpresion(expr) && compila(limpio.slice(0, bs[k]))) { return {antes: limpio.slice(0, bs[k]), expr: expr}; }
+                // (import(…), el dinámico, sí es una expresión: una promesa con el módulo)
+                if (!expr || /^(let|const|var|function|class|if|for|while|do|switch|try|return|throw|import(?!\s*\()|export|break|continue)\b/.test(expr)) { continue; }
+                // (lo de antes conserva los blancos que preceden a la expresión: así sigue en su línea)
+                var antes = limpio.slice(0, bs[k]) + /^\s*/.exec(limpio.slice(bs[k]))[0];
+                if (esExpresion(expr) && compila(antes)) { return {antes: antes, expr: expr}; }
             }
             return {antes: codigo, expr: null};
         }
@@ -175,10 +254,12 @@
             return fuera + codigo.slice(desde);
         }
 
-        function mensajeDe(e, sinLinea) {
+        // (la línea, la del BLOQUE, `url`: en la pila también están las del propio ejecutor, que es otro blob)
+        function mensajeDe(e, sinLinea, url) {
             var m = (e && e.name ? e.name + ': ' : '') + (e && e.message !== undefined ? e.message : String(e));
             m = m.replace(/Failed to execute 'importScripts' on 'WorkerGlobalScope': /, '');
-            var l = /blob:[^\s)]*:(\d+):\d+/.exec(String(e && e.stack));
+            var l = url ? new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d+):\\d+').exec(String(e && e.stack))
+                        : /blob:[^\s)]*:(\d+):\d+/.exec(String(e && e.stack));
             return m + (l && !sinLinea ? ' (línea ' + l[1] + ')' : '');
         }
 
@@ -187,35 +268,53 @@
         function trozo(codigo, sinLinea) {
             salida = []; figuras = [];
             var p = partir(redefinible(codigo)), error = null, valor;
-            var junta = (!p.antes || /\n$/.test(p.antes)) ? '' : '\n';
+            // (si comparte línea con lo anterior, un `;` la separa sin cambiar de línea: un `}` antes la uniría)
+            var junta = (!p.antes || /\n$/.test(p.antes)) ? '' : ';';
             var fuente = p.expr === null ? p.antes : p.antes + junta + 'self.__valorDelBloque = (' + p.expr + '\n);';
             self.__valorDelBloque = undefined;
             var url = URL.createObjectURL(new Blob([fuente], {type: 'text/javascript'}));
             try { importScripts(url); valor = self.__valorDelBloque; }
-            catch (e) { error = mensajeDe(e, sinLinea); }
+            catch (e) { error = mensajeDe(e, sinLinea, url); }
             finally { URL.revokeObjectURL(url); self.__valorDelBloque = undefined; }
             var espera = (!error && valor && typeof valor.then === 'function')
                 ? Promise.resolve(valor).then(function (v) { valor = v; }, function (e) { error = 'Promesa rechazada: ' + mensajeDe(e); })
                 : Promise.resolve();
-            return espera.then(function () { return new Promise(function (r) { setTimeout(r, 0); }); }).then(function () {
+            return espera.then(function () { return new Promise(function (r) { esperar(r, 0); }); }).then(function () {
                 if (!error && typeof OffscreenCanvas !== 'undefined' && valor instanceof OffscreenCanvas) { figuras.push(valor); valor = undefined; }
                 return Promise.all(figuras.map(aFigura));
             }).then(function (fs) {
                 return {salida: salida.join('\n'), valor: (error || valor === undefined) ? null : texto(valor, false),
-                        figuras: fs.filter(Boolean), error: error};
+                        figuras: fs.filter(Boolean), error: error, lienzo: lienzoUsado};
             });
         }
 
         onmessage = function (e) {
             var d = e.data;
+            if (d.evento) {                          // un evento del lienzo de la página
+                var c = lienzos[d.lienzo];
+                if (c) {
+                    Object.assign(c.__caja, d.caja);
+                    var ev = new Event(d.evento.type, {cancelable: true});
+                    Object.keys(d.evento).forEach(function (k) { if (k !== 'type') { ev[k] = d.evento[k]; } });
+                    c.dispatchEvent(ev);
+                }
+                return;
+            }
             BASE = d.base || BASE;
+            // la ejecución anterior de este bloque: sus animaciones se paran y su lienzo se olvida
+            var previo = contextos[d.bloque];
+            if (previo) { previo.muerto = true; (previo.lienzos || []).forEach(function (k) { delete lienzos[k]; }); }
+            contexto = {muerto: false};
+            if (d.bloque !== undefined) { contextos[d.bloque] = contexto; }
+            lienzoLibre = d.lienzo ? {canvas: d.lienzo, id: d.id} : null;
+            lienzoUsado = null;
             var hecho;
             if (d.consola) {
                 var entradas = [];
                 hecho = sentencias(d.codigo).reduce(function (p, s) {
                     return p.then(function () { return trozo(s, true).then(function (r) { r.codigo = s; entradas.push(r); }); });
                 }, Promise.resolve()).then(function () {
-                    return {salida: '', valor: null, figuras: [], error: null, consola: entradas};
+                    return {salida: '', valor: null, figuras: [], error: null, consola: entradas, lienzo: lienzoUsado};
                 });
             } else {
                 hecho = trozo(d.codigo);
@@ -226,7 +325,7 @@
     }
 
     // ── En la página: el worker de la sesión y las peticiones pendientes ──────────────────────
-    var worker = null, numero = 0, sesion = 0, pendientes = {};
+    var worker = null, numero = 0, sesion = 0, pendientes = {}, lienzosDeLaPagina = {};
     function nuevo() {
         if (worker) { worker.terminate(); }
         var url = URL.createObjectURL(new Blob(['(' + trabajador.toString() + ')()'], {type: 'text/javascript'}));
@@ -234,15 +333,47 @@
         URL.revokeObjectURL(url);
         sesion++;
         worker.onmessage = function (e) {
+            if (e.data.escucha) { escuchaElLienzo(e.data.lienzo, e.data.escucha); return; }
             var p = pendientes[e.data.id];
             if (!p) { return; }
             delete pendientes[e.data.id];
             var r = e.data.resultado;
             r.segundos = Math.round((performance.now() - p.inicio) / 10) / 100;
             r.sesion = 'js-' + sesion;
+            if (r.lienzo && p.canvas) { r.lienzos = [mostrarLienzo(p.canvas, r.lienzo)]; }
+            else { delete lienzosDeLaPagina[e.data.id]; }                 // (no lo pidió)
+            delete r.lienzo;
             p.bien(r);
         };
     }
+    // El canvas de la página, con el tamaño que pidió el bloque (sin pasar del ancho de la página)
+    function mostrarLienzo(canvas, l) {
+        canvas.style.width = l.ancho + 'px';
+        canvas.style.aspectRatio = l.ancho + ' / ' + l.alto;
+        return canvas;
+    }
+    // Lo que el bloque escucha en su lienzo: se le manda (con su posición en la página)
+    var CAMPOS = ['clientX', 'clientY', 'pageX', 'pageY', 'offsetX', 'offsetY', 'screenX', 'screenY', 'movementX', 'movementY',
+                  'button', 'buttons', 'pointerId', 'pointerType', 'isPrimary', 'pressure', 'ctrlKey', 'shiftKey', 'altKey',
+                  'metaKey', 'deltaX', 'deltaY', 'deltaZ', 'deltaMode', 'key', 'code', 'repeat'];
+    function escuchaElLienzo(id, tipo) {
+        var l = lienzosDeLaPagina[id];
+        if (!l || l.escucha[tipo]) { return; }
+        l.escucha[tipo] = true;
+        var canvas = l.canvas;
+        if (/^pointer|^mouse|^touch/.test(tipo)) { canvas.style.touchAction = 'none'; }
+        if (/^key/.test(tipo)) { canvas.tabIndex = 0; }
+        canvas.addEventListener(tipo, function (e) {
+            if (l.worker !== worker) { return; }               // (su sesión ya se cortó)
+            if (tipo === 'wheel' || tipo === 'contextmenu' || /^key/.test(tipo)) { e.preventDefault(); }
+            if (tipo === 'pointerdown') { try { canvas.setPointerCapture(e.pointerId); } catch (x) {} canvas.focus && canvas.focus(); }
+            var r = canvas.getBoundingClientRect(), datos = {type: tipo};
+            CAMPOS.forEach(function (k) { if (k in e) { datos[k] = e[k]; } });
+            worker.postMessage({evento: datos, lienzo: id, caja: {left: r.left, top: r.top, width: r.width, height: r.height}});
+        }, {passive: false});
+    }
+    var LIENZO_POSIBLE = typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
+
     function cortarPendientes(resultado) {
         Object.keys(pendientes).forEach(function (id) {
             var p = pendientes[id];
@@ -256,10 +387,19 @@
         sesion: function () { return Promise.resolve('js-' + sesion); },
         ejecutar: function (codigo, opciones) {
             if (!worker) { nuevo(); }
+            opciones = opciones || {};
             return new Promise(function (bien) {
-                var id = ++numero;
-                pendientes[id] = {bien: bien, inicio: performance.now()};
-                worker.postMessage({id: id, codigo: codigo, consola: !!(opciones && opciones.consola), base: opciones && opciones.base});
+                var id = ++numero, canvas = null, lienzo = null;
+                if (LIENZO_POSIBLE) {                // (su lienzo, por si lo pide: si no, se descarta)
+                    canvas = document.createElement('canvas');
+                    canvas.className = 'ej-lienzo';
+                    lienzo = canvas.transferControlToOffscreen();
+                }
+                pendientes[id] = {bien: bien, inicio: performance.now(), canvas: canvas};
+                // (apuntado ya: lo que el bloque escucha en él llega antes que su resultado)
+                if (canvas) { lienzosDeLaPagina[id] = {canvas: canvas, worker: worker, escucha: {}}; }
+                worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base,
+                                    bloque: opciones.bloque, lienzo: lienzo}, lienzo ? [lienzo] : []);
             });
         },
         reiniciar: function () { nuevo(); cortarPendientes({error: 'Sesión reiniciada'}); return Promise.resolve('js-' + sesion); },
