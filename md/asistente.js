@@ -15,7 +15,9 @@
      itinerarios del catálogo del mapa son resultados; si la pregunta pide un camino («qué necesito para…») y nombra
      un concepto, su itinerario sale destacado arriba.
    · Al SELECCIONAR un trozo del texto aparece «Pregunta sobre esto»: el panel se abre con el fragmento (y su
-     sección, que pesa más en la búsqueda); la duda es opcional, y al modelo se le dice de dónde sale.
+     sección, que pesa más en la búsqueda); la duda es opcional. Con modelo, también «Explícame esto», que lo explica
+     con lo que lo rodea, su forma original y el orden de lectura (explicarSeleccion), y deja seguir con «Más
+     sencillo», «Con un ejemplo» y «¿Qué necesito saber antes?».
    · Con modelo («✍ Redactar una respuesta», fase 2), de los conceptos que NOMBRA la pregunta se mandan, delante de los
      demás fragmentos, su ficha, la sección donde se explica y sus requisitos según el MAPA DE CONCEPTOS, con el porqué
      de cada relación (fase 6: fragmentosConMapa).
@@ -460,7 +462,10 @@
         });
         h = h.replace(/\u0000(\d+)\u0000/g, function (_, k) { return guardadas[+k]; });
         var html = h.split(/\n{2,}/).map(function (p) {
-            return /^<pre/.test(p) ? p : '<p>' + p.replace(/\n/g, '<br>') + '</p>';
+            if (/^<pre/.test(p)) return p;
+            // lo que el modelo añade y no sale del libro («Explícame esto»), en un párrafo marcado aparte
+            var fuera = /^\s*(<strong>)?\s*Fuera del libro\b/.test(p);
+            return '<p' + (fuera ? ' class="asis-fuera"' : '') + '>' + p.replace(/\n/g, '<br>') + '</p>';
         }).join('');
         return {html: html, citados: citados};
     }
@@ -527,24 +532,224 @@
         });
     }
 
+    // ------------------------------------------------------------ «Explícame esto»: un trozo seleccionado, con su contexto
+    // Al modelo no le basta el trozo: se le manda (1) lo que lo rodea (el párrafo y el anterior, o el bloque !!! entero si
+    // es corto; y capítulo › sección › subsección), (2) el trozo en su forma ORIGINAL (las fórmulas en LaTeX, no los
+    // glifos de MathJax; si es código, el bloque entero, su salida y la ayuda de las funciones de las librerías que usa)
+    // y (4) el ORDEN DE LECTURA (Temas/indice.json: qué capítulos van antes y después; los fragmentos de capítulos
+    // posteriores van marcados). El servidor (Asistente.explicar_seleccion) permite añadir lo que no está en el libro,
+    // marcado «Fuera del libro». Tras cada explicación: «Más sencillo», «Con un ejemplo» y «¿Qué necesito saber antes?».
+
+    // Las fórmulas de la página: el elemento que dibuja MathJax → su TeX ($…$ o $$…$$)
+    function formulas() {
+        var m = new Map();
+        try {
+            MathJax.startup.document.getMathItemsWithin(document.body).forEach(function (it) {
+                if (it.typesetRoot) m.set(it.typesetRoot, it.display ? '$$' + it.math + '$$' : '$' + it.math + '$');
+            });
+        } catch (e) { /* sin MathJax: no hay fórmulas */ }
+        return m;
+    }
+    var BLOQUE_HTML = /^(P|DIV|LI|UL|OL|BR|H\d|TR|PRE|BLOCKQUOTE|DD|DT|TABLE)$/;
+    // El texto de un rango de la página con las fórmulas en TeX (y saltos de línea entre bloques)
+    function textoOriginal(rango, tex) {
+        var raiz = rango.commonAncestorContainer, el = raiz.nodeType === 1 ? raiz : raiz.parentElement, out = [];
+        var dentro = el && el.closest('mjx-container');
+        if (dentro) return tex.get(dentro) || dentro.textContent;
+        (function visitar(n) {
+            if (!rango.intersectsNode(n)) return;
+            if (n.nodeType === 3) {
+                out.push(n.data.slice(n === rango.startContainer ? rango.startOffset : 0,
+                                      n === rango.endContainer ? rango.endOffset : n.data.length));
+                return;
+            }
+            if (n.nodeType !== 1 || /^(SCRIPT|STYLE|BUTTON|TEXTAREA)$/.test(n.tagName)) return;
+            if (tex.has(n)) { out.push(tex.get(n)); return; }
+            if (n.tagName === 'MJX-CONTAINER') { out.push(n.textContent); return; }
+            for (var c = n.firstChild; c; c = c.nextSibling) visitar(c);
+            if (BLOQUE_HTML.test(n.tagName)) out.push('\n');
+        })(raiz);
+        return out.join('').replace(/[ \t ]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
+    }
+    function textoDe(el, tex) {
+        var r = document.createRange();
+        r.selectNodeContents(el);
+        return textoOriginal(r, tex);
+    }
+    function limpiarTitulo(s) { return String(s || '').replace(/^\s*[\d.]+\s+/, '').replace(/\s+/g, ' ').trim(); }
+
+    // Capítulo › sección › subsección del nodo: los encabezados que lo contienen
+    function rutaDe(nodo) {
+        var hs = document.querySelectorAll('h1, h2, h3, h4, h5'), pila = [];
+        for (var i = 0; i < hs.length; i++) {
+            if (!(hs[i].compareDocumentPosition(nodo) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+            var nivel = +hs[i].tagName[1];
+            while (pila.length && pila[pila.length - 1].nivel >= nivel) pila.pop();
+            pila.push({nivel: nivel, titulo: limpiarTitulo(hs[i].textContent)});
+        }
+        var ruta = pila.map(function (p) { return p.titulo; });
+        if (!pila.length || pila[0].nivel > 1) ruta.unshift(limpiarTitulo(document.title));
+        return ruta.filter(Boolean).join(' › ');
+    }
+
+    // Lo que rodea al nodo: el bloque !!! entero si es corto; si no, su párrafo (o lista) y el anterior
+    var PARRAFO = 'p, li, dd, dt, td, th, blockquote, pre, .ej';
+    function entornoDe(nodo, tex) {
+        var bloque = nodo.closest('.admonition');
+        if (bloque) {
+            var todo = textoDe(bloque, tex);
+            if (todo.length <= 2500) return todo;
+        }
+        var el = nodo.closest(PARRAFO);
+        if (!el) return '';
+        if (el.tagName === 'LI') el = el.closest('ul, ol') || el;
+        if (el.tagName === 'TD' || el.tagName === 'TH') el = el.closest('table') || el;
+        var codigo = el.closest('.ej, pre');
+        if (codigo) el = codigo;                    // (el código ya va entero aparte: de él, solo el párrafo de antes)
+        var partes = codigo ? [] : [textoDe(el, tex)];
+        // (markdeep envuelve los listados en un div: el párrafo de antes es hermano del envoltorio)
+        while (!el.previousElementSibling && el.parentElement && !el.parentElement.matches('section, .admonition, body, .md'))
+            el = el.parentElement;
+        var ant = el.previousElementSibling;
+        while (ant && !ant.textContent.trim() && ant.tagName === 'P') ant = ant.previousElementSibling;   // (markdeep deja <p></p>)
+        if (ant && /^(P|UL|OL|BLOCKQUOTE)$/.test(ant.tagName)) partes.unshift(recortarInicio(textoDe(ant, tex), 1200));
+        return recortar(partes.join('\n\n'), 3000);
+    }
+    function recortarInicio(s, n) { return s.length <= n ? s : '…' + s.slice(s.length - n).replace(/^\S*\s+/, ''); }
+
+    // El bloque !!! en que está el nodo: su tipo (def, teorema, ejercicio…) y su título
+    function bloqueDe(nodo, tex) {
+        var b = nodo.closest('.admonition');
+        if (!b) return null;
+        var tipo = Array.prototype.filter.call(b.classList, function (c) { return c !== 'admonition'; })[0] || '';
+        var t = b.querySelector('.admonition-title');
+        return {tipo: tipo, titulo: t ? textoDe(t, tex) : ''};
+    }
+
+    // Todo lo que se manda de una selección (su rango, el nodo en que empieza y su texto, tal como se ve)
+    function contextoDe(rango, nodo, txt) {
+        var tex = formulas();
+        var c = {texto: txt, seccion: seccionDe(nodo), original: recortar(textoOriginal(rango, tex), 1500),
+                 ruta: rutaDe(nodo), entorno: entornoDe(nodo, tex), bloque: bloqueDe(nodo, tex), codigo: null};
+        var ej = window.LibroEjecutable && window.LibroEjecutable.bloqueDe(nodo);
+        var pre = nodo.closest('pre');
+        if (ej) c.codigo = ej;
+        else if (pre) c.codigo = {codigo: pre.textContent.trim(), salida: ''};
+        return c;
+    }
+
+    // El orden de lectura (Temas/indice.json): el capítulo de esta página, los de antes y los de después
+    var orden = null;
+    function ordenLectura() {
+        if (orden) return orden;
+        orden = fetch(RAIZ + 'Temas/indice.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            var caps = [];
+            ((j && j.partes) || []).forEach(function (p) { (p.capitulos || []).forEach(function (c) { caps.push(c); }); });
+            var m = /^Temas\/([^\/]+)\//.exec(pagina), pos = {}, k = -1;
+            caps.forEach(function (c, i) { pos[c.carpeta] = i; if (m && c.carpeta === m[1]) k = i; });
+            if (k < 0) return null;
+            var titulo = function (c) { return String(c.titulo || c.carpeta).replace(/<[^>]*>/g, ''); };
+            return {capitulo: titulo(caps[k]), anteriores: caps.slice(0, k).map(titulo),
+                    posteriores: caps.slice(k + 1).map(titulo), pos: pos, k: k};
+        }).catch(function () { return null; });
+        return orden;
+    }
+    function marcarPosteriores(frag, o) {
+        frag.forEach(function (f) {
+            var m = /^Temas\/([^\/#]+)\//.exec(f.u || '');
+            if (o && m && o.pos[m[1]] > o.k) f.posterior = 'sí';
+        });
+    }
+
+    // «¿Qué necesito saber antes?»: los requisitos (mapa) de los conceptos que nombra el trozo o, si no nombra
+    // ninguno, de los primeros que encuentra la búsqueda; delante de lo demás
+    function fragmentosRequisitos(b, res, busqueda) {
+        var conceptos = conceptosNombrados(res, busqueda, MAX_ANCLADOS);
+        if (!conceptos.length) conceptos = res.filter(function (r) { return r.doc.t === 'c'; }).slice(0, MAX_ANCLADOS)
+                                              .map(function (r) { return r.doc; });
+        var mapa = conceptos.map(function (c) { return fragmentoMapa(b, c); }).filter(Boolean);
+        var ya = new Set(mapa.map(function (f) { return f.u; }));
+        return mapa.concat(fragmentosConMapa(b, res, busqueda, 6).filter(function (f) { return !ya.has(f.u); })).slice(0, 7);
+    }
+
+    var SEGUIMIENTOS = [['sencillo', 'Más sencillo'], ['ejemplo', 'Con un ejemplo'], ['requisitos', '¿Qué necesito saber antes?']];
+
+    // Pide la explicación de un trozo (c: contextoDe) y la dibuja en `caja`; `pregunta`: la duda del lector (puede
+    // faltar); `seguimiento` y `anterior`: para las preguntas que siguen a una explicación
+    function explicarSeleccion(caja, c, pregunta, seguimiento, anterior) {
+        var t0 = Date.now(), reloj;
+        caja.innerHTML = '<p class="asis-nota">' + (seguimiento ? 'Pensándolo otra vez' : 'Explicando el trozo seleccionado') +
+            '… <span class="asis-reloj">0 s</span></p>';
+        reloj = setInterval(function () {
+            var r = caja.querySelector('.asis-reloj');
+            if (r) r.textContent = Math.round((Date.now() - t0) / 1000) + ' s';
+        }, 1000);
+        var busqueda = (pregunta ? pregunta + ' ' : '') + c.texto, frag = [];
+        var ayuda = c.codigo && window.LibroEjecutable ? window.LibroEjecutable.ayuda(c.codigo.codigo) : Promise.resolve([]);
+        Promise.all([cargarIndice(), ordenLectura(), ayuda]).then(function (r) {
+            var b = r[0], o = r[1];
+            var res = b.buscar(busqueda, {pagina: pagina, seccion: normalizar(c.seccion)}).slice(0, 200);
+            frag = (seguimiento === 'requisitos' ? fragmentosRequisitos(b, res, busqueda) : fragmentosConMapa(b, res, busqueda, 6));
+            var ayuda = r[2].slice(0, 3), conAyuda = new Set(ayuda.map(function (f) { return f.ti; }));
+            frag = ayuda.concat(frag.filter(function (f) { return !(f.t === 'f' && conAyuda.has(f.ti)); })).slice(0, 10);
+            marcarPosteriores(frag, o);
+            return fetch(SERVIDOR + '/api/explicar-seleccion', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({pagina: pagina, seleccion: c.original || c.texto, ruta: c.ruta, entorno: c.entorno,
+                                      bloque: c.bloque, codigo: c.codigo, pregunta: pregunta || '',
+                                      orden: o && {capitulo: o.capitulo, anteriores: o.anteriores, posteriores: o.posteriores},
+                                      seguimiento: seguimiento || '', anterior: anterior || '', fragmentos: frag})
+            });
+        }).then(function (r) { return r.json(); }).then(function (j) {
+            clearInterval(reloj);
+            if (j.error) throw new Error(j.error);
+            pintarRespuesta(caja, j, frag, 'Fuentes de esta explicación',
+                'Explicada por ' + j.modelo + ' (' + String(j.segundos).replace('.', ',') + ' s) con el texto que rodea ' +
+                'al trozo y fragmentos del libro; lo marcado «Fuera del libro» no sale de él. Puede equivocarse: ' +
+                'compruébalo en las fuentes.');
+            var seguir = document.createElement('div');
+            seguir.className = 'asis-seguir';
+            seguir.innerHTML = SEGUIMIENTOS.map(function (s) {
+                return '<button type="button" data-seguir="' + s[0] + '">' + esc(s[1]) + '</button>';
+            }).join(' ');
+            caja.appendChild(seguir);
+            seguir.addEventListener('click', function (e) {
+                var bt = e.target.closest('button[data-seguir]');
+                if (!bt) return;
+                seguir.remove();
+                var nueva = document.createElement('div');
+                nueva.className = 'asis-redactar asis-explicacion';
+                nueva.innerHTML = '<div class="asis-grupo">' + esc(bt.textContent) + '</div>';
+                var dentro = document.createElement('div');
+                nueva.appendChild(dentro);
+                var ancla = caja.closest('.asis-redactar') || caja;     // (una tras otra, sin anidarse)
+                ancla.parentNode.insertBefore(nueva, ancla.nextSibling);
+                explicarSeleccion(dentro, c, pregunta, bt.getAttribute('data-seguir'), j.respuesta);
+                nueva.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+            });
+        }).catch(function (e) {
+            clearInterval(reloj);
+            caja.innerHTML = '<p class="asis-nota">No se ha podido explicar: ' + esc(e.message) + '</p>';
+        });
+    }
+
     function preguntar() {
         var texto = entrada.value.trim();
         if (!texto && !contexto) { pintarAyuda(); return; }
-        // Con un trozo seleccionado: se busca con sus palabras y las de la duda, y al modelo se le dice de dónde sale
-        var busqueda = contexto ? texto + ' ' + contexto.texto : texto;
-        var paraModelo = !contexto ? texto :
-            (texto || 'Explícame este fragmento del libro') + '\n\n(Pregunta sobre este fragmento' +
-            (contexto.seccion ? ' de la sección «' + contexto.seccion + '»' : '') + ': «' + contexto.texto + '»)';
+        // Con un trozo seleccionado: se busca con sus palabras y las de la duda, y al modelo se le manda, además, lo
+        // que lo rodea en la página (explicarSeleccion)
+        var busqueda = contexto ? texto + ' ' + contexto.texto : texto, paraModelo = texto;
         zona.innerHTML = '<p class="asis-nota">Buscando…</p>';
         cargarIndice().then(function (b) {
             var res = b.buscar(busqueda, {pagina: pagina, seccion: contexto && normalizar(contexto.seccion)}).slice(0, 200);
             pintar(res, b.fichas(busqueda));
-            if (!res.length) return;
+            if (!res.length && !contexto) return;           // (un trozo se explica aunque no haya resultados)
             hayModelo().then(function (si) {
                 if (entrada.value.trim() !== texto) return;
                 var caja = document.createElement('div');
                 caja.className = 'asis-redactar';
                 if (!si) {
+                    redactarYa = false;
                     // con servidor pero sin modelo: decir que se puede tener (sin servidor, nada: la búsqueda basta)
                     if (!conServidor) return;
                     caja.innerHTML = '<span class="asis-ruta">Con un modelo de lenguaje, el asistente también redacta ' +
@@ -552,11 +757,14 @@
                     zona.insertBefore(caja, zona.firstChild);
                     return;
                 }
-                caja.innerHTML = '<button type="button">✍ Redactar una respuesta</button> ' +
+                var c = contexto;
+                caja.innerHTML = '<button type="button">✍ ' + (c && !texto ? 'Explícamelo' : 'Redactar una respuesta') + '</button> ' +
                     '<span class="asis-ruta">con tu modelo de lenguaje (' + enlaceModelo('cambiarlo') + ')</span>';
                 zona.insertBefore(caja, zona.firstChild);
                 caja.querySelector('button').addEventListener('click', function () {
-                    redactar(caja, paraModelo, fragmentosConMapa(b, res, busqueda, 8));
+                    // sobre un trozo seleccionado: con lo que lo rodea en la página (explicarSeleccion)
+                    if (c) explicarSeleccion(caja, c, texto, '', '');
+                    else redactar(caja, paraModelo, fragmentosConMapa(b, res, busqueda, 8));
                 });
                 if (redactarYa) { redactarYa = false; caja.querySelector('button').click(); }
             });
@@ -587,30 +795,43 @@
         return sec.replace(/^\s*[\d.]+\s+/, '').trim();
     }
 
-    // Al seleccionar un trozo del texto (de 4 a 600 caracteres) aparece, junto a él, «Pregunta sobre esto»
+    // Al seleccionar un trozo del texto (de 4 a 600 caracteres) aparece, junto a él, «Pregunta sobre esto» y, si hay
+    // modelo de lenguaje, «Explícame esto», que pide la explicación sin más
     function preguntarSobreSeleccion(abrir) {
-        var flotante = document.createElement('button');
-        flotante.type = 'button';
-        flotante.className = 'asis-flotante';
+        var flotante = document.createElement('div');
+        flotante.className = 'asis-flotantes';
         flotante.hidden = true;
-        flotante.innerHTML = '<span aria-hidden="true">?</span> Pregunta sobre esto';
+        flotante.innerHTML = '<button type="button" class="asis-flotante" data-que="preguntar">' +
+            '<span aria-hidden="true">?</span> Pregunta sobre esto</button>' +
+            '<button type="button" class="asis-flotante" data-que="explicar" hidden>' +
+            '<span aria-hidden="true">✍</span> Explícame esto</button>';
         document.body.appendChild(flotante);
-        var elegido = null, espera = null;
+        var explicar = flotante.querySelector('[data-que="explicar"]');
+        var elegido = null, espera = null, conModelo = false;
 
+        function colocar(r) {
+            var ancho = flotante.offsetWidth;
+            flotante.style.top = (window.scrollY + r.bottom + 6) + 'px';
+            flotante.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - ancho - 8)) + 'px';
+        }
         function revisar() {
             var sel = window.getSelection(), txt = sel ? String(sel).replace(/\s+/g, ' ').trim() : '';
             if (!sel || sel.isCollapsed || txt.length < 4 || txt.length > 600) { flotante.hidden = true; return; }
             var nodo = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
             // No en el propio asistente, ni en los editores y resultados de los bloques ejecutables, ni en la barra
-            if (!nodo || nodo.closest('.asis-panel, .asis-flotante, textarea, input, .ej-salida, .ej-barra, nav, header')) {
+            if (!nodo || nodo.closest('.asis-panel, .asis-flotantes, textarea, input, .ej-salida, .ej-barra, nav, header')) {
                 flotante.hidden = true; return;
             }
-            elegido = {texto: txt, seccion: seccionDe(nodo)};
-            var r = sel.getRangeAt(0).getBoundingClientRect();
+            var rango = sel.getRangeAt(0).cloneRange(), r = rango.getBoundingClientRect();
+            elegido = {rango: rango, nodo: nodo, texto: txt};
+            explicar.hidden = !conModelo;
             flotante.hidden = false;
-            var ancho = flotante.offsetWidth;
-            flotante.style.top = (window.scrollY + r.bottom + 6) + 'px';
-            flotante.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - ancho - 8)) + 'px';
+            colocar(r);
+            // ¿Hay modelo? (la primera vez se pregunta al servidor; después se sabe)
+            if (!conModelo) hayModelo().then(function (si) {
+                conModelo = si;
+                if (si && !flotante.hidden) { explicar.hidden = false; colocar(r); }
+            }).catch(function () {});
         }
         document.addEventListener('selectionchange', function () {
             clearTimeout(espera);
@@ -618,13 +839,15 @@
         });
         // mousedown: que pulsar el botón no borre la selección antes del clic
         flotante.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        flotante.addEventListener('click', function () {
-            if (!elegido) return;
+        flotante.addEventListener('click', function (e) {
+            var bt = e.target.closest('button');
+            if (!elegido || !bt) return;
             flotante.hidden = true;
             abrir();
-            fijarContexto(elegido);
+            fijarContexto(contextoDe(elegido.rango, elegido.nodo, elegido.texto));
             entrada.value = '';
             entrada.focus();
+            redactarYa = bt.getAttribute('data-que') === 'explicar';
             preguntar();
         });
     }

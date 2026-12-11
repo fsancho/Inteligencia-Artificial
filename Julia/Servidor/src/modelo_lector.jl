@@ -18,7 +18,7 @@ SEGURIDAD (hay una clave):
 DÓNDE SE GUARDA: en el fichero que ya se esté usando (el mismo orden que LLM.jl: CODICE_LLM_CONFIG, mis_practicas/,
 la raíz del códice, ~/.codice/); si no hay ninguno, en ~/.codice/llm.toml, en la carpeta personal: sirve para todos los
 códices de esa persona y no se pierde al instalar un paquete de prácticas nuevo. Antes de reescribirlo se deja una
-copia, llm.toml.anterior (al reescribirlo se pierden sus comentarios; los demás perfiles se conservan).
+copia, ~/.codice/llm.toml.anterior, fuera de cualquier repositorio (al reescribirlo se pierden sus comentarios; los demás perfiles se conservan).
 =#
 module ModeloLector
 
@@ -195,7 +195,10 @@ function guardar(raiz, d)
                                       "tiempo_limite" => mismo ? get(anterior, "tiempo_limite", 180) : 180)
     datos["perfil"] = nombre
     mkpath(dirname(f))
-    isfile(f) && cp(f, f * ".anterior"; force = true)           # (por si acaso: lo que había, tal cual)
+    # (por si acaso: lo que había, tal cual) FUERA de cualquier repositorio: junto al llm.toml de un códice, un
+    # `git add -A` o «Guardar» se llevaría la clave (.gitignore solo ignora llm.toml)
+    copia = joinpath(homedir(), ".codice", "llm.toml.anterior")
+    isfile(f) && (mkpath(dirname(copia)); cp(f, copia; force = true); Sys.iswindows() || chmod(copia, 0o600))
     texto = sprint() do io
         println(io, "# El modelo de lenguaje para los códices (lo escribe la página «Configurar el modelo de lenguaje» de")
         println(io, "# cualquier códice; también se puede editar a mano: la plantilla, llm.toml.ejemplo). Tu clave es PERSONAL:")

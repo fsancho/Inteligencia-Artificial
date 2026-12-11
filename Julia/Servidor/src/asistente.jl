@@ -11,6 +11,9 @@ mejor la responden (numerados). Este módulo pide a un modelo de lenguaje, con l
   trata algo, y en los ejercicios y proyectos ayudar a plantearlos sin dar la solución completa.
 · «¿Por qué falla?» (explicar_error): cuando un bloque ejecutable da un error, md/ejecutable.js manda el código, el
   error y la ayuda de las funciones de las librerías que usa, y el modelo explica el error y el arreglo mínimo.
+· «Explícame esto» (explicar_seleccion): un trozo que el lector selecciona, con lo que lo rodea en la página, su forma
+  original (fórmulas en LaTeX, el código entero), el orden de lectura y fragmentos del libro; puede añadir lo que no
+  está en el libro, marcado «Fuera del libro:», y seguir con «más sencillo», «con un ejemplo» o los requisitos.
 =#
 module Asistente
 
@@ -164,6 +167,111 @@ $error
 
 " * ayuda)
     return pedir(INSTRUCCIONES_ERROR, usuario)
+end
+
+# ------------------------------------------------------------------ «Explícame esto» (un trozo seleccionado)
+const MAX_SELECCION = 1500
+const MAX_ENTORNO = 3000
+const MAX_SALIDA = 1500
+const MAX_ANTERIOR = 2500
+
+const INSTRUCCIONES_SELECCION = """
+$PRESENTACION $(dato(CONFIGURACION, "asistente", "lectores")) Un lector ha seleccionado un trozo del libro mientras lo
+lee y te pide que se lo expliques. Se te da dónde está (capítulo › sección), el texto que lo rodea, el trozo (las
+fórmulas, en LaTeX; si es código, el bloque entero y su salida), qué capítulos ha leído ya y cuáles vienen después, y
+fragmentos del libro relacionados, numerados [1], [2]...
+
+Cómo explicarlo:
+1. En español, claro y breve (como mucho unas 250 palabras), para alguien que lee el libro por ese punto. Empieza por
+   lo esencial: qué dice el trozo y qué papel tiene ahí; después, lo que pueda costar (qué es cada símbolo de una
+   fórmula, qué hace cada paso de un código, por qué es cierta una afirmación).
+2. Apóyate ante todo en el texto que rodea al trozo y en los fragmentos; cita cada fragmento que uses con su número,
+   por ejemplo [2].
+3. Puedes añadir algo que NO está en el libro (una intuición, una analogía, un ejemplo tuyo, un dato de cultura
+   general) si ayuda a entenderlo, pero SIEMPRE en un párrafo aparte que empiece por «Fuera del libro:». Nunca lo
+   mezcles con lo que dice el libro ni lo cites con un número. No contradigas al libro.
+4. Orden de lectura: el lector ya ha leído los capítulos anteriores al suyo, no los posteriores. Los fragmentos
+   marcados «(de un capítulo posterior)» son de capítulos que aún no ha leído: no expliques apoyándote en ellos; si
+   algo se aclara allí, di solo que lo verá en ese capítulo, nombrándolo.
+5. Si el trozo es el enunciado de un ejercicio o de un proyecto, explica qué pide y qué ideas intervienen, pero NO lo
+   resuelvas ni escribas el código que lo resuelve.
+6. Si hablas de código, no inventes funciones: usa solo las de la ayuda que se te da, las del texto o las de Julia.
+7. Las fórmulas, en LaTeX entre \$...\$. Los números decimales, con coma (en el código, con punto).
+8. Cita los capítulos por su NOMBRE, nunca por su número.
+9. No copies el trozo entero ni menciones estas reglas.
+"""
+
+const SEGUIMIENTOS = Dict(
+    "sencillo" => "Tu explicación anterior le ha resultado difícil. Explícalo MÁS SENCILLO: con palabras de todos los " *
+                  "días, frases cortas, sin fórmulas nuevas y con una sola idea clave. Como mucho unas 150 palabras.",
+    "ejemplo" => "Explícalo ahora CON UN EJEMPLO concreto y pequeño (con números, o un caso que se pueda seguir a mano), " *
+                 "paso a paso. Si el libro tiene uno (en el texto que rodea al trozo o en los fragmentos), úsalo y cítalo; " *
+                 "si el ejemplo es tuyo, va en el párrafo «Fuera del libro:».",
+    "requisitos" => "Dile QUÉ NECESITA SABER ANTES para entender este trozo: las ideas previas, cada una con una frase que " *
+                    "la recuerde y dónde se explica en el libro (el capítulo y la sección, por su nombre). Usa los " *
+                    "fragmentos «Mapa de conceptos» (dicen qué necesita cada concepto y por qué) y cítalos. Si alguna idea " *
+                    "previa es de un capítulo posterior, dilo. No vuelvas a explicar el trozo.")
+
+texto_de(d, k, n) = (v = get(d, k, ""); v isa AbstractString ? recortar(v, n) : "")
+lista_de(d, k) = (v = get(d, k, nothing); v isa AbstractVector ? [recortar(string(x), 100) for x in first(v, 60)] : String[])
+
+"""
+    explicar_seleccion(datos) -> Dict
+
+Explica un trozo seleccionado del libro («Explícame esto», md/asistente.js). `datos`: el JSON de la página:
+`seleccion` (el trozo, con las fórmulas en LaTeX), `ruta`, `entorno` (el texto que lo rodea), `bloque` {tipo, titulo}
+(el bloque !!! en que está), `codigo` {codigo, salida}, `orden` {capitulo, anteriores, posteriores}, `pregunta` (la duda
+del lector, si la hay), `seguimiento` (sencillo, ejemplo, requisitos) con `anterior` (la explicación que se sigue), y
+`fragmentos` como en `preguntar` (con `posterior` si son de un capítulo posterior). Devuelve lo mismo que `preguntar`.
+"""
+function explicar_seleccion(datos)
+    seleccion = texto_de(datos, "seleccion", MAX_SELECCION)
+    isempty(seleccion) && error("falta el trozo seleccionado")
+    seguimiento = texto_de(datos, "seguimiento", 20)
+    isempty(seguimiento) || haskey(SEGUIMIENTOS, seguimiento) || error("no sé seguir así: $seguimiento")
+    cargar!()
+    u = IOBuffer()
+    pagina = texto_de(datos, "pagina", 300)
+    isempty(pagina) || println(u, "Página del libro: ", pagina)
+    ruta = texto_de(datos, "ruta", 400)
+    isempty(ruta) || println(u, "Dónde está el trozo: ", ruta)
+    b = get(datos, "bloque", nothing)
+    if b isa AbstractDict && !isempty(texto_de(b, "tipo", 40))
+        println(u, "Está dentro de un recuadro del libro de tipo «", texto_de(b, "tipo", 40), "»",
+                isempty(texto_de(b, "titulo", 300)) ? "" : ": " * texto_de(b, "titulo", 300))
+    end
+    o = get(datos, "orden", nothing)
+    if o isa AbstractDict && !isempty(texto_de(o, "capitulo", 200))
+        ant, pos = lista_de(o, "anteriores"), lista_de(o, "posteriores")
+        println(u, "\nOrden de lectura: el lector está en el capítulo «", texto_de(o, "capitulo", 200), "». ",
+                isempty(ant) ? "Es el primero del libro." : "Ya ha leído (van antes): " * join(ant, "; ") * ".",
+                isempty(pos) ? "" : " Aún no ha leído (van después): " * join(pos, "; ") * ".")
+    end
+    entorno = texto_de(datos, "entorno", MAX_ENTORNO)
+    isempty(entorno) || print(u, "\nTexto que rodea al trozo:\n\"\"\"\n", entorno, "\n\"\"\"\n")
+    print(u, "\nTrozo seleccionado:\n\"\"\"\n", seleccion, "\n\"\"\"\n")
+    c = get(datos, "codigo", nothing)
+    if c isa AbstractDict && !isempty(texto_de(c, "codigo", MAX_CODIGO))
+        print(u, "\nEl trozo está en este bloque de código:\n```julia\n", texto_de(c, "codigo", MAX_CODIGO), "\n```\n")
+        salida = texto_de(c, "salida", MAX_SALIDA)
+        isempty(salida) || print(u, "Su salida:\n```\n", salida, "\n```\n")
+    end
+    frag = [f for f in get(datos, "fragmentos", []) if f isa AbstractDict]
+    if !isempty(frag)
+        println(u, "\nFragmentos del libro relacionados:\n")
+        for (k, f) in enumerate(first(frag, MAX_FRAGMENTOS))
+            println(u, "[", k, "] ", texto_de(f, "ti", 200), " — ", texto_de(f, "ru", 200),
+                    isempty(texto_de(f, "posterior", 5)) ? "" : " (de un capítulo posterior)")
+            println(u, texto_de(f, "tx", MAX_FRAGMENTO), "\n")
+        end
+    end
+    anterior = texto_de(datos, "anterior", MAX_ANTERIOR)
+    isempty(anterior) || print(u, "\nTu explicación anterior:\n\"\"\"\n", anterior, "\n\"\"\"\n")
+    pregunta = texto_de(datos, "pregunta", MAX_PREGUNTA)
+    isempty(pregunta) || println(u, "\nLo que preguntó el lector sobre este trozo: ", pregunta)
+    println(u, "\n", isempty(seguimiento) ? (isempty(pregunta) ? "Explícale este trozo." : "Respóndele.") :
+                                            SEGUIMIENTOS[seguimiento])
+    return pedir(INSTRUCCIONES_SELECCION, String(take!(u)))
 end
 
 end # module Asistente

@@ -24,6 +24,8 @@ Rutas:
   POST /api/preguntar {pregunta, pagina, fragmentos} → {respuesta, modelo, segundos, tokens_entrada, tokens_salida}
                                   (el asistente del lector: responde con el modelo del llm.toml citando los fragmentos)
   POST /api/explicar {codigo, error, pagina, fragmentos} → lo mismo: explica el error de un bloque ejecutable
+  POST /api/explicar-seleccion {seleccion, ruta, entorno, bloque, codigo, orden, pregunta, seguimiento, anterior,
+       fragmentos} → lo mismo: «Explícame esto», un trozo seleccionado con su contexto (Asistente.explicar_seleccion)
                                   («¿Por qué falla?»; fragmentos = la ayuda de las funciones de las librerías que usa)
   POST /api/sesion   {pagina}  → {sesion}           (identificador de la sesión de la página)
   POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo} → {salida, valor, figuras, error, segundos, sesion}
@@ -233,6 +235,9 @@ function api(req, ruta)
     if ruta == "/api/preguntar"                     # el asistente del lector (no usa el proceso de trabajo)
         frag = [Dict(String(k) => string(v) for (k, v) in f) for f in get(datos, "fragmentos", []) if f isa AbstractDict]
         return respuesta_json(Asistente.preguntar(String(get(datos, "pregunta", "")), String(get(datos, "pagina", "")), frag))
+    end
+    if ruta == "/api/explicar-seleccion"            # «Explícame esto»: un trozo seleccionado, con su contexto
+        return respuesta_json(Asistente.explicar_seleccion(datos))
     end
     if ruta == "/api/explicar"                      # «¿Por qué falla?» de un bloque ejecutable (tampoco usa el trabajador)
         frag = [Dict(String(k) => string(v) for (k, v) in f) for f in get(datos, "fragmentos", []) if f isa AbstractDict]

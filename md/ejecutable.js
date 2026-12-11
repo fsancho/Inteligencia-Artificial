@@ -391,6 +391,22 @@
         });
     }
 
+    // Para «Explícame esto» (md/asistente.js): el bloque ejecutable en que está un nodo (su código, tal como está, y
+    // el texto de su salida, si se ve) y la ayuda de las funciones de las librerías que aparecen en un código
+    window.LibroEjecutable = {
+        bloqueDe: function (nodo) {
+            var caja = nodo && nodo.closest && nodo.closest('.ej');
+            var b = caja && bloques.filter(function (x) { return x.pre.parentNode === caja; })[0];
+            if (!b) { return null; }
+            return {codigo: codigoDe(b), salida: b.salida.hidden ? '' : b.salida.textContent.replace(/\s+\n/g, '\n').trim()};
+        },
+        ayuda: function (codigo) {
+            var ayuda = window.LIBRO_AYUDA ? Promise.resolve() : cargarScript(AQUI + 'ayuda_julia.js');
+            return ayuda.then(function () { return window.LIBRO_AYUDA ? ayudaPara(codigo, window.LIBRO_AYUDA) : []; },
+                              function () { return []; });
+        }
+    };
+
     /** Ejecuta el bloque k, ejecutando antes los anteriores que aún no se hayan ejecutado en esta sesión. */
     function ejecutar(k) {
         var objetivo = bloques[k];                       // el bloque que ha pedido el alumno: el que está mirando

@@ -178,3 +178,22 @@
 .asis-contexto[hidden] { display: none; }
 .asis-contexto-txt { flex: 1; font-style: italic; }
 .asis-contexto-quitar { border: 0; background: none; font-size: 1.2em; line-height: 1; cursor: pointer; color: #555; }
+
+/* «Explícame esto»: los dos botones junto a la selección, las preguntas que siguen a una explicación y lo que el
+   modelo añade sin sacarlo del libro («Fuera del libro: …») */
+.asis-flotantes { position: absolute; z-index: 1001; display: flex; gap: 6px; }
+.asis-flotantes[hidden], .asis-flotantes .asis-flotante[hidden] { display: none; }
+.asis-flotantes .asis-flotante { position: static; }
+.asis-seguir { display: flex; flex-wrap: wrap; gap: 0.35em; margin-top: 0.5em; }
+.asis-seguir button {
+    padding: 0.2em 0.65em;
+    background: #fff;
+    color: var(--acento, #1d3a5f);
+    border: 1px solid var(--acento-suave, #b9c4d2);
+    border-radius: 12px;
+    font: inherit;
+    font-size: 0.88em;
+    cursor: pointer;
+}
+.asis-seguir button:hover { background: color-mix(in srgb, var(--acento, #1d3a5f) 10%, white); }
+.asis-respuesta p.asis-fuera { margin: 0.5em 0; padding: 0.3em 0.6em; background: #fbf6e6; border-left: 3px solid #c9a227; }
