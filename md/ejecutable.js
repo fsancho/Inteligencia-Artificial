@@ -14,8 +14,8 @@
    El LENGUAJE es la primera palabra de la valla (~~~~ Julia live, ~~~~ Python live,
    ~~~~ JS live): markdeep-plus.js lo deja en la clase lenguaje-… del bloque. Cada
    lenguaje tiene su ejecutor (EJECUTORES, abajo: Julia, en el servidor del códice;
-   JavaScript, en el propio navegador, md/ejecutor_javascript.js, también sin servidor y en
-   la web publicada) y su sesión: los bloques de un lenguaje no ven lo de otro. Un
+   JavaScript y Python, en el propio navegador, md/ejecutor_javascript.js y
+   md/ejecutor_python.js, con Pyodide, también sin servidor y en la web publicada) y su sesión: los bloques de un lenguaje no ven lo de otro. Un
    bloque de un lenguaje sin ejecutor se ve con su código, su resultado guardado si
    lo hay y un aviso.
 
@@ -63,7 +63,7 @@
     // `lenguajes`; uno antiguo, sin esa lista, solo Julia), o 'navegador', un script de md/ (ejecutor_<lenguaje>.js)
     // que deja en window.LibroEjecutores[lenguaje] {sesion, ejecutar, reiniciar, detener}. Un lenguaje que no está
     // aquí no se ejecuta.
-    var EJECUTORES = {julia: 'servidor', javascript: 'navegador'};
+    var EJECUTORES = {julia: 'servidor', javascript: 'navegador', python: 'navegador'};
     var lenguajesDelServidor = ['julia'];
     function ejecutable(l, activo) {
         return EJECUTORES[l] === 'navegador' || (EJECUTORES[l] === 'servidor' && activo && lenguajesDelServidor.indexOf(l) >= 0);
@@ -383,7 +383,8 @@
             sesion: function () { return cargar().then(function (e) { return e.sesion(); }); },
             ejecutar: function (b) {
                 return cargar().then(function (e) {
-                    return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href});
+                    return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href,
+                                                    progreso: function (t) { ponerEstado(b, t, 'ej-ocupado'); }});
                 });
             },
             reiniciar: function () { return cargar().then(function (e) { return e.reiniciar(); }); },

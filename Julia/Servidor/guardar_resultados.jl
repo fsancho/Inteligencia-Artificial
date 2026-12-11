@@ -26,7 +26,7 @@ include(joinpath(@__DIR__, "src", "bloques.jl"))
 using .Bloques
 const EJECUTA = ("julia",)
 # (los que se ejecutan EN EL NAVEGADOR del lector, también sin servidor: no necesitan resultado guardado)
-const EN_EL_NAVEGADOR = ("javascript",)
+const EN_EL_NAVEGADOR = ("javascript", "python")
 
 """La carpeta de prácticas de la página (opción libroLive = {folder: '…'}), o la de las librerías (libro.toml)."""
 function carpeta_de(texto)
