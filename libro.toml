@@ -50,9 +50,9 @@ asistente = ""                                                   # «Pregunta al
 
 [asistente]
 # Cómo se presenta el libro en las instrucciones del asistente: «Eres el asistente del libro «<titulo>», <descripcion>.»
-descripcion = "un códice universitario de Inteligencia Artificial con librerías propias en Julia"
+descripcion = "un códice universitario de Inteligencia Artificial, desde la lógica, la búsqueda y el razonamiento probabilístico hasta el aprendizaje automático, las redes neuronales y los agentes (también los basados en modelos de lenguaje), con librerías propias en Julia que implementan cada técnica"
 # (se añade en las instrucciones de «¿Por qué falla?»)
-lectores = "Muchos de sus lectores ven Julia por primera vez."
+lectores = "Sus lectores son estudiantes universitarios de Informática; muchos ven Julia por primera vez."
 
 
 [portal]
