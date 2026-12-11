@@ -26,6 +26,7 @@ Para pararlo, cierra su ventana o pulsa `Ctrl+C` en ella.
 ## Cómo funcionan los bloques
 
 - **Sesión por página.** Los bloques de una página comparten variables y funciones, como un cuaderno: lo que define un bloque lo usan los siguientes. Si ejecutas un bloque sin haber ejecutado los anteriores, se ejecutan antes ellos, en orden.
+- **Sin cascada.** Si vuelves a ejecutar un bloque, los siguientes NO se actualizan solos: conservan su salida, que la página apaga con un aviso («puede haber quedado desfasado»); bajo el bloque, **▶ Ejecutarlos** los vuelve a ejecutar en orden. Mientras editas un bloque, su salida avisa de que es la del código de antes.
 - **↺ Reiniciar** empieza la sesión de la página de cero (se olvida todo lo definido).
 - **✎ Editar** (o doble clic en el código) permite modificarlo; `Ctrl+Enter` lo ejecuta. **↶ Original** vuelve al código de la página.
 - Se muestra lo que el código escribe (`println`...), las figuras de `Plots` y las animaciones de `animar`, y el valor de la última línea (como en el REPL; si acaba en `;`, no).

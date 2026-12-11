@@ -251,3 +251,8 @@ details[open]:has(.ej)::details-content { max-height: none; overflow: visible; }
 .md .ej-control output { min-width: 3em; font-family: monospace; color: #555; }
 .md .ej-control button { font: inherit; padding: .15em .8em; cursor: pointer; }
 .md .ej-controles .ej-error { flex-basis: 100%; margin: 0; }
+/* Lo que puede haber quedado desfasado (no hay actualización en cascada): la salida, apagada, con su aviso */
+.md .ej-viejo > :not(.ej-desfasado) { opacity: .5; }
+.md .ej-desfasado { font-size: .8em; color: #8a5a00; margin: 0 0 .4em; }
+.md .ej-siguientes { font-size: .8em; color: #666; margin: .5em 0 0; }
+.md .ej-siguientes .ej-boton { font-size: 1em; margin-left: .3em; }

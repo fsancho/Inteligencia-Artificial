@@ -345,8 +345,60 @@
 
     function codigoDe(b) { return b.editando ? b.editor.value : b.original; }
 
+    // ── Lo que puede haber quedado desfasado ──────────────────────────────────────
+    // No hay actualización en cascada (como en un cuaderno de Jupyter): al volver a ejecutar un bloque, los
+    // siguientes que ya se ejecutaron conservan su salida. Se marcan (los de su lenguaje, que usan su sesión; y
+    // todos, si el bloque ha compartido algo en la pizarra) y el bloque ofrece ejecutarlos. Al editar un bloque, su
+    // salida avisa de que el código ha cambiado.
+    function marcarDesfasado(x, motivo) {
+        var aviso = x.salida.querySelector(':scope > .ej-desfasado');
+        if (!motivo) {
+            if (aviso) { aviso.remove(); }
+            x.salida.classList.remove('ej-viejo');
+            return;
+        }
+        if (!aviso) { aviso = el('div', {class: 'ej-desfasado'}); x.salida.prepend(aviso); }
+        aviso.textContent = motivo;
+        x.salida.classList.add('ej-viejo');
+    }
+    function marcarSiguientes(b, r) {
+        var comparte = !!(r && r.compartido && Object.keys(r.compartido).length);
+        var siguientes = bloques.filter(function (x) {
+            return x.indice > b.indice && x.ejecutable && ejecutados.has(x.indice) && (x.lenguaje === b.lenguaje || comparte);
+        });
+        siguientes.forEach(function (x) {
+            if (!x.enLote) { marcarDesfasado(x, '⚠ Un bloque anterior se ha vuelto a ejecutar: este resultado puede haber quedado desfasado.'); }
+        });
+        if (!siguientes.length || b.enLote) { return; }
+        var n = siguientes.length;
+        var boton = el('button', {type: 'button', class: 'ej-boton', texto: n === 1 ? '▶ Ejecutarlo' : '▶ Ejecutarlos',
+                                  title: 'Volver a ejecutar, en orden, los bloques siguientes que ya se habían ejecutado'});
+        var aviso = el('div', {class: 'ej-siguientes'}, [
+            document.createTextNode('⤵ ' + (n === 1 ? 'El bloque siguiente, que ya se había ejecutado, puede haber quedado desfasado'
+                                                     : 'Los ' + n + ' bloques siguientes, que ya se habían ejecutado, pueden haber quedado desfasados') +
+                                    ' (no se actualizan solos). '), boton]);
+        boton.addEventListener('click', function () {
+            aviso.remove();
+            siguientes.forEach(function (x) {
+                if (x.salida.classList.contains('ej-viejo')) { x.enLote = true; ejecutar(x.indice); }
+            });
+        });
+        b.salida.append(aviso);
+    }
+    function revisarEdicion(b) {
+        if (b.codigoEjecutado === undefined || !b.salida.childNodes.length) { return; }
+        var viejo = b.salida.querySelector(':scope > .ej-desfasado');
+        if (codigoDe(b) !== b.codigoEjecutado) {
+            marcarDesfasado(b, '✎ Has cambiado el código: esta salida es la del código de antes (ejecútalo para ver la nueva).');
+        } else if (viejo && /^✎/.test(viejo.textContent)) {
+            marcarDesfasado(b, null);
+        }
+    }
+
     // ── Ejecutar ─────────────────────────────────────────────────────────────────
     function ejecutarUno(b) {
+        marcarDesfasado(b, null);
+        b.codigoEjecutado = codigoDe(b);
         ponerEstado(b, 'ejecutando…', 'ej-ocupado');
         b.salida.hidden = false;
         b.salida.classList.add('ej-pendiente');
@@ -365,9 +417,12 @@
                     ejecutados.add(b.indice);
                     ponerEstado(b, '✓ ' + String(r.segundos).replace('.', ',') + ' s', 'ej-bien');
                 }
+                if (!r.detenido && !b.sinAvisos) { marcarSiguientes(b, r); }
+                b.enLote = b.sinAvisos = false;
                 return !r.error;
             })
             .catch(function () {
+                b.enLote = b.sinAvisos = false;
                 b.salida.classList.remove('ej-pendiente');
                 ponerEstado(b, EJECUTORES[b.lenguaje] === 'navegador' ? '✗ no se ha podido ejecutar' : '✗ sin conexión con el servidor', 'ej-mal');
                 return false;
@@ -421,7 +476,8 @@
                 return x.indice < b.indice && x.lenguaje === 'julia' && x.ejecutable && !ejecutados.has(x.indice);
             });
             return previos.reduce(function (p, x) {
-                return p.then(function (bien) { return bien && ejecutarUno(x); });
+                // (sin avisos de desfase: los pide un bloque posterior, que es quien va a usar lo que definen)
+                return p.then(function (bien) { x.sinAvisos = true; return bien && ejecutarUno(x); });
             }, Promise.resolve(true)).then(function (bien) {
                 if (!bien) { throw new Error('julia(): ha fallado un bloque de Julia anterior de la página'); }
                 return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe('julia'), codigo: codigo, lenguaje: 'julia',
@@ -653,6 +709,7 @@
             b.botonEditar.textContent = '✎ Editar';
             b.botonEditar.title = 'Modificar el código';
         }
+        revisarEdicion(b);
     }
 
     function teclasEditor(b, e) {
@@ -690,7 +747,7 @@
         if (activo) {
             b.editor = el('textarea', {class: 'ej-editor', spellcheck: 'false', autocapitalize: 'off'});
             b.editor.hidden = true;
-            b.editor.addEventListener('input', function () { ajustarAltura(b.editor); });
+            b.editor.addEventListener('input', function () { ajustarAltura(b.editor); revisarEdicion(b); });
             b.editor.addEventListener('keydown', function (e) { teclasEditor(b, e); });
             b.botonEditar = boton('✎ Editar', 'Modificar el código', function () { editar(b); });
             b.botonEjecutar = boton('▶ Ejecutar', TITULO_EJECUTAR,
