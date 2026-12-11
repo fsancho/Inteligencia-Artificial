@@ -27,7 +27,7 @@ el de la raíz del libro (el de los ejemplos), que no cambia.
 | `POST /api/preguntar` | `{pregunta, pagina, fragmentos: [{ti, ru, tx}]}` | `{respuesta, modelo, segundos, tokens_entrada, tokens_salida}`: el asistente del lector (`src/asistente.jl`, módulo `Asistente`; carga `LLM.jl` la primera vez y usa el `llm.toml` del alumno; modelo: `CODICE_ASISTENTE_MODELO` o el del `llm.toml`). No usa el proceso de trabajo |
 | `POST /api/explicar` | `{codigo, error, pagina, fragmentos}` | Igual que `/api/preguntar`: explica el error de un bloque ejecutable y propone el cambio mínimo (botón «🛟 ¿Por qué falla?» de `ejecutable.js`; `fragmentos` = la ayuda de las funciones de las librerías que aparecen en el código y el error) |
 | `POST /api/sesion` | `{pagina}` | `{sesion}` |
-| `POST /api/ejecutar` | `{pagina, carpeta, codigo}` | `{salida, valor, figuras: [{tipo, datos}], error, segundos, sesion, compartido?}` |
+| `POST /api/ejecutar` | `{pagina, carpeta, codigo, datos?, variables?}` | `{salida, valor, figuras: [{tipo, datos}], error, segundos, sesion, compartido?, datos?}` |
 | `POST /api/reiniciar` | `{pagina}` | `{sesion}` |
 | `POST /api/detener` | | `{detenido}`: corta la ejecución en curso (mata el proceso de trabajo, como el límite de tiempo); no toma el cerrojo, solo levanta una bandera que vigila la espera |
 
@@ -50,6 +50,10 @@ debe volver a ejecutar los bloques anteriores.
   expresiones de primer nivel con `Meta.parse(texto, pos)` (cada una con sus comentarios) y `ejecutar_consola`
   las ejecuta una a una, guardando de cada una su salida (tramo del fichero de salida), figuras, valor (salvo
   `;`) y error, en `"consola"`. Un error no detiene las demás ni marca el bloque como fallido.
+- Llamadas desde JavaScript (`julia(código, variables)` en un bloque `JS live`; `datos: true` y `variables` en
+  `/api/ejecutar`): las variables (JSON) se definen en la sesión de la página con `de_datos` (listas de números con su
+  tipo; filas iguales de números, una matriz; objetos, `Dict{String, Any}`) y el valor del código vuelve en `datos`
+  con `a_datos` (las reglas de `compartir`, con 10 cifras), sin texto ni figura.
 - Figuras interactivas (`~~~~ Julia live interactivo`; `interactivo: true` en `/api/ejecutar`, compatible con
   `repl`): cada figura de Plots lleva, además del PNG, `"plotly"` = `{"data", "layout"}` en JSON, que obtiene
   `como_plotly` con las funciones del backend `plotly` que trae Plots (`plotly_series`, `plotly_layout`; sin

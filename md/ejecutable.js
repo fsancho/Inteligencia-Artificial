@@ -261,6 +261,7 @@
             destino.append(img);
             if (f.plotly) { hacerInteractiva(img, f.plotly); }
         });
+        (r.controles || []).forEach(function (c) { destino.append(c); });   // sus controles (deslizador, boton)
         (r.lienzos || []).forEach(function (c) { destino.append(c); });     // el lienzo vivo (bloques de JavaScript)
         if (r.valor) { destino.append(el('pre', {class: 'ej-valor', texto: r.valor})); }
         if (r.compartido && Object.keys(r.compartido).length) {
@@ -398,12 +399,42 @@
                     var e = listos[0];
                     return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href, bloque: b.indice,
                                                     compartido: compartido,
+                                                    julia: function (codigo, variables) { return llamarJulia(b, codigo, variables); },
                                                     progreso: function (t) { ponerEstado(b, t, 'ej-ocupado'); }});
                 });
             },
             reiniciar: function () { return cargar().then(function (e) { return e.reiniciar(); }); },
             detener: function () { return cargar().then(function (e) { return e.detener(); }); }
         };
+    }
+    // julia(código, variables) desde un bloque del navegador: en la sesión de Julia de la página, con su valor como
+    // datos. Antes, los bloques de Julia ANTERIORES al que llama que falten (definen lo que se usa). Una llamada
+    // tras otra (los deslizadores llaman muchas veces).
+    var conServidor = false, colaJulia = Promise.resolve();
+    function llamarJulia(b, codigo, variables) {
+        var hecho = colaJulia.then(function () {
+            if (!conServidor || lenguajesDelServidor.indexOf('julia') < 0) {
+                throw new Error('julia(): para calcular con Julia hace falta el servidor del códice en marcha ' +
+                                '(julia Julia/Servidor/arrancar.jl); en la web publicada no lo hay');
+            }
+            var previos = bloques.filter(function (x) {
+                return x.indice < b.indice && x.lenguaje === 'julia' && x.ejecutable && !ejecutados.has(x.indice);
+            });
+            return previos.reduce(function (p, x) {
+                return p.then(function (bien) { return bien && ejecutarUno(x); });
+            }, Promise.resolve(true)).then(function (bien) {
+                if (!bien) { throw new Error('julia(): ha fallado un bloque de Julia anterior de la página'); }
+                return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe('julia'), codigo: codigo, lenguaje: 'julia',
+                                                  datos: true, variables: variables || {}});
+            }).then(function (r) {
+                apuntarSesion('julia', r.sesion || null);
+                if (r.error) { throw new Error(r.error); }
+                recogerCompartido(r);
+                return r;
+            });
+        });
+        colaJulia = hecho.catch(function () {});
+        return hecho;
     }
     var navegador = {};
     function ejecutorDe(l) {
@@ -702,6 +733,7 @@
         var cargaGuardados = cargarGuardados();          // (a la vez que se busca el servidor)
         servidorActivo().then(function (salud) {
             var activo = salud !== null;
+            conServidor = activo;
             conAsistente = activo && salud.asistente === true;
             if (activo && Array.isArray(salud.lenguajes)) { lenguajesDelServidor = salud.lenguajes; }
             divs.forEach(function (d, i) { montar(d, i, activo); });

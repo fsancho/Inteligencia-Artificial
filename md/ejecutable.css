@@ -244,3 +244,10 @@ details[open]:has(.ej)::details-content { max-height: none; overflow: visible; }
     font-size: 13px;
     white-space: pre-wrap;
 }
+/* Los controles de un bloque de JavaScript (deslizador, boton), sobre su lienzo */
+.md .ej-controles { display: flex; flex-wrap: wrap; gap: .4em 1.4em; align-items: center; margin: .5em 0; font-size: .9em; }
+.md .ej-control { display: inline-flex; align-items: center; gap: .5em; }
+.md .ej-control input[type=range] { width: 11em; accent-color: var(--acento); }
+.md .ej-control output { min-width: 3em; font-family: monospace; color: #555; }
+.md .ej-control button { font: inherit; padding: .15em .8em; cursor: pointer; }
+.md .ej-controles .ej-error { flex-basis: 100%; margin: 0; }

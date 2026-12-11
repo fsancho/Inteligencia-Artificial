@@ -25,6 +25,14 @@
    OrbitControls de three.js). Uno por bloque; al volver a ejecutar el bloque, sus animaciones
    anteriores se paran, y «Detener» las corta todas.
 
+   DE JAVASCRIPT A JULIA: julia(código, variables) pide a la sesión de Julia de la página (en el
+   servidor del códice) que ejecute el código, con las variables definidas antes (datos: números,
+   textos, arrays, objetos), y da una promesa con su VALOR como datos (una matriz, sus filas). Antes,
+   la página ejecuta los bloques de Julia anteriores que falten. Sin servidor, la promesa se rechaza
+   con un aviso. CONTROLES bajo el bloque: deslizador(nombre, {min, max, valor, paso}, alCambiar) y
+   boton(nombre, alPulsar); si alCambiar devuelve una promesa (una llamada a julia…), los cambios
+   que llegan mientras tanto se juntan en uno: siempre se acaba con el último valor.
+
    window.LibroEjecutores.javascript = {sesion, ejecutar(codigo, {consola, base}), reiniciar,
    detener}: lo que md/ejecutable.js espera de un ejecutor en el navegador. El resultado tiene
    la forma del de /api/ejecutar: {salida, valor, figuras, error, segundos, sesion} (y, en
@@ -116,6 +124,54 @@
             try { compartidoAhora[String(nombre)] = structuredClone(valor); }
             catch (e) { throw new Error('compartir: «' + nombre + '» no se puede compartir (solo datos: números, cadenas, arrays, objetos…)'); }
         };
+        // julia(código, variables): lo calcula la sesión de Julia de la página (la página hace la petición)
+        var pedidas = {}, numPedida = 0;
+        function aDatos(x) {
+            return JSON.parse(JSON.stringify(x, function (k, v) {
+                return (ArrayBuffer.isView(v) && !(v instanceof DataView)) ? Array.from(v) : v;
+            }));
+        }
+        self.julia = function (codigo, variables) {
+            if (variables !== undefined && (variables === null || typeof variables !== 'object' || Array.isArray(variables))) {
+                return Promise.reject(new Error('julia(código, variables): las variables van en un objeto, {nombre: valor}'));
+            }
+            var datos;
+            try { datos = aDatos(variables || {}); }
+            catch (e) { return Promise.reject(new Error('julia(): las variables tienen que ser datos (números, textos, arrays, objetos)')); }
+            return new Promise(function (bien, mal) {
+                var n = ++numPedida;
+                pedidas[n] = {bien: bien, mal: mal};
+                postMessage({julia: n, ejecucion: contexto.id, codigo: String(codigo), variables: datos});
+            });
+        };
+        // Los controles bajo el bloque: la página los dibuja y manda aquí sus cambios
+        var controles = {}, numControl = 0;
+        function control(tipo, nombre, datos, f) {
+            if (typeof f !== 'function') { throw new Error(tipo + '(nombre, …, función): falta la función que atiende el control'); }
+            var id = ++numControl, ctx = contexto, g = enSuContexto(f), enCurso = false, pendiente = null;
+            controles[id] = function atender(valor) {
+                if (ctx.muerto) { return; }
+                if (enCurso) { pendiente = {valor: valor}; return; }       // (se atiende al acabar, solo el último)
+                enCurso = true;
+                Promise.resolve().then(function () { return g(valor); }).then(function () {
+                    postMessage({control: id, ejecucion: ctx.id, error: null});
+                }, function (e) {
+                    postMessage({control: id, ejecucion: ctx.id, error: mensajeDe(e, true)});
+                }).then(function () {
+                    enCurso = false;
+                    if (pendiente) { var p = pendiente; pendiente = null; atender(p.valor); }
+                });
+            };
+            ctx.controles = (ctx.controles || []).concat([id]);
+            postMessage({control: id, ejecucion: ctx.id, tipo: tipo, nombre: String(nombre), datos: datos});
+        }
+        self.deslizador = function (nombre, opciones, alCambiar) {
+            var o = opciones || {}, min = Number(o.min !== undefined ? o.min : 0), max = Number(o.max !== undefined ? o.max : 1);
+            var valor = Number(o.valor !== undefined ? o.valor : (min + max) / 2);
+            control('deslizador', nombre, {min: min, max: max, valor: valor, paso: Number(o.paso || (max - min) / 100)}, alCambiar);
+            return valor;
+        };
+        self.boton = function (nombre, alPulsar) { control('boton', nombre, {}, alPulsar); };
 
         // ── El LIENZO VIVO: lienzo(ancho, alto) da un OffscreenCanvas enlazado a un canvas de la página, bajo el
         //    bloque: lo que se dibuja en él se ve al momento (también una animación, con requestAnimationFrame).
@@ -299,6 +355,20 @@
 
         onmessage = function (e) {
             var d = e.data;
+            if (d.respuestaJulia) {                  // lo que contesta Julia a julia(…)
+                var p = pedidas[d.respuestaJulia];
+                delete pedidas[d.respuestaJulia];
+                if (p) {
+                    if (d.salida) { salida.push(d.salida.replace(/\n$/, '')); }
+                    if (d.error) { p.mal(new Error(d.error)); } else { p.bien(d.datos); }
+                }
+                return;
+            }
+            if (d.cambio) {                          // un control de la página ha cambiado
+                var atender = controles[d.cambio];
+                if (atender) { atender(d.valor); }
+                return;
+            }
             if (d.evento) {                          // un evento del lienzo de la página
                 var c = lienzos[d.lienzo];
                 if (c) {
@@ -313,8 +383,12 @@
             self.compartido = d.compartido || {};
             // la ejecución anterior de este bloque: sus animaciones se paran y su lienzo se olvida
             var previo = contextos[d.bloque];
-            if (previo) { previo.muerto = true; (previo.lienzos || []).forEach(function (k) { delete lienzos[k]; }); }
-            contexto = {muerto: false};
+            if (previo) {
+                previo.muerto = true;
+                (previo.lienzos || []).forEach(function (k) { delete lienzos[k]; });
+                (previo.controles || []).forEach(function (k) { delete controles[k]; });
+            }
+            contexto = {muerto: false, id: d.id};
             if (d.bloque !== undefined) { contextos[d.bloque] = contexto; }
             lienzoLibre = d.lienzo ? {canvas: d.lienzo, id: d.id} : null;
             lienzoUsado = null;
@@ -339,20 +413,25 @@
 
     // ── En la página: el worker de la sesión y las peticiones pendientes ──────────────────────
     var worker = null, numero = 0, sesion = 0, pendientes = {}, lienzosDeLaPagina = {};
+    var puentes = {}, paneles = {};      // de cada ejecución: cómo llamar a Julia y el panel de sus controles
     function nuevo() {
         if (worker) { worker.terminate(); }
         var url = URL.createObjectURL(new Blob(['(' + trabajador.toString() + ')()'], {type: 'text/javascript'}));
         worker = new Worker(url);
         URL.revokeObjectURL(url);
         sesion++;
+        var este = worker;
         worker.onmessage = function (e) {
             if (e.data.escucha) { escuchaElLienzo(e.data.lienzo, e.data.escucha); return; }
+            if (e.data.julia) { pedirAJulia(este, e.data); return; }
+            if (e.data.control) { ponerControl(este, e.data); return; }
             var p = pendientes[e.data.id];
             if (!p) { return; }
             delete pendientes[e.data.id];
             var r = e.data.resultado;
             r.segundos = Math.round((performance.now() - p.inicio) / 10) / 100;
             r.sesion = 'js-' + sesion;
+            if (paneles[e.data.id]) { r.controles = [paneles[e.data.id].div]; }
             if (r.lienzo && p.canvas) { r.lienzos = [mostrarLienzo(p.canvas, r.lienzo)]; }
             else { delete lienzosDeLaPagina[e.data.id]; }                 // (no lo pidió)
             delete r.lienzo;
@@ -385,6 +464,52 @@
             worker.postMessage({evento: datos, lienzo: id, caja: {left: r.left, top: r.top, width: r.width, height: r.height}});
         }, {passive: false});
     }
+    // julia(…) del bloque: lo hace la página (md/ejecutable.js da el puente) y contesta al worker
+    function pedirAJulia(w, d) {
+        var puente = puentes[d.ejecucion];
+        var hecho = puente ? puente(d.codigo, d.variables)
+                           : Promise.reject(new Error('julia(): esta página no puede llamar a Julia'));
+        hecho.then(function (r) {
+            if (w === worker) { w.postMessage({respuestaJulia: d.julia, datos: r.datos, salida: r.salida || ''}); }
+        }, function (err) {
+            if (w === worker) { w.postMessage({respuestaJulia: d.julia, error: (err && err.message) || String(err)}); }
+        });
+    }
+    // Los controles que pide el bloque (deslizador, boton), en un panel bajo él; un error al atenderlos, debajo
+    function ponerControl(w, d) {
+        var panel = paneles[d.ejecucion];
+        if (!panel) {
+            panel = paneles[d.ejecucion] = {div: document.createElement('div'), aviso: document.createElement('pre'), controles: {}};
+            panel.div.className = 'ej-controles';
+            panel.aviso.className = 'ej-error';
+            panel.aviso.hidden = true;
+            panel.div.append(panel.aviso);
+        }
+        if (!d.tipo) {                                  // (la respuesta de un control: ¿error?)
+            panel.aviso.hidden = !d.error;
+            panel.aviso.textContent = d.error || '';
+            return;
+        }
+        function cambio(v) { if (w === worker) { w.postMessage({cambio: d.control, valor: v}); } }
+        var caja = document.createElement('label');
+        caja.className = 'ej-control';
+        if (d.tipo === 'deslizador') {
+            var nombre = document.createElement('span'), entrada = document.createElement('input'), valor = document.createElement('output');
+            nombre.textContent = d.nombre;
+            entrada.type = 'range';
+            entrada.min = d.datos.min; entrada.max = d.datos.max; entrada.step = d.datos.paso; entrada.value = d.datos.valor;
+            valor.textContent = entrada.value;
+            entrada.addEventListener('input', function () { valor.textContent = entrada.value; cambio(Number(entrada.value)); });
+            caja.append(nombre, entrada, valor);
+        } else {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = d.nombre;
+            b.addEventListener('click', function () { cambio(true); });
+            caja.append(b);
+        }
+        panel.div.insertBefore(caja, panel.aviso);
+    }
     var LIENZO_POSIBLE = typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
 
     function cortarPendientes(resultado) {
@@ -409,6 +534,7 @@
                     lienzo = canvas.transferControlToOffscreen();
                 }
                 pendientes[id] = {bien: bien, inicio: performance.now(), canvas: canvas};
+                if (opciones.julia) { puentes[id] = opciones.julia; }
                 // (apuntado ya: lo que el bloque escucha en él llega antes que su resultado)
                 if (canvas) { lienzosDeLaPagina[id] = {canvas: canvas, worker: worker, escucha: {}}; }
                 worker.postMessage({id: id, codigo: codigo, consola: !!opciones.consola, base: opciones.base,

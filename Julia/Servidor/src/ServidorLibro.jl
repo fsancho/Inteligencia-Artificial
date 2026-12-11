@@ -30,7 +30,7 @@ Rutas:
        fragmentos} → lo mismo: «Explícame esto», un trozo seleccionado con su contexto (Asistente.explicar_seleccion)
                                   («¿Por qué falla?»; fragmentos = la ayuda de las funciones de las librerías que usa)
   POST /api/sesion   {pagina}  → {sesion}           (identificador de la sesión de la página)
-  POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo, lenguaje} → {salida, valor, figuras, error, segundos, sesion}
+  POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo, lenguaje, datos?, variables?} → {salida, valor, figuras, error, segundos, sesion, compartido?, datos?}
                                (con consola = true, además "consola": una entrada por expresión)
   POST /api/reiniciar {pagina} → {sesion}
   POST /api/detener            → {detenido}         (corta la ejecución en curso: se reinicia Julia)
@@ -266,11 +266,21 @@ function api(req, ruta)
         codigo = String(get(datos, "codigo", ""))
         consola = get(datos, "consola", false) === true        # bloques ~~~~ Julia live repl
         interactivo = get(datos, "interactivo", false) === true    # bloques ~~~~ Julia live interactivo
+        # Una llamada desde un bloque de JavaScript, julia(código, variables): el valor vuelve como datos
+        como_datos = get(datos, "datos", false) === true
+        variables = get(datos, "variables", nothing)
+        variables = variables isa AbstractDict ? plano(variables) : nothing
         return respuesta_json(en_el_trabajador(:(Ejecutor.ejecutar($pagina, $codigo, $carpeta;
-                                                                   consola = $consola, interactivo = $interactivo))))
+                                                                   consola = $consola, interactivo = $interactivo,
+                                                                   datos = $como_datos, variables = $variables))))
     end
     return HTTP.Response(404)
 end
+
+"JSON leído (JSON.Object…) en diccionarios y vectores de Base: así viaja al proceso de trabajo, que no carga JSON."
+plano(x::AbstractDict) = Dict{String, Any}(string(k) => plano(v) for (k, v) in x)
+plano(x::AbstractVector) = Any[plano(v) for v in x]
+plano(x) = x
 
 "Escapa un texto para meterlo en HTML."
 escapar_html(s) = replace(string(s), "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\"" => "&quot;")

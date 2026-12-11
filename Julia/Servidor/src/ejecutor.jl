@@ -138,7 +138,7 @@ end
 
 function contar!(n)
     n[] += 1
-    n[] > MAX_COMPARTIDO && error("compartir: demasiados datos (más de $MAX_COMPARTIDO números): redúcelos antes de compartirlos")
+    n[] > MAX_COMPARTIDO && error("demasiados datos para otro lenguaje (más de $MAX_COMPARTIDO números): redúcelos antes")
     return nothing
 end
 a_datos(x::Bool, d, n) = x
@@ -152,11 +152,57 @@ a_datos(x::Union{AbstractVector, Tuple, AbstractSet}, d, n) = Any[a_datos(v, d, 
 a_datos(x::AbstractArray, d, n) = Any[a_datos(collect(selectdim(x, 1, i)), d, n) for i in axes(x, 1)]   # filas
 a_datos(x::NamedTuple, d, n) = Dict{String, Any}(string(k) => a_datos(v, d, n) for (k, v) in pairs(x))
 a_datos(x::AbstractDict, d, n) = Dict{String, Any}(string(k) => a_datos(v, d, n) for (k, v) in x)
+a_datos(x::Union{Type, Function, Module}, d, n) = string(x)         # (sus campos no son datos)
 a_datos(x::Pair, d, n) = Any[a_datos(first(x), d, n), a_datos(last(x), d, n)]
 function a_datos(x, d, n)
     T = typeof(x)
     (isstructtype(T) && fieldcount(T) > 0) || return string(x)
     return Dict{String, Any}(string(f) => a_datos(getfield(x, f), d, n) for f in fieldnames(T))
+end
+
+# ───────────────────────── Llamadas desde JavaScript: julia(código, variables) ─────────────────────────
+# Un bloque de JavaScript puede pedir a la sesión de Julia de la página que calcule algo
+# (`await julia("lorenz(ρ = r)", {r: 20})`): las VARIABLES llegan como datos JSON y se definen en la sesión
+# antes de ejecutar el código (`de_datos`), y el VALOR del código vuelve como datos (`a_datos`), no como texto.
+const DATOS = Ref(false)                    # ¿la ejecución en curso devuelve su valor como datos?
+const DIGITOS_DATOS = 10                    # cifras significativas del valor devuelto como datos
+
+"""
+    de_datos(x)
+
+Lo que llega de JavaScript (JSON ya leído), en valores de Julia: las listas de números, vectores con su tipo
+(`Vector{Int}`, `Vector{Float64}`); una lista de FILAS de números de la misma longitud, una MATRIZ (al revés
+que `compartir`: los puntos [x, y] que llegan como lista, una matriz n×2); un objeto, un `Dict{String, Any}`;
+`null`, `nothing`.
+"""
+de_datos(x) = x
+de_datos(x::AbstractDict) = Dict{String, Any}(string(k) => de_datos(v) for (k, v) in x)
+function de_datos(x::AbstractVector)
+    v = estrechar(Any[de_datos(e) for e in x])
+    if v isa Vector{Any} && !isempty(v) && all(e -> e isa Union{Vector{Int}, Vector{Float64}}, v) &&
+       !isempty(v[1]) && all(e -> length(e) == length(v[1]), v)
+        T = all(e -> e isa Vector{Int}, v) ? Int : Float64
+        return T[v[i][j] for i in eachindex(v), j in eachindex(v[1])]   # filas iguales de números: una matriz
+    end
+    return v
+end
+"El tipo más estrecho de una lista: enteros, `Vector{Int}`; números, `Vector{Float64}`; textos, `Vector{String}`."
+function estrechar(v::Vector{Any})
+    isempty(v) && return v
+    all(e -> e isa Integer && !(e isa Bool), v) && return Int[e for e in v]
+    all(e -> e isa Real && !(e isa Bool), v) && return Float64[e for e in v]
+    all(e -> e isa AbstractString, v) && return String[e for e in v]
+    return v
+end
+
+"""Define en la sesión de la página las variables que manda JavaScript (nombres de Julia válidos)."""
+function definir_variables(pagina::String, variables::AbstractDict)
+    s = sesion(pagina)
+    for (k, v) in variables
+        nombre = string(k)
+        Base.isidentifier(nombre) || error("julia(): «$nombre» no vale como nombre de variable de Julia")
+        Core.eval(s.modulo, :($(Symbol(nombre)) = $(QuoteNode(de_datos(v)))))
+    end
 end
 
 # ───────────────────────── Figuras: lo que se muestra con display(...) ─────────────────────────
@@ -320,15 +366,26 @@ Con `consola = true` (los bloques `~~~~ Julia live repl`), el código se ejecuta
 por expresión, como si se escribiera en la consola de Julia, y se devuelve, en "consola", el
 texto, la salida, las figuras, el valor y el error de cada una (un error no detiene las demás).
 """
-function ejecutar(pagina::String, codigo::String, carpeta::String; consola::Bool = false, interactivo::Bool = false)
+function ejecutar(pagina::String, codigo::String, carpeta::String; consola::Bool = false, interactivo::Bool = false,
+                  datos::Bool = false, variables = nothing)
     INTERACTIVO[] = interactivo
+    DATOS[] = datos
     empty!(COMPARTIDO)
     try
+        if variables isa AbstractDict && !isempty(variables)
+            try
+                definir_variables(pagina, variables)
+            catch e
+                return Dict{String, Any}("salida" => "", "valor" => nothing, "figuras" => Dict{String, String}[],
+                                         "error" => sprint(showerror, e), "segundos" => 0.0, "sesion" => id_sesion(pagina))
+            end
+        end
         r = consola ? ejecutar_consola(pagina, codigo, carpeta) : ejecutar_normal(pagina, codigo, carpeta)
         isempty(COMPARTIDO) || (r["compartido"] = copy(COMPARTIDO))      # (solo si comparte algo)
         return r
     finally
         INTERACTIVO[] = false
+        DATOS[] = false
         empty!(COMPARTIDO)
     end
 end
@@ -339,6 +396,7 @@ function ejecutar_normal(pagina::String, codigo::String, carpeta::String)
     figuras = Dict{String, String}[]
     valor = nothing
     error = nothing
+    datos = nothing                       # (el valor como datos, si lo pide JavaScript: julia(…))
     salida_fichero = tempname()
     t0 = time()
     open(salida_fichero, "w") do io
@@ -354,8 +412,15 @@ function ejecutar_normal(pagina::String, codigo::String, carpeta::String)
                             ejecutar_texto(s.modulo, codigo, fichero)
                         end
                     end
-                    # El valor de la última línea: si es una figura, se dibuja; si no, se escribe.
-                    valor = presentar_valor(valor, codigo, s, figuras)
+                    if DATOS[]
+                        # Para JavaScript: el valor, como datos (y nada que mostrar)
+                        datos = acaba_en_punto_y_coma(codigo) ? nothing :
+                                Base.invokelatest(a_datos, valor, DIGITOS_DATOS, Ref(0))
+                        valor = nothing
+                    else
+                        # El valor de la última línea: si es una figura, se dibuja; si no, se escribe.
+                        valor = presentar_valor(valor, codigo, s, figuras)
+                    end
                 catch e
                     error = mensaje_de_error(e, catch_backtrace(), fichero)
                     valor = nothing
@@ -369,7 +434,7 @@ function ejecutar_normal(pagina::String, codigo::String, carpeta::String)
     rm(salida_fichero; force = true)
     limpiar = limpiador(fichero, s)
     salida = limpiar_salida(limpiar, salida)
-    return Dict{String, Any}(
+    r = Dict{String, Any}(
         "salida"  => recortar(salida),
         "valor"   => valor === nothing ? nothing : recortar(limpiar(valor)),
         "figuras" => figuras,
@@ -377,6 +442,8 @@ function ejecutar_normal(pagina::String, codigo::String, carpeta::String)
         "segundos" => round(time() - t0, digits = 2),
         "sesion"  => s.id,
     )
+    DATOS[] && (r["datos"] = datos)
+    return r
 end
 
 """
