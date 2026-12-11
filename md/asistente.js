@@ -423,6 +423,7 @@
     var conServidor = false;             // ¿hay servidor (aunque no tenga modelo)? Entonces se puede configurar uno
     function hayModelo() {
         if (servidor) return servidor;
+        if (!window.libroServidor) return (servidor = Promise.resolve(false));
         servidor = window.libroServidor().then(function (s) {
             if (!s) return false;
             SERVIDOR = s.url;
@@ -674,31 +675,39 @@
 
     var SEGUIMIENTOS = [['sencillo', 'Más sencillo'], ['ejemplo', 'Con un ejemplo'], ['requisitos', '¿Qué necesito saber antes?']];
 
-    // Pide la explicación de un trozo (c: contextoDe) y la dibuja en `caja`; `pregunta`: la duda del lector (puede
-    // faltar); `seguimiento` y `anterior`: para las preguntas que siguen a una explicación
+    // Los fragmentos y los datos de la explicación de un trozo (c: contextoDe): lo que se manda al servidor y lo que se
+    // copia para un chat. `pregunta`: la duda del lector (puede faltar); `seguimiento`: sencillo, ejemplo o requisitos
+    function prepararSeleccion(c, pregunta, seguimiento) {
+        var busqueda = (pregunta ? pregunta + ' ' : '') + c.texto;
+        var ayuda = c.codigo && window.LibroEjecutable ? window.LibroEjecutable.ayuda(c.codigo.codigo) : Promise.resolve([]);
+        return Promise.all([cargarIndice(), ordenLectura(), ayuda]).then(function (r) {
+            var b = r[0], o = r[1];
+            var res = b.buscar(busqueda, {pagina: pagina, seccion: normalizar(c.seccion)}).slice(0, 200);
+            var frag = (seguimiento === 'requisitos' ? fragmentosRequisitos(b, res, busqueda) : fragmentosConMapa(b, res, busqueda, 6));
+            var ayuda = r[2].slice(0, 3), conAyuda = new Set(ayuda.map(function (f) { return f.ti; }));
+            frag = ayuda.concat(frag.filter(function (f) { return !(f.t === 'f' && conAyuda.has(f.ti)); })).slice(0, 10);
+            marcarPosteriores(frag, o);
+            return {frag: frag, datos: {pagina: pagina, seleccion: c.original || c.texto, ruta: c.ruta, entorno: c.entorno,
+                    bloque: c.bloque, codigo: c.codigo, pregunta: pregunta || '',
+                    orden: o && {capitulo: o.capitulo, anteriores: o.anteriores, posteriores: o.posteriores},
+                    seguimiento: seguimiento || '', fragmentos: frag}};
+        });
+    }
+
+    // Pide la explicación de un trozo (c: contextoDe) y la dibuja en `caja`; `anterior`: la explicación que se sigue
     function explicarSeleccion(caja, c, pregunta, seguimiento, anterior) {
-        var t0 = Date.now(), reloj;
+        var t0 = Date.now(), reloj, frag = [];
         caja.innerHTML = '<p class="asis-nota">' + (seguimiento ? 'Pensándolo otra vez' : 'Explicando el trozo seleccionado') +
             '… <span class="asis-reloj">0 s</span></p>';
         reloj = setInterval(function () {
             var r = caja.querySelector('.asis-reloj');
             if (r) r.textContent = Math.round((Date.now() - t0) / 1000) + ' s';
         }, 1000);
-        var busqueda = (pregunta ? pregunta + ' ' : '') + c.texto, frag = [];
-        var ayuda = c.codigo && window.LibroEjecutable ? window.LibroEjecutable.ayuda(c.codigo.codigo) : Promise.resolve([]);
-        Promise.all([cargarIndice(), ordenLectura(), ayuda]).then(function (r) {
-            var b = r[0], o = r[1];
-            var res = b.buscar(busqueda, {pagina: pagina, seccion: normalizar(c.seccion)}).slice(0, 200);
-            frag = (seguimiento === 'requisitos' ? fragmentosRequisitos(b, res, busqueda) : fragmentosConMapa(b, res, busqueda, 6));
-            var ayuda = r[2].slice(0, 3), conAyuda = new Set(ayuda.map(function (f) { return f.ti; }));
-            frag = ayuda.concat(frag.filter(function (f) { return !(f.t === 'f' && conAyuda.has(f.ti)); })).slice(0, 10);
-            marcarPosteriores(frag, o);
+        prepararSeleccion(c, pregunta, seguimiento).then(function (p) {
+            frag = p.frag;
+            p.datos.anterior = anterior || '';
             return fetch(SERVIDOR + '/api/explicar-seleccion', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({pagina: pagina, seleccion: c.original || c.texto, ruta: c.ruta, entorno: c.entorno,
-                                      bloque: c.bloque, codigo: c.codigo, pregunta: pregunta || '',
-                                      orden: o && {capitulo: o.capitulo, anteriores: o.anteriores, posteriores: o.posteriores},
-                                      seguimiento: seguimiento || '', anterior: anterior || '', fragmentos: frag})
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(p.datos)
             });
         }).then(function (r) { return r.json(); }).then(function (j) {
             clearInterval(reloj);
@@ -733,6 +742,107 @@
         });
     }
 
+    // ------------------------------------------------------------ «📋 Copiar para un chat»
+    // Para cualquier lector (con modelo, sin él y sin servidor): la misma petición que el servidor manda al modelo
+    // —las instrucciones de md/asistente_instrucciones.js, que son las suyas, y el mismo mensaje— en UN texto que se
+    // pega en el chat que use. Los fragmentos llevan su enlace a la web del códice (libro.toml, [web] url), para que
+    // las citas [n] se puedan comprobar desde el chat.
+    var instrucciones = null;
+    function cargarInstrucciones() {
+        if (instrucciones) return instrucciones;
+        instrucciones = window.LIBRO_INSTRUCCIONES ? Promise.resolve(window.LIBRO_INSTRUCCIONES) : new Promise(function (ok, mal) {
+            var s = document.createElement('script');
+            s.src = MD + 'asistente_instrucciones.js';
+            s.onload = function () { ok(window.LIBRO_INSTRUCCIONES); };
+            s.onerror = function () { instrucciones = null; mal(new Error('no se han podido leer las instrucciones del asistente')); };
+            document.head.appendChild(s);
+        });
+        return instrucciones;
+    }
+    function rellenar(lineas) {
+        var L = window.LIBRO || {}, desc = L.asistente ? ', ' + L.asistente : '';
+        return lineas.join('\n').replace(' {lectores}', L.lectores ? ' ' + L.lectores : '')
+            .replace('{presentacion}', 'Eres el asistente del libro «' + (L.titulo || document.title) + '»' + desc + '.').trim();
+    }
+    // El enlace de un fragmento: a la web publicada si el códice tiene una; si no, a donde se está leyendo
+    function enlaceWeb(u) {
+        var L = window.LIBRO || {};
+        return L.web ? L.web.replace(/\/?$/, '/') + u : enlace(u);
+    }
+    function textoFragmentos(frag) {
+        return frag.slice(0, 10).map(function (f, k) {
+            return '[' + (k + 1) + '] ' + recortar(f.ti, 200) + ' — ' + recortar(f.ru, 200) +
+                (f.posterior ? ' (de un capítulo posterior)' : '') + '\n' + enlaceWeb(f.u) + '\n' + recortar(f.tx, 1500);
+        }).join('\n\n');
+    }
+    // El mensaje de una pregunta (como Asistente.preguntar)
+    function mensajePregunta(pregunta, frag) {
+        return 'El lector está en la página: ' + enlaceWeb(pagina) + '\n\nFragmentos del libro:\n\n' + textoFragmentos(frag) +
+            '\n\nPregunta del lector: ' + pregunta;
+    }
+    // El mensaje de un trozo seleccionado (como Asistente.explicar_seleccion)
+    function mensajeSeleccion(d, I) {
+        var u = ['Página del libro: ' + enlaceWeb(pagina)];
+        if (d.ruta) u.push('Dónde está el trozo: ' + d.ruta);
+        if (d.bloque && d.bloque.tipo) u.push('Está dentro de un recuadro del libro de tipo «' + d.bloque.tipo + '»' +
+                                              (d.bloque.titulo ? ': ' + d.bloque.titulo : ''));
+        if (d.orden) u.push('\nOrden de lectura: el lector está en el capítulo «' + d.orden.capitulo + '». ' +
+            (d.orden.anteriores.length ? 'Ya ha leído (van antes): ' + d.orden.anteriores.join('; ') + '.' : 'Es el primero del libro.') +
+            (d.orden.posteriores.length ? ' Aún no ha leído (van después): ' + d.orden.posteriores.join('; ') + '.' : ''));
+        if (d.entorno) u.push('\nTexto que rodea al trozo:\n"""\n' + d.entorno + '\n"""');
+        u.push('\nTrozo seleccionado:\n"""\n' + d.seleccion + '\n"""');
+        if (d.codigo && d.codigo.codigo) {
+            u.push('\nEl trozo está en este bloque de código:\n```julia\n' + d.codigo.codigo + '\n```');
+            if (d.codigo.salida) u.push('Su salida:\n```\n' + recortar(d.codigo.salida, 1500) + '\n```');
+        }
+        if (d.fragmentos.length) u.push('\nFragmentos del libro relacionados:\n\n' + textoFragmentos(d.fragmentos));
+        if (d.pregunta) u.push('\nLo que preguntó el lector sobre este trozo: ' + d.pregunta);
+        u.push('\n' + (d.seguimiento ? rellenar(I.seguimientos[d.seguimiento]) : d.pregunta ? 'Respóndele.' : 'Explícale este trozo.'));
+        return u.join('\n');
+    }
+    function paraChat(I, clave, mensaje) {
+        return rellenar(I[clave]) + '\n\n' + rellenar(I.chat) + '\n\n----------\n\n' + mensaje;
+    }
+    // Copia un texto (con el portapapeles del navegador o, si no se deja, seleccionándolo para Ctrl+C)
+    function copiarTexto(texto) {
+        if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto);
+        return new Promise(function (ok, mal) {
+            var t = document.createElement('textarea');
+            t.value = texto; t.style.position = 'fixed'; t.style.opacity = '0';
+            document.body.appendChild(t); t.select();
+            var hecho = false;
+            try { hecho = document.execCommand('copy'); } catch (e) { /* (sin permiso) */ }
+            t.remove();
+            hecho ? ok() : mal(new Error('el navegador no deja copiar'));
+        });
+    }
+    // El botón: `obtener` devuelve (una promesa de) el texto que se copia; debajo, el aviso y el texto, por si acaso
+    function botonCopiar(obtener) {
+        var caja = document.createElement('span');
+        caja.className = 'asis-copiar';
+        caja.innerHTML = '<button type="button" title="Copia la pregunta, con los fragmentos del libro, para pegarla en el ' +
+            'chat de un modelo de lenguaje">📋 Copiar para un chat</button>';
+        caja.querySelector('button').addEventListener('click', function () {
+            var aviso = caja.parentNode.querySelector('.asis-copiado') || document.createElement('div');
+            aviso.className = 'asis-copiado asis-ruta';
+            caja.parentNode.appendChild(aviso);
+            aviso.textContent = 'Preparando…';
+            Promise.resolve().then(obtener).then(function (texto) {
+                var ver = '<details><summary>Ver lo que se copia (' + texto.length.toLocaleString('es') + ' caracteres)</summary>' +
+                          '<textarea readonly rows="8">' + esc(texto) + '</textarea></details>';
+                return copiarTexto(texto).then(function () {
+                    aviso.innerHTML = '✔ Copiada. Pégala en el chat que uses (ChatGPT, Claude, Gemini, Copilot, el de tu ' +
+                        'universidad…). Si sigues preguntando allí, seguirá las mismas reglas. Puede equivocarse: ' +
+                        'comprueba las citas [n] en sus enlaces.' + ver;
+                }, function () {
+                    aviso.innerHTML = 'El navegador no ha dejado copiarla: selecciónala aquí y cópiala con Ctrl+C.' + ver;
+                    var d = aviso.querySelector('details'); d.open = true; d.querySelector('textarea').select();
+                });
+            }).catch(function (e) { aviso.textContent = 'No se ha podido preparar: ' + e.message; });
+        });
+        return caja;
+    }
+
     function preguntar() {
         var texto = entrada.value.trim();
         if (!texto && !contexto) { pintarAyuda(); return; }
@@ -744,29 +854,45 @@
             var res = b.buscar(busqueda, {pagina: pagina, seccion: contexto && normalizar(contexto.seccion)}).slice(0, 200);
             pintar(res, b.fichas(busqueda));
             if (!res.length && !contexto) return;           // (un trozo se explica aunque no haya resultados)
-            hayModelo().then(function (si) {
+            var c = contexto;
+            // Lo que se copia para un chat: lo mismo que se mandaría al modelo
+            function paraCopiar() {
+                return cargarInstrucciones().then(function (I) {
+                    if (!c) return paraChat(I, 'pregunta', mensajePregunta(texto, fragmentosConMapa(b, res, busqueda, 8)));
+                    return prepararSeleccion(c, texto, '').then(function (p) { return paraChat(I, 'seleccion', mensajeSeleccion(p.datos, I)); });
+                });
+            }
+            hayModelo().catch(function () { return false; }).then(function (si) {
                 if (entrada.value.trim() !== texto) return;
                 var caja = document.createElement('div');
                 caja.className = 'asis-redactar';
+                var acciones = document.createElement('div');
+                acciones.className = 'asis-acciones';
+                caja.appendChild(acciones);
+                zona.insertBefore(caja, zona.firstChild);
                 if (!si) {
                     redactarYa = false;
-                    // con servidor pero sin modelo: decir que se puede tener (sin servidor, nada: la búsqueda basta)
-                    if (!conServidor) return;
-                    caja.innerHTML = '<span class="asis-ruta">Con un modelo de lenguaje, el asistente también redacta ' +
-                        'una respuesta citando el libro: ' + enlaceModelo('configura el tuyo') + '.</span>';
-                    zona.insertBefore(caja, zona.firstChild);
+                    // sin modelo: copiarla para un chat; y, con servidor, la página para configurar uno
+                    acciones.appendChild(botonCopiar(paraCopiar));
+                    acciones.insertAdjacentHTML('beforeend', ' <span class="asis-ruta">' + (c ? 'para que te lo explique' : 'para que te responda') +
+                        ' el chat de un modelo de lenguaje que uses' +
+                        (conServidor ? '; o ' + enlaceModelo('configura tu modelo') + ' y te ' + (c ? 'lo explica' : 'responde') + ' aquí' : '') +
+                        '.</span>');
                     return;
                 }
-                var c = contexto;
-                caja.innerHTML = '<button type="button">✍ ' + (c && !texto ? 'Explícamelo' : 'Redactar una respuesta') + '</button> ' +
-                    '<span class="asis-ruta">con tu modelo de lenguaje (' + enlaceModelo('cambiarlo') + ')</span>';
-                zona.insertBefore(caja, zona.firstChild);
-                caja.querySelector('button').addEventListener('click', function () {
+                acciones.innerHTML = '<button type="button" class="asis-pedir">✍ ' + (c && !texto ? 'Explícamelo' : 'Redactar una respuesta') + '</button> ' +
+                    '<span class="asis-ruta">con tu modelo de lenguaje (' + enlaceModelo('cambiarlo') + ')</span> ';
+                acciones.appendChild(botonCopiar(paraCopiar));
+                var salida = document.createElement('div');
+                caja.appendChild(salida);
+                var pedir = acciones.querySelector('.asis-pedir');
+                pedir.addEventListener('click', function () {
+                    pedir.hidden = true;
                     // sobre un trozo seleccionado: con lo que lo rodea en la página (explicarSeleccion)
-                    if (c) explicarSeleccion(caja, c, texto, '', '');
-                    else redactar(caja, paraModelo, fragmentosConMapa(b, res, busqueda, 8));
+                    if (c) explicarSeleccion(salida, c, texto, '', '');
+                    else redactar(salida, paraModelo, fragmentosConMapa(b, res, busqueda, 8));
                 });
-                if (redactarYa) { redactarYa = false; caja.querySelector('button').click(); }
+                if (redactarYa) { redactarYa = false; pedir.click(); }
             });
         }).catch(function (e) {
             zona.innerHTML = '<p class="asis-nota">' + esc(e.message) + '</p>';
@@ -779,7 +905,8 @@
         chip.hidden = !c;
         entrada.placeholder = c ? 'Tu duda sobre él (opcional)' : 'Escribe una duda o un tema…';
         if (c) {
-            var corto = c.texto.length > 140 ? c.texto.slice(0, 140) + '…' : c.texto;
+            var t = (c.original || c.texto).replace(/\s+/g, ' ');     // (con las fórmulas en LaTeX: el texto dibujado las pierde)
+            var corto = t.length > 140 ? t.slice(0, 140) + '…' : t;
             chip.querySelector('.asis-contexto-txt').innerHTML = 'Sobre: «' + esc(corto) + '»' +
                 (c.seccion ? ' <span class="asis-ruta">(' + esc(c.seccion) + ')</span>' : '');
         }
@@ -795,19 +922,18 @@
         return sec.replace(/^\s*[\d.]+\s+/, '').trim();
     }
 
-    // Al seleccionar un trozo del texto (de 4 a 600 caracteres) aparece, junto a él, «Pregunta sobre esto» y, si hay
-    // modelo de lenguaje, «Explícame esto», que pide la explicación sin más
+    // Al seleccionar un trozo del texto (de 4 a 600 caracteres) aparecen, junto a él, «Pregunta sobre esto» y
+    // «Explícame esto»: con modelo de lenguaje, pide la explicación sin más; sin él, la prepara para copiarla a un chat
     function preguntarSobreSeleccion(abrir) {
         var flotante = document.createElement('div');
         flotante.className = 'asis-flotantes';
         flotante.hidden = true;
         flotante.innerHTML = '<button type="button" class="asis-flotante" data-que="preguntar">' +
             '<span aria-hidden="true">?</span> Pregunta sobre esto</button>' +
-            '<button type="button" class="asis-flotante" data-que="explicar" hidden>' +
+            '<button type="button" class="asis-flotante" data-que="explicar">' +
             '<span aria-hidden="true">✍</span> Explícame esto</button>';
         document.body.appendChild(flotante);
-        var explicar = flotante.querySelector('[data-que="explicar"]');
-        var elegido = null, espera = null, conModelo = false;
+        var elegido = null, espera = null;
 
         function colocar(r) {
             var ancho = flotante.offsetWidth;
@@ -824,14 +950,8 @@
             }
             var rango = sel.getRangeAt(0).cloneRange(), r = rango.getBoundingClientRect();
             elegido = {rango: rango, nodo: nodo, texto: txt};
-            explicar.hidden = !conModelo;
             flotante.hidden = false;
             colocar(r);
-            // ¿Hay modelo? (la primera vez se pregunta al servidor; después se sabe)
-            if (!conModelo) hayModelo().then(function (si) {
-                conModelo = si;
-                if (si && !flotante.hidden) { explicar.hidden = false; colocar(r); }
-            }).catch(function () {});
         }
         document.addEventListener('selectionchange', function () {
             clearTimeout(espera);

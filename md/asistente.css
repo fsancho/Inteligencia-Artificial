@@ -197,3 +197,11 @@
 }
 .asis-seguir button:hover { background: color-mix(in srgb, var(--acento, #1d3a5f) 10%, white); }
 .asis-respuesta p.asis-fuera { margin: 0.5em 0; padding: 0.3em 0.6em; background: #fbf6e6; border-left: 3px solid #c9a227; }
+
+/* «📋 Copiar para un chat»: un botón secundario junto a «Redactar» (o solo, sin modelo), y debajo el aviso con lo copiado */
+.asis-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; }
+.asis-redactar .asis-copiar button { background: #fff; color: var(--acento, #1d3a5f); border: 1px solid var(--acento-suave, #b9c4d2); }
+.asis-redactar .asis-copiar button:hover { background: color-mix(in srgb, var(--acento, #1d3a5f) 10%, white); }
+.asis-copiado { margin-top: 0.45em; line-height: 1.4; }
+.asis-copiado summary { cursor: pointer; margin-top: 0.3em; }
+.asis-copiado textarea { width: 100%; box-sizing: border-box; margin-top: 0.3em; font: 12px/1.35 ui-monospace, Consolas, monospace; }
