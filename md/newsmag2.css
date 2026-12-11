@@ -1147,6 +1147,10 @@ html.cabecera-oculta {
     /* las fórmulas EN LÍNEA no se pueden partir (MathJax 3): las largas, desplazables en su hueco */
     .md mjx-container:not([display="true"]) { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden;
         vertical-align: middle; }
+    /* la copia OCULTA de cada fórmula para los lectores de pantalla (MathJax la pone, invisible, encima) contaba como
+       contenido que se sale y ponía una barrita de desplazamiento bajo muchas fórmulas cortas (303 de 809 en un capítulo
+       de FYPI a 600 px; con esto, solo las de verdad largas) */
+    .md mjx-container mjx-assistive-mml { max-width: 100%; }
     .md .scrollable { overflow-x: auto; }
     /* las figuras, dentro del ancho (la imagen se reduce; la leyenda no se sale) */
     .md div.image { max-width: 100%; overflow: hidden; }
