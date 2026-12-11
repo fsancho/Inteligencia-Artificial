@@ -16,11 +16,13 @@ No se aceptan páginas abiertas como fichero (origen "null"): ese origen tambié
 lo tienen los iframes aislados de cualquier web.
 
 Rutas:
-  GET  /api/salud              → {ok, version, paquete, libro, clave, asistente}   (paquete: fecha del paquete de prácticas, o "";
+  GET  /api/salud              → {ok, version, paquete, libro, clave, asistente, lenguajes}   (paquete: fecha del paquete de prácticas, o "";
                                   libro: identificador_libro de esta copia, para que el panel reconozca el suyo;
                                   clave: el nombre en clave del códice (libro.toml), para que sus páginas reconozcan
                                   su servidor entre los de los puertos 8100–8119 (md/servidor.js);
-                                  asistente: si hay un modelo de lenguaje configurado, llm.toml)
+                                  asistente: si hay un modelo de lenguaje configurado, llm.toml;
+                                  lenguajes: los de los bloques que ejecuta, ["julia"]: un bloque de otro lenguaje no se
+                                  le manda —md/ejecutable.js—)
   POST /api/preguntar {pregunta, pagina, fragmentos} → {respuesta, modelo, segundos, tokens_entrada, tokens_salida}
                                   (el asistente del lector: responde con el modelo del llm.toml citando los fragmentos)
   POST /api/explicar {codigo, error, pagina, fragmentos} → lo mismo: explica el error de un bloque ejecutable
@@ -28,7 +30,7 @@ Rutas:
        fragmentos} → lo mismo: «Explícame esto», un trozo seleccionado con su contexto (Asistente.explicar_seleccion)
                                   («¿Por qué falla?»; fragmentos = la ayuda de las funciones de las librerías que usa)
   POST /api/sesion   {pagina}  → {sesion}           (identificador de la sesión de la página)
-  POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo} → {salida, valor, figuras, error, segundos, sesion}
+  POST /api/ejecutar {pagina, carpeta, codigo, consola, interactivo, lenguaje} → {salida, valor, figuras, error, segundos, sesion}
                                (con consola = true, además "consola": una entrada por expresión)
   POST /api/reiniciar {pagina} → {sesion}
   POST /api/detener            → {detenido}         (corta la ejecución en curso: se reinicia Julia)
@@ -212,12 +214,16 @@ function carpeta_de(texto)
     return isdir(c) ? c : RAIZ
 end
 
+"Los lenguajes de los bloques que ejecuta este servidor (los demás tienen, o tendrán, el suyo)."
+const LENGUAJES_EJECUTA = ["julia"]
+
 function api(req, ruta)
     ruta == "/api/salud" && return respuesta_json(Dict("ok" => true, "version" => VERSION_SERVIDOR,
                                                        "paquete" => VERSION_PAQUETE,
                                                        "libro" => identificador_libro(RAIZ),     # (para el panel)
                                                        "clave" => string(dato(CONFIGURACION, "libro", "nombre_clave")),   # (para las páginas: la de md/tema.js)
-                                                       "asistente" => Asistente.disponible(RAIZ, ModeloLector.guardada)))
+                                                       "asistente" => Asistente.disponible(RAIZ, ModeloLector.guardada),
+                                                       "lenguajes" => LENGUAJES_EJECUTA))
     if startswith(ruta, "/api/modelo/")             # el modelo de lenguaje del lector (solo desde este servidor: atender)
         ruta == "/api/modelo/estado" && return respuesta_json(ModeloLector.estado(RAIZ, string(dato(CONFIGURACION, "libro", "titulo")),
                                                                                   string(dato(CONFIGURACION, "modelos", "asistente")),
@@ -251,6 +257,11 @@ function api(req, ruta)
     elseif ruta == "/api/reiniciar"
         return respuesta_json(Dict("sesion" => en_el_trabajador(:(Ejecutor.reiniciar($pagina)))))
     elseif ruta == "/api/ejecutar"
+        # (sin `lenguaje`, Julia: las páginas de antes no lo mandan)
+        lenguaje = lowercase(string(get(datos, "lenguaje", "julia")))
+        lenguaje in LENGUAJES_EJECUTA ||
+            return respuesta_json(Dict("error" => "Este servidor solo ejecuta bloques de " * join(LENGUAJES_EJECUTA, ", ") *
+                                                  "; este bloque es de $lenguaje."); estado = 400)
         carpeta = carpeta_de(get(datos, "carpeta", dato(CONFIGURACION, "codigo", "librerias", CONFIGURACION_POR_DEFECTO["codigo"]["librerias"])))
         codigo = String(get(datos, "codigo", ""))
         consola = get(datos, "consola", false) === true        # bloques ~~~~ Julia live repl

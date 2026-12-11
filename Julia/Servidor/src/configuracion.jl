@@ -63,6 +63,31 @@ La ruta completa de una carpeta del código del libro según libro.toml (`[codig
 carpeta_codigo(raiz, clave = "librerias") =
     normpath(joinpath(raiz, dato(configuracion_libro(raiz), "codigo", clave, CONFIGURACION_POR_DEFECTO["codigo"][clave])))
 
+"""
+    lenguajes_codigo(raiz) -> Vector{Pair{String, Dict{String, String}}}
+
+Los lenguajes del código del códice, el PRINCIPAL primero (`[codigo] lenguaje`, con las carpetas de `[codigo]`) y
+después los demás, cada uno con su subtabla (`[codigo.python] librerias = "Python/Librerias"`…; lo que falte, en
+`<Lenguaje>/Librerias`, `/Practicas` y `/Proyectos`). Las carpetas, relativas a la raíz. Un códice sin subtablas
+tiene un solo lenguaje: el de siempre.
+"""
+function lenguajes_codigo(raiz)
+    cod = get(configuracion_libro(raiz), "codigo", Dict{String, Any}())
+    defecto = CONFIGURACION_POR_DEFECTO["codigo"]
+    principal = lowercase(string(something(get(cod, "lenguaje", nothing), defecto["lenguaje"])))
+    carpetas(d, base) = Dict(k => string(something(get(d, k, nothing), base * "/" * uppercasefirst(k)))
+                             for k in ("librerias", "practicas", "proyectos"))
+    lista = Pair{String, Dict{String, String}}[principal => Dict(k => string(dato(Dict("c" => cod), "c", k, defecto[k]))
+                                                                 for k in ("librerias", "practicas", "proyectos"))]
+    for (l, d) in sort!(collect(cod); by = first)
+        d isa AbstractDict || continue
+        l = lowercase(l)
+        l == principal && continue
+        push!(lista, l => carpetas(d, uppercasefirst(l)))
+    end
+    return lista
+end
+
 # ── Las librerías y lo que cargan ──
 # Las librerías de un libro pueden estar en un solo nivel (Julia/Librerias/Busqueda.jl, que carga include("Grafos.jl")) o en
 # subcarpetas, con un fichero de ENTRADA arriba (Julia/Librerias/PropositionalLogic.jl, que carga

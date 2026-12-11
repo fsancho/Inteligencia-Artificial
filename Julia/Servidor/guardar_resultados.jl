@@ -6,7 +6,7 @@ guardar_resultados.jl — precalcula la salida de los bloques ejecutables de una
 (desde la raíz del libro, con su entorno: hace falta Plots, no el servidor.)
 
 Ejecuta, en orden y en una sesión nueva, todos los bloques `~~~~Julia live`
-de cada página, y escribe junto a ella sus resultados (texto y figuras):
+de cada página (los de otros lenguajes se apuntan sin resultado), y escribe junto a ella sus resultados (texto y figuras):
 index.html → index.salidas.js. Publícalo con la página: un alumno que no tenga el
 servidor arrancado verá esas salidas bajo cada bloque (md/ejecutable.js las carga).
 
@@ -20,39 +20,11 @@ using .Ejecutor
 const RAIZ = normpath(joinpath(@__DIR__, "..", ".."))
 include(joinpath(@__DIR__, "src", "configuracion.jl"))   # libro.toml: la carpeta de las librerías
 
-"""
-Los bloques ejecutables de una página (el texto fuente de markdeep), sin la sangría de su valla:
-una lista de (código, consola, interactivo): consola = true en los bloques `~~~~ Julia live repl`,
-interactivo = true en los `~~~~ Julia live interactivo`.
-"""
-function bloques_ejecutables(texto)
-    lineas = split(replace(texto, "\r\n" => "\n"), '\n')
-    bloques = Tuple{String, Bool, Bool}[]
-    i = 1
-    while i <= length(lineas)
-        # "Julia live", pero también "Julia linenumbers live" (como en markdeep, `live` es una
-        # clase más del bloque y puede ir acompañada de otras)
-        m = match(r"^([ \t]*)(~{3,}|`{3,})[ \t]*julia(?:[ \t]+\w+)*[ \t]+live(?:[ \t]+\w+)*[ \t]*$"i, lineas[i])
-        if m === nothing
-            i += 1
-            continue
-        end
-        sangria = length(m.captures[1])
-        consola = occursin(r"\brepl\b"i, lineas[i])
-        interactivo = occursin(r"\binteractivo\b"i, lineas[i])
-        cuerpo = String[]
-        i += 1
-        while i <= length(lineas) && !occursin(r"^[ \t]*(~{3,}|`{3,})[ \t]*$", lineas[i])
-            l = lineas[i]
-            # quitar la sangría de la valla (si la línea la tiene)
-            push!(cuerpo, length(l) >= sangria && all(isspace, l[1:sangria]) ? l[sangria+1:end] : lstrip(l))
-            i += 1
-        end
-        push!(bloques, (join(rstrip.(cuerpo), '\n'), consola, interactivo))
-        i += 1
-    end
-    return bloques
-end
+# Los bloques ejecutables de una página, de cualquier lenguaje (src/bloques.jl: los mismos que ven la página y el
+# panel, en el mismo orden). Este servidor ejecuta los de Julia; los demás se guardan sin resultado
+include(joinpath(@__DIR__, "src", "bloques.jl"))
+using .Bloques
+const EJECUTA = ("julia",)
 
 """La carpeta de prácticas de la página (opción libroLive = {folder: '…'}), o la de las librerías (libro.toml)."""
 function carpeta_de(texto)
@@ -94,7 +66,7 @@ end
 
 function guardar(pagina)
     texto = read(pagina, String)
-    codigos = bloques_ejecutables(texto)
+    codigos = bloques_de_pagina(texto)
     if isempty(codigos)
         println(pagina, ": no tiene bloques ejecutables")
         return
@@ -103,7 +75,16 @@ function guardar(pagina)
     id = "guardar:" * abspath(pagina)
     Ejecutor.reiniciar(id)
     resultados = Dict{String, Any}[]
-    for (k, (codigo, consola, interactivo)) in enumerate(codigos)
+    sin_ejecutor = String[]
+    for (k, (; codigo, lenguaje, consola, interactivo)) in enumerate(codigos)
+        # (un bloque de otro lenguaje se apunta con su código y sin resultado: así la página y el panel emparejan cada
+        #  bloque con el suyo por su posición, y la página lo muestra sin salida)
+        if !(lenguaje in EJECUTA)
+            push!(resultados, Dict{String, Any}("codigo" => codigo, "lenguaje" => lenguaje, "resultado" => nothing))
+            lenguaje in sin_ejecutor || push!(sin_ejecutor, lenguaje)
+            println("  bloque $k ($lenguaje): este servidor no lo ejecuta, sin resultado guardado")
+            continue
+        end
         r = Ejecutor.ejecutar(id, codigo, carpeta; consola, interactivo)
         delete!(r, "sesion")
         push!(resultados, Dict{String, Any}("codigo" => codigo, "resultado" => r))
@@ -125,6 +106,7 @@ function guardar(pagina)
     end
     println(pagina, " → ", salida, " (", length(codigos), " bloques, ",
             round(filesize(salida) / 1024, digits = 1), " KB)")
+    isempty(sin_ejecutor) || println("  (sin ejecutor en este códice: ", join(sin_ejecutor, ", "), ")")
 end
 
 isempty(ARGS) && println("Uso: julia --project=. Julia/Servidor/guardar_resultados.jl pagina.html …")

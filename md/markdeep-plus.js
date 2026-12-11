@@ -402,6 +402,37 @@ function procesar() {
         });
     })();
 
+    // ---------- Pasada 0 quater: el LENGUAJE de los bloques ejecutables ----------
+    // Markdeep usa la primera palabra de la valla (`~~~~ Python live`) para colorear el código y la
+    // descarta: el bloque queda como <div class="live"> sea del lenguaje que sea. Se añade a la
+    // valla una clase más con el lenguaje, `lenguaje-python`, que lee md/ejecutable.js. Solo en las
+    // vallas que abren un bloque (no en las que se MUESTRAN dentro de otro, como un ~~~~none).
+    (function lenguajeDeLosBloques() {
+        var RE_LIVE = /^([ \t]*(?:~{3,}|`{3,})[ \t]*)([A-Za-z][\w+#.-]*)((?:[ \t]+[\w-]+)*)[ \t]*$/;
+        var valla = null, inicioDeLinea = true;
+        nodos.forEach(function (nodo) {
+            var texto = nodo.nodeValue, lineas = texto.split('\n');
+            for (var i = 0; i < lineas.length; i++) {
+                var linea = lineas[i];
+                if (!((i > 0) || inicioDeLinea)) { continue; }
+                var m = RE_VALLA.exec(linea);
+                if (!m) { continue; }
+                if (valla === null) {
+                    valla = m[1];
+                    var b = RE_LIVE.exec(linea);
+                    if (b && /(^|[ \t])live([ \t]|$)/i.test(b[3]) && !/(^|[ \t])lenguaje-/.test(b[3])) {
+                        lineas[i] = b[1] + b[2] + b[3] + ' lenguaje-' + b[2].toLowerCase().replace(/[^a-z0-9]/g, '');
+                    }
+                } else if (m[1].charAt(0) === valla.charAt(0) && /^[ \t]*(~{3,}|`{3,})[ \t]*$/.test(linea)) {
+                    valla = null;
+                }
+            }
+            var nuevo = lineas.join('\n');
+            if (nuevo !== texto) { nodo.nodeValue = nuevo; }
+            if (texto.length) { inicioDeLinea = texto.charAt(texto.length - 1) === '\n'; }
+        });
+    })();
+
     // Llamada a una nota al margen: el número, con el identificador de la nota para colocarla
     // a su altura (ver colocarNotas, al final de este fichero)
     function llamada(id, numero) {

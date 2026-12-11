@@ -1,5 +1,5 @@
 /* =====================================================================
-   ejecutable.js — bloques de Julia que se pueden ejecutar desde la página
+   ejecutable.js — bloques de código que se pueden ejecutar desde la página
    del sistema de códices (se configura para cada libro con libro.toml)
    Lo carga el tema md/tema.js en todas las páginas; solo actúa si la página
    tiene algún bloque ejecutable:
@@ -10,6 +10,13 @@
        ~~~~
 
    (también sangrado, dentro de un !!!ejemplo, de una pestaña...).
+
+   El LENGUAJE es la primera palabra de la valla (~~~~ Julia live, ~~~~ Python live,
+   ~~~~ JS live): markdeep-plus.js lo deja en la clase lenguaje-… del bloque. Cada
+   lenguaje tiene su ejecutor (EJECUTORES, abajo; hoy, Julia en el servidor del
+   códice) y su sesión: los bloques de un lenguaje no ven lo de los de otro. Un
+   bloque de un lenguaje sin ejecutor se ve con su código, su resultado guardado si
+   lo hay y un aviso.
 
    El código lo ejecuta el SERVIDOR DEL CURSO, que el alumno arranca en su
    ordenador (Julia/Servidor/arrancar.jl). Los bloques de una página
@@ -35,6 +42,35 @@
     function LIBRERIAS() { return (window.LIBRO && window.LIBRO.librerias) || 'Julia/Librerias'; }
     // El nombre en clave del libro: el del paquete de prácticas (carpeta y .zip; libro.toml, como arriba)
     function CLAVE_LIBRO() { return (window.LIBRO && window.LIBRO.clave) || 'Libro'; }
+
+    // ── Los lenguajes ────────────────────────────────────────────────────────────
+    // Cómo se llama cada uno y cómo es su consola (modo `repl`); uno que no esté aquí se nombra por su clase
+    var LENGUAJES = {
+        julia:      {nombre: 'Julia',      prompt: 'julia> ', sigue: '       '},
+        python:     {nombre: 'Python',     prompt: '>>> ',    sigue: '... '},
+        javascript: {nombre: 'JavaScript', prompt: '> ',      sigue: '... '}
+    };
+    var SINONIMOS = {js: 'javascript', py: 'python', python3: 'python', jl: 'julia'};   // (los de src/bloques.jl)
+    function lenguajeDe(div) {
+        var m = /(?:^|\s)lenguaje-([a-z0-9]+)/.exec(div.className), l = m ? m[1] : 'julia';
+        return SINONIMOS[l] || l;
+    }
+    function infoLenguaje(l) {
+        return LENGUAJES[l] || {nombre: l.charAt(0).toUpperCase() + l.slice(1), prompt: '> ', sigue: '  '};
+    }
+    // QUIÉN ejecuta cada lenguaje: 'servidor', el servidor del códice (si su /api/salud lo cuenta entre sus
+    // `lenguajes`; uno antiguo, sin esa lista, solo Julia). Un lenguaje que no está aquí no se ejecuta.
+    var EJECUTORES = {julia: 'servidor'};
+    var lenguajesDelServidor = ['julia'];
+    function ejecutable(l, activo) { return EJECUTORES[l] === 'servidor' && activo && lenguajesDelServidor.indexOf(l) >= 0; }
+    // El lenguaje principal del códice (el primero de libro.toml, que aplicar.jl escribe en md/tema.js si hay varios)
+    // y la carpeta de las librerías de cada uno, donde se buscan los include/import de sus bloques
+    var OTROS = (window.LIBRO && window.LIBRO.lenguajes) || null;
+    var PRINCIPAL = OTROS ? Object.keys(OTROS)[0] : 'julia';
+    function carpetaDe(l) {
+        if (l === PRINCIPAL) { return opciones.folder || LIBRERIAS(); }
+        return (OTROS && OTROS[l]) || LIBRERIAS();
+    }
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
     var GUIA = AQUI + '../Julia/Servidor/index.html';             // cómo arrancar el servidor
@@ -180,12 +216,12 @@
             b.salida.append(notaSinServidor('Resultados guardados: para ejecutar y modificar los bloques de esta página, '));
         }
         if (r.consola) {                         // bloque en modo consola: una entrada por expresión
-            r.consola.forEach(function (e) { mostrarPartes(b.salida, e, true); });
+            r.consola.forEach(function (e) { mostrarPartes(b.salida, e, true, b.lenguaje); });
         } else {
             mostrarPartes(b.salida, r, false);
         }
         b.salida.hidden = !b.salida.childNodes.length;
-        // En modo consola el código ya aparece en la salida (tras "julia>"): el bloque original
+        // En modo consola el código ya aparece en la salida (tras "julia>", ">>>"…): el bloque original
         // se oculta mientras haya resultado (el editor y "↺ Reiniciar" lo vuelven a mostrar)
         if (b.consola) {
             b.conResultado = !!r.consola;
@@ -195,14 +231,14 @@
 
     /**
      * Lo que produjo un trozo de código: el texto que escribió, sus figuras, su valor y su error.
-     * En modo consola, delante va el propio código tras "julia>", como en la consola de Julia.
+     * En modo consola, delante va el propio código tras el indicador de su lenguaje ("julia>", ">>>"…).
      */
-    function mostrarPartes(destino, r, conCodigo) {
+    function mostrarPartes(destino, r, conCodigo, lenguaje) {
         if (conCodigo) {
-            var lineas = r.codigo.split('\n');
+            var lineas = r.codigo.split('\n'), info = infoLenguaje(lenguaje || 'julia');
             var pre = el('pre', {class: 'ej-entrada'});
             lineas.forEach(function (l, i) {
-                pre.append(el('span', {class: 'ej-prompt', texto: i === 0 ? 'julia> ' : '       '}),
+                pre.append(el('span', {class: 'ej-prompt', texto: i === 0 ? info.prompt : info.sigue}),
                            document.createTextNode(l + (i < lineas.length - 1 ? '\n' : '')));
             });
             destino.append(pre);
@@ -296,13 +332,13 @@
         ponerEstado(b, 'ejecutando…', 'ej-ocupado');
         b.salida.hidden = false;
         b.salida.classList.add('ej-pendiente');
-        return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: opciones.folder || LIBRERIAS(), codigo: codigoDe(b),
-                                          consola: b.consola, interactivo: b.interactivo})
+        return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe(b.lenguaje), codigo: codigoDe(b),
+                                          consola: b.consola, interactivo: b.interactivo, lenguaje: b.lenguaje})
             .then(function (r) {
                 b.salida.classList.remove('ej-pendiente');
                 mostrar(b, r, false);
                 if (!r.detenido) { ofrecerExplicacion(b, r); }
-                if (r.sesion !== sesion) { sesion = r.sesion || null; ejecutados.clear(); }   // Julia se ha reiniciado
+                if (r.sesion !== sesion) { sesion = r.sesion || null; ejecutados.clear(); }   // el servidor se ha reiniciado
                 if (r.detenido) {
                     ponerEstado(b, '■ detenido', 'ej-mal');
                 } else if (r.error) {
@@ -329,7 +365,10 @@
     // Las librerías que carga la página (los include de sus bloques, y las que estas incluyen)
     function libreriasDeLaPagina(A) {
         var libs = new Set(), m, re = /include\(\s*"(?:[^"]*\/)?([^"\/]+\.jl)"\s*\)/g;
-        bloques.forEach(function (b) { while ((m = re.exec(b.original)) !== null) { libs.add(m[1]); } });
+        bloques.forEach(function (b) {
+            if (b.lenguaje !== 'julia') { return; }
+            while ((m = re.exec(b.original)) !== null) { libs.add(m[1]); }
+        });
         var cola = Array.from(libs);
         while (cola.length) {
             var l = cola.pop();
@@ -360,6 +399,8 @@
             var e = r.consola.filter(function (x) { return x.error; })[0];
             if (e) { error = 'En la expresión: ' + e.codigo + '\n' + e.error; }
         }
+        // (la ayuda de las librerías y las instrucciones de «¿Por qué falla?» son, hoy, de Julia)
+        if (b.lenguaje !== 'julia') { return; }
         if (!error || !conAsistente || !window.LibroAsistente || !window.LibroAsistente.pintarRespuesta) { return; }
         var boton = el('button', {type: 'button', class: 'ej-explicar', texto: '🛟 ¿Por qué falla?'});
         var caja = el('div', {class: 'ej-explicacion'}, [boton,
@@ -398,7 +439,8 @@
             var caja = nodo && nodo.closest && nodo.closest('.ej');
             var b = caja && bloques.filter(function (x) { return x.pre.parentNode === caja; })[0];
             if (!b) { return null; }
-            return {codigo: codigoDe(b), salida: b.salida.hidden ? '' : b.salida.textContent.replace(/\s+\n/g, '\n').trim()};
+            return {codigo: codigoDe(b), lenguaje: b.lenguaje,
+                    salida: b.salida.hidden ? '' : b.salida.textContent.replace(/\s+\n/g, '\n').trim()};
         },
         ayuda: function (codigo) {
             var ayuda = window.LIBRO_AYUDA ? Promise.resolve() : cargarScript(AQUI + 'ayuda_julia.js');
@@ -421,7 +463,10 @@
             return peticion('/api/sesion', {pagina: PAGINA}).then(function (r) {
                 if (r.sesion !== sesion) { sesion = r.sesion; ejecutados.clear(); }
             }).then(function () {
-                var previos = bloques.slice(0, k).filter(function (b) { return !ejecutados.has(b.indice); });
+                // (los de SU lenguaje: los de otro no comparten su sesión)
+                var previos = bloques.slice(0, k).filter(function (b) {
+                    return b.lenguaje === objetivo.lenguaje && b.ejecutable && !ejecutados.has(b.indice);
+                });
                 var n = previos.length;
                 var fallido = null;
                 var paso = Promise.resolve(true);
@@ -468,15 +513,15 @@
     /** Mientras un bloque trabaja, su botón "▶ Ejecutar" pasa a ser "■ Detener". */
     function botonComoDetener(b, si) {
         b.botonEjecutar.textContent = si ? '■ Detener' : '▶ Ejecutar';
-        b.botonEjecutar.title = si ? 'Cortar la ejecución (se reinicia Julia y la sesión de la página empieza de cero)'
-                                   : TITULO_EJECUTAR;
+        b.botonEjecutar.title = si ? 'Cortar la ejecución (se reinicia ' + infoLenguaje(b.lenguaje).nombre +
+                                     ' y la sesión de la página empieza de cero)' : TITULO_EJECUTAR;
         b.botonEjecutar.disabled = false;
         b.botonEjecutar.classList.toggle('ej-detener', si);
     }
 
     /**
      * "Detener": no se ejecuta ningún bloque más de los pendientes y, si hay uno en marcha, el servidor
-     * mata el proceso de Julia (no hay otra forma de cortar un cálculo) y arranca otro.
+     * mata el proceso que ejecuta el código (no hay otra forma de cortar un cálculo) y arranca otro.
      */
     function detener(b) {
         if (!b.ocupado || b.detener) { return; }
@@ -491,6 +536,7 @@
             return peticion('/api/reiniciar', {pagina: PAGINA}).then(function (r) {
                 sesion = r.sesion; ejecutados.clear();
                 bloques.forEach(function (b) {
+                    if (!b.ejecutable) { return; }                // (los que no ejecuta el servidor no cambian)
                     b.salida.textContent = ''; b.salida.hidden = true; ponerEstado(b, '');
                     if (b.consola) { b.conResultado = false; if (!b.editando) { b.pre.hidden = false; } }
                 });
@@ -542,8 +588,11 @@
 
     function montar(div, indice, activo) {
         var pre = div.closest('pre');
+        var lenguaje = lenguajeDe(div);
+        activo = ejecutable(lenguaje, activo);
         var b = {indice: indice, pre: pre, original: normalizar(div.textContent), editando: false,
-                 consola: div.classList.contains('repl'),       // ~~~~ Julia live repl: modo consola
+                 lenguaje: lenguaje, ejecutable: activo,
+                 consola: div.classList.contains('repl'),       // ~~~~ Julia live repl: modo consola (cualquier lenguaje)
                  interactivo: div.classList.contains('interactivo')};   // ~~~~ Julia live interactivo: figuras con plotly.js
         var caja = el('div', {class: 'ej'});
         pre.replaceWith(caja);
@@ -561,7 +610,7 @@
             var barra = el('div', {class: 'ej-barra'}, [
                 b.botonEjecutar,
                 b.botonEditar,
-                boton('↺ Reiniciar', 'Empezar de cero la sesión de Julia de esta página', reiniciar),
+                boton('↺ Reiniciar', 'Empezar de cero la sesión de ' + infoLenguaje(lenguaje).nombre + ' de esta página', reiniciar),
                 b.estado]);
             // En modo consola la salida (que repite el código, tras "julia>") ocupa el sitio del
             // código cuando este se oculta: va antes de los botones, que quedan siempre debajo
@@ -595,15 +644,26 @@
         servidorActivo().then(function (salud) {
             var activo = salud !== null;
             conAsistente = activo && salud.asistente === true;
+            if (activo && Array.isArray(salud.lenguajes)) { lenguajesDelServidor = salud.lenguajes; }
             divs.forEach(function (d, i) { montar(d, i, activo); });
-            if (activo) { comprobarVersion(salud.paquete); return; }
+            if (activo) { comprobarVersion(salud.paquete); }
+            // Lo que no se puede ejecutar aquí (sin servidor, o de un lenguaje sin ejecutor): su resultado guardado
+            if (bloques.every(function (b) { return b.ejecutable; })) { return; }
             cargarGuardados().then(function (guardados) {
                 bloques.forEach(function (b, i) {
+                    if (b.ejecutable) { return; }
                     var g = guardados && guardados.bloques && guardados.bloques[i];
-                    if (g && normalizar(g.codigo) === b.original) {
-                        mostrar(b, g.resultado, true);
+                    var sinEjecutor = !EJECUTORES[b.lenguaje];
+                    if (g && g.resultado && normalizar(g.codigo) === b.original) {
+                        mostrar(b, g.resultado, !sinEjecutor);
                     } else {
                         b.salida.hidden = false;
+                    }
+                    if (sinEjecutor) {
+                        b.salida.prepend(el('div', {class: 'ej-guardado',
+                            texto: 'Bloque de ' + infoLenguaje(b.lenguaje).nombre + ': este códice todavía no ejecuta ' +
+                                   'este lenguaje' + (b.salida.childNodes.length ? ' (el resultado es el guardado).' : '.')}));
+                    } else if (!(g && g.resultado && normalizar(g.codigo) === b.original)) {
                         b.salida.append(notaSinServidor('▶ Bloque ejecutable: para probarlo (y modificarlo), '));
                     }
                 });
