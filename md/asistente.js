@@ -283,15 +283,31 @@
         return cargando;
     }
 
-    var EJEMPLOS = ['¿qué es una heurística admisible?', 'entropía cruzada', '¿cómo resuelvo un sudoku con CSP?',
-                    'iteración del valor', 'astar', '¿qué necesito para entender Q-learning?', 'ponme a prueba sobre la poda alfa-beta'];
+    // Las preguntas de ejemplo salen de los conceptos del PROPIO códice (de su índice): ningún códice ve las de otro.
+    // Unos nombres de conceptos, repartidos por el libro (siempre los mismos), y, para el que tiene la cadena de
+    // requisitos más larga, «¿Qué necesito para entender «…»?». Sin conceptos, los títulos de las secciones.
+    function ejemplosDelLibro() {
+        var docs = (window.LIBRO_ASISTENTE || {}).docs || [];
+        var cs = docs.filter(function (d) { return d.t === 'c' && d.ti; });
+        if (!cs.length) return docs.filter(function (d) { return d.t === 's' && d.ti; })
+            .filter(function (d, i, v) { return v.findIndex(function (x) { return x.ti === d.ti; }) === i; })
+            .slice(0, 5).map(function (d) { return d.ti; });
+        var n = Math.min(5, cs.length), paso = cs.length / n, elegidos = [];
+        for (var i = 0; i < n; i++) elegidos.push(cs[Math.floor(i * paso)]);
+        var largo = cs.reduce(function (m, d) { return (d.it && d.it[0]) > ((m.it && m.it[0]) || 1) ? d : m; }, {});
+        var lista = elegidos.filter(function (d) { return d !== largo; }).map(function (d) { return d.ti; });
+        if (largo.ti) lista.push('¿Qué necesito para entender «' + largo.ti + '»?');
+        return lista;
+    }
 
     function pintarAyuda() {
-        zona.innerHTML = '<p class="asis-nota">Escribe una duda o un tema. El asistente busca en el libro (conceptos, ' +
+        var ejemplos = buscador ? ejemplosDelLibro() : [];
+        if (!buscador) cargarIndice().then(function () { if (zona.querySelector('.asis-ayuda')) pintarAyuda(); }, function () {});
+        zona.innerHTML = '<p class="asis-nota asis-ayuda">Escribe una duda o un tema. El asistente busca en el libro (conceptos, ' +
             'secciones, funciones de las librerías y enunciados de ejercicios) y te enlaza lo que mejor responde.</p>' +
-            '<p class="asis-nota">Por ejemplo: ' + EJEMPLOS.map(function (e) {
+            (ejemplos.length ? '<p class="asis-nota">Por ejemplo: ' + ejemplos.map(function (e) {
                 return '<button type="button" class="asis-ejemplo">' + esc(e) + '</button>';
-            }).join(' ') + '</p>';
+            }).join(' ') + '</p>' : '');
         zona.querySelectorAll('.asis-ejemplo').forEach(function (bt) {
             bt.addEventListener('click', function () { entrada.value = bt.textContent; preguntar(); });
         });
