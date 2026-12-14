@@ -25,6 +25,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var hecho = false;
     trasDibujar(function () { if (!hecho) { hecho = true; preparar(); } });
@@ -70,7 +74,7 @@
             // Un <summary> propio (en lugar del «Detalles» del navegador) con el avance
             var resumen = document.createElement('summary');
             resumen.className = 'plegable-avance';
-            resumen.textContent = avance(detalles) || 'Ver el código';
+            resumen.textContent = avance(detalles) || t('Ver el código');
             detalles.prepend(resumen);
 
             bloque.classList.add('plegable');

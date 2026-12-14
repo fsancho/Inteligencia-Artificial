@@ -30,8 +30,12 @@ function primero_libre(puertos)
     return nothing
 end
 
-"Qué hacer si no hay ningún puerto libre en `puertos` (el texto de la ayuda, para los mensajes)."
-ayuda_puertos(puertos) = """
-    Están ocupados todos los puertos del $(first(puertos)) al $(last(puertos)) de este ordenador: los usan otros programas, o
-    Windows los reserva. Para ver los que reserva Windows:  netsh int ipv4 show excludedportrange protocol=tcp
-    y qué programa usa un puerto (p. ej. el $(first(puertos))):  netstat -ano | findstr :$(first(puertos))"""
+"""Qué hacer si no hay ningún puerto libre en `puertos` (el texto de la ayuda, para los mensajes). En el idioma del
+códice si quien incluye este fichero ya tiene el `t` de idioma.jl (arrancar.jl); si no, en español."""
+function ayuda_puertos(puertos)
+    t = isdefined(@__MODULE__, :t) ? getfield(@__MODULE__, :t) : (s; kw...) -> foldl((x, (k, v)) -> replace(x, "{$k}" => string(v)), kw; init = s)
+    a, b = first(puertos), last(puertos)
+    return t("Están ocupados todos los puertos del {a} al {b} de este ordenador: los usan otros programas, o"; a, b) *
+           "\n" * t("Windows los reserva. Para ver los que reserva Windows:  {orden}"; orden = "netsh int ipv4 show excludedportrange protocol=tcp") *
+           "\n" * t("y qué programa usa un puerto (p. ej. el {a}):  {orden}"; a, orden = "netstat -ano | findstr :$a")
+end

@@ -41,9 +41,33 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
+
+    // Los textos que pone el WORKER (allí no hay md/idioma.js): ya traducidos, con sus huecos {x} sin rellenar; el
+    // worker los recibe como argumento y los rellena él
+    var TEXTOS_WORKER = {
+        anonima: t('(anónima)'),
+        mas: t('… {n} más'),
+        errorPromesa: t('Error (promesa): {error}'),
+        noCompartible: t('compartir: «{nombre}» no se puede compartir (solo datos: números, cadenas, arrays, objetos…)'),
+        variablesObjeto: t('julia(código, variables): las variables van en un objeto, {nombre: valor}'),
+        variablesDatos: t('julia(): las variables tienen que ser datos (números, textos, arrays, objetos)'),
+        faltaFuncion: t('{tipo}(nombre, …, función): falta la función que atiende el control'),
+        unLienzo: t('Un bloque solo puede tener un lienzo'),
+        sinOffscreen: t('Este navegador no permite dibujar en la página desde el bloque (falta OffscreenCanvas)'),
+        linea: t('(línea {n})'),
+        promesaRechazada: t('Promesa rechazada: {error}')
+    };
 
     // ── Lo que corre DENTRO del worker (se le pasa como texto: Function.toString) ──────────────
-    function trabajador() {
+    function trabajador(TEXTOS) {
+        // (los textos para el lector, con sus huecos {x} rellenos)
+        function texto_(clave, datos) {
+            return String(TEXTOS[clave]).replace(/\{(\w+)\}/g, function (m, k) { return datos && k in datos ? datos[k] : m; });
+        }
         var BASE = '';                       // la carpeta de las librerías (URL), para cargar()
         var salida = [], figuras = [];
 
@@ -51,7 +75,7 @@
         // claves, colecciones con su tamaño; sin pasar de 3 niveles ni de 100 elementos; lo circular, [Circular]
         function texto(v, enConsola) {
             var vistos = [];
-            function t(v, nivel) {
+            function tx(v, nivel) {
                 if (v === null) { return 'null'; }
                 var tipo = typeof v;
                 if (tipo === 'undefined') { return 'undefined'; }
@@ -60,8 +84,8 @@
                 if (tipo === 'bigint') { return v + 'n'; }
                 if (tipo === 'boolean' || tipo === 'symbol') { return String(v); }
                 if (tipo === 'function') {
-                    return /^class[\s{]/.test(Function.prototype.toString.call(v)) ? '[class ' + (v.name || '(anónima)') + ']'
-                                                                                     : '[Function: ' + (v.name || '(anónima)') + ']';
+                    return /^class[\s{]/.test(Function.prototype.toString.call(v)) ? '[class ' + (v.name || texto_('anonima')) + ']'
+                                                                                     : '[Function: ' + (v.name || texto_('anonima')) + ']';
                 }
                 if (v instanceof Error) { return v.name + ': ' + v.message; }
                 if (v instanceof Date) { return isNaN(v) ? 'Invalid Date' : v.toISOString(); }
@@ -72,21 +96,21 @@
                 var partes, abre, cierra, prefijo = '';
                 try {
                     if (Array.isArray(v) || ArrayBuffer.isView(v)) {
-                        partes = Array.prototype.slice.call(v, 0, 100).map(function (x) { return t(x, nivel + 1); });
-                        if (v.length > 100) { partes.push('… ' + (v.length - 100) + ' más'); }
+                        partes = Array.prototype.slice.call(v, 0, 100).map(function (x) { return tx(x, nivel + 1); });
+                        if (v.length > 100) { partes.push(texto_('mas', {n: v.length - 100})); }
                         if (!Array.isArray(v)) { prefijo = v.constructor.name + '(' + v.length + ') '; }
                         abre = '['; cierra = ']';
                     } else if (v instanceof Map) {
-                        partes = Array.from(v).slice(0, 100).map(function (kv) { return t(kv[0], nivel + 1) + ' => ' + t(kv[1], nivel + 1); });
+                        partes = Array.from(v).slice(0, 100).map(function (kv) { return tx(kv[0], nivel + 1) + ' => ' + tx(kv[1], nivel + 1); });
                         prefijo = 'Map(' + v.size + ') '; abre = '{'; cierra = '}';
                     } else if (v instanceof Set) {
-                        partes = Array.from(v).slice(0, 100).map(function (x) { return t(x, nivel + 1); });
+                        partes = Array.from(v).slice(0, 100).map(function (x) { return tx(x, nivel + 1); });
                         prefijo = 'Set(' + v.size + ') '; abre = '{'; cierra = '}';
                     } else if (typeof v.then === 'function') {
                         return 'Promise { … }';
                     } else {
                         partes = Object.keys(v).slice(0, 100).map(function (k) {
-                            return (/^[A-Za-z_$][\w$]*$/.test(k) ? k : "'" + k + "'") + ': ' + t(v[k], nivel + 1);
+                            return (/^[A-Za-z_$][\w$]*$/.test(k) ? k : "'" + k + "'") + ': ' + tx(v[k], nivel + 1);
                         });
                         var c = Object.getPrototypeOf(v);
                         if (c === null) { prefijo = '[Object: null prototype] '; }
@@ -101,7 +125,7 @@
                 return prefijo + abre + '\n' + partes.map(function (p) { return sangria + p.replace(/\n/g, '\n' + sangria); }).join(',\n') +
                        '\n' + '  '.repeat(nivel) + cierra;
             }
-            return t(v, 0);
+            return tx(v, 0);
         }
 
         function escribir() {
@@ -111,7 +135,7 @@
         console.table = function (x) { escribir(x); };
         // (lo que falla después, en un setTimeout o una promesa sin atender: a la salida del bloque en curso)
         self.addEventListener('error', function (e) { salida.push('Error: ' + e.message); e.preventDefault(); });
-        self.addEventListener('unhandledrejection', function (e) { salida.push('Error (promesa): ' + texto(e.reason, true)); e.preventDefault(); });
+        self.addEventListener('unhandledrejection', function (e) { salida.push(texto_('errorPromesa', {error: texto(e.reason, true)})); e.preventDefault(); });
 
         // Las ayudas para los bloques: cargar una librería del códice y añadir una figura
         self.cargar = function (nombre) { importScripts(new URL(nombre, BASE).href); };
@@ -122,7 +146,7 @@
         self.compartido = {};
         self.compartir = function (nombre, valor) {
             try { compartidoAhora[String(nombre)] = structuredClone(valor); }
-            catch (e) { throw new Error('compartir: «' + nombre + '» no se puede compartir (solo datos: números, cadenas, arrays, objetos…)'); }
+            catch (e) { throw new Error(texto_('noCompartible', {nombre: nombre})); }
         };
         // julia(código, variables): lo calcula la sesión de Julia de la página (la página hace la petición)
         var pedidas = {}, numPedida = 0;
@@ -133,11 +157,11 @@
         }
         self.julia = function (codigo, variables) {
             if (variables !== undefined && (variables === null || typeof variables !== 'object' || Array.isArray(variables))) {
-                return Promise.reject(new Error('julia(código, variables): las variables van en un objeto, {nombre: valor}'));
+                return Promise.reject(new Error(texto_('variablesObjeto')));
             }
             var datos;
             try { datos = aDatos(variables || {}); }
-            catch (e) { return Promise.reject(new Error('julia(): las variables tienen que ser datos (números, textos, arrays, objetos)')); }
+            catch (e) { return Promise.reject(new Error(texto_('variablesDatos'))); }
             return new Promise(function (bien, mal) {
                 var n = ++numPedida;
                 pedidas[n] = {bien: bien, mal: mal};
@@ -147,7 +171,7 @@
         // Los controles bajo el bloque: la página los dibuja y manda aquí sus cambios
         var controles = {}, numControl = 0;
         function control(tipo, nombre, datos, f) {
-            if (typeof f !== 'function') { throw new Error(tipo + '(nombre, …, función): falta la función que atiende el control'); }
+            if (typeof f !== 'function') { throw new Error(texto_('faltaFuncion', {tipo: tipo})); }
             var id = ++numControl, ctx = contexto, g = enSuContexto(f), enCurso = false, pendiente = null;
             controles[id] = function atender(valor) {
                 if (ctx.muerto) { return; }
@@ -167,11 +191,23 @@
         }
         self.deslizador = function (nombre, opciones, alCambiar) {
             var o = opciones || {}, min = Number(o.min !== undefined ? o.min : 0), max = Number(o.max !== undefined ? o.max : 1);
-            var valor = Number(o.valor !== undefined ? o.valor : (min + max) / 2);
-            control('deslizador', nombre, {min: min, max: max, valor: valor, paso: Number(o.paso || (max - min) / 100)}, alCambiar);
+            var dado = o.valor !== undefined ? o.valor : o.value;      // (value y step: las opciones con su nombre en inglés)
+            var valor = Number(dado !== undefined ? dado : (min + max) / 2);
+            control('deslizador', nombre, {min: min, max: max, valor: valor, paso: Number(o.paso || o.step || (max - min) / 100)},
+                    alCambiar);
             return valor;
         };
         self.boton = function (nombre, alPulsar) { control('boton', nombre, {}, alPulsar); };
+        // Los mismos con su nombre en INGLÉS (diseno/PLAN_IDIOMAS.md, fase 1, paso 1.5): share, shared, canvas, slider,
+        // button, load, figure. Son la misma función (se llaman al usarse: lienzo se define más abajo); shared es
+        // compartido, que cambia en cada ejecución.
+        self.share = function () { return self.compartir.apply(self, arguments); };
+        Object.defineProperty(self, 'shared', {get: function () { return self.compartido; }, configurable: true});
+        self.canvas = function () { return self.lienzo.apply(self, arguments); };
+        self.slider = function () { return self.deslizador.apply(self, arguments); };
+        self.button = function () { return self.boton.apply(self, arguments); };
+        self.load = function () { return self.cargar.apply(self, arguments); };
+        self.figure = function () { return self.figura.apply(self, arguments); };
 
         // ── El LIENZO VIVO: lienzo(ancho, alto) da un OffscreenCanvas enlazado a un canvas de la página, bajo el
         //    bloque: lo que se dibuja en él se ve al momento (también una animación, con requestAnimationFrame).
@@ -204,8 +240,7 @@
         };
         self.lienzo = function (ancho, alto) {
             if (!lienzoLibre) {
-                throw new Error(lienzoUsado ? 'Un bloque solo puede tener un lienzo'
-                                            : 'Este navegador no permite dibujar en la página desde el bloque (falta OffscreenCanvas)');
+                throw new Error(lienzoUsado ? texto_('unLienzo') : texto_('sinOffscreen'));
             }
             var c = lienzoLibre.canvas, id = lienzoLibre.id;
             lienzoLibre = null;
@@ -324,7 +359,7 @@
             m = m.replace(/Failed to execute 'importScripts' on 'WorkerGlobalScope': /, '');
             var l = url ? new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\d+):\\d+').exec(String(e && e.stack))
                         : /blob:[^\s)]*:(\d+):\d+/.exec(String(e && e.stack));
-            return m + (l && !sinLinea ? ' (línea ' + l[1] + ')' : '');
+            return m + (l && !sinLinea ? ' ' + texto_('linea', {n: l[1]}) : '');
         }
 
         // Ejecuta un trozo: {salida, valor, figuras, error}. (La expresión final, en la MISMA línea en que empezaba: así
@@ -341,7 +376,7 @@
             catch (e) { error = mensajeDe(e, sinLinea, url); }
             finally { URL.revokeObjectURL(url); self.__valorDelBloque = undefined; }
             var espera = (!error && valor && typeof valor.then === 'function')
-                ? Promise.resolve(valor).then(function (v) { valor = v; }, function (e) { error = 'Promesa rechazada: ' + mensajeDe(e); })
+                ? Promise.resolve(valor).then(function (v) { valor = v; }, function (e) { error = texto_('promesaRechazada', {error: mensajeDe(e)}); })
                 : Promise.resolve();
             return espera.then(function () { return new Promise(function (r) { esperar(r, 0); }); }).then(function () {
                 if (!error && typeof OffscreenCanvas !== 'undefined' && valor instanceof OffscreenCanvas) { figuras.push(valor); valor = undefined; }
@@ -416,7 +451,7 @@
     var puentes = {}, paneles = {};      // de cada ejecución: cómo llamar a Julia y el panel de sus controles
     function nuevo() {
         if (worker) { worker.terminate(); }
-        var url = URL.createObjectURL(new Blob(['(' + trabajador.toString() + ')()'], {type: 'text/javascript'}));
+        var url = URL.createObjectURL(new Blob(['(' + trabajador.toString() + ')(' + JSON.stringify(TEXTOS_WORKER) + ')'], {type: 'text/javascript'}));
         worker = new Worker(url);
         URL.revokeObjectURL(url);
         sesion++;
@@ -468,7 +503,7 @@
     function pedirAJulia(w, d) {
         var puente = puentes[d.ejecucion];
         var hecho = puente ? puente(d.codigo, d.variables)
-                           : Promise.reject(new Error('julia(): esta página no puede llamar a Julia'));
+                           : Promise.reject(new Error(t('julia(): esta página no puede llamar a Julia')));
         hecho.then(function (r) {
             if (w === worker) { w.postMessage({respuestaJulia: d.julia, datos: r.datos, salida: r.salida || ''}); }
         }, function (err) {
@@ -542,7 +577,7 @@
                                    lienzo ? [lienzo] : []);
             });
         },
-        reiniciar: function () { nuevo(); cortarPendientes({error: 'Sesión reiniciada'}); return Promise.resolve('js-' + sesion); },
-        detener: function () { nuevo(); cortarPendientes({error: 'Detenido', detenido: true}); return Promise.resolve(); }
+        reiniciar: function () { nuevo(); cortarPendientes({error: t('Sesión reiniciada')}); return Promise.resolve('js-' + sesion); },
+        detener: function () { nuevo(); cortarPendientes({error: t('Detenido'), detenido: true}); return Promise.resolve(); }
     };
 })();

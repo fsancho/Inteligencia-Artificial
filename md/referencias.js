@@ -25,6 +25,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var RAIZ = new URL('../', document.currentScript.src).href;       // la raíz del libro
 
@@ -63,16 +67,16 @@
     }
 
     // ---------------------------------------------------------------- formato
-    var anio = function (r) { try { return r.issued['date-parts'][0][0]; } catch (e) { return 's. f.'; } };
+    var anio = function (r) { try { return r.issued['date-parts'][0][0]; } catch (e) { return t('s. f.'); } };
     var apellido = function (a) { return a.family || a.literal || ''; };
     var personas = function (r) { return r.author || r.editor || []; };
 
     /** «Sutton», «Sutton y Barto», «Russell et al.» (como en las citas autor-año). */
     function autorCorto(r) {
         var p = personas(r);
-        if (!p.length) { return r.publisher || r.title || '¿?'; }
+        if (!p.length) { return r.publisher || r.title || t('¿?'); }
         if (p.length === 1) { return apellido(p[0]); }
-        if (p.length === 2) { return apellido(p[0]) + ' y ' + apellido(p[1]); }
+        if (p.length === 2) { return t('{a} y {b}', {a: apellido(p[0]), b: apellido(p[1])}); }
         return apellido(p[0]) + ' et al.';
     }
 
@@ -92,7 +96,7 @@
         if (!p.length) { return ''; }
         if (p.length > 6) { return p.slice(0, 6).join(', ') + ' et al.' + ed; }
         if (p.length === 1) { return p[0] + ed; }
-        return p.slice(0, -1).join(', ') + ' y ' + p[p.length - 1] + ed;
+        return t('{a} y {b}', {a: p.slice(0, -1).join(', '), b: p[p.length - 1]}) + ed;
     }
 
     /** La referencia completa en HTML (estilo autor-año, en español). */
@@ -101,7 +105,7 @@
         var autores = autoresLargos(r);
         partes.push((autores ? esc(autores) + ' ' : '') + '(' + esc(anio(r)) + ').');
         var titulo = esc(r.title || '');
-        var ed = r.edition && String(r.edition) !== '1' ? ' (' + esc(r.edition) + '.ª ed.)' : '';
+        var ed = r.edition && String(r.edition) !== '1' ? ' ' + t('({n}.ª ed.)', {n: esc(r.edition)}) : '';
         var libro = ['book', 'thesis', 'report', 'software', 'manuscript', 'dataset'].indexOf(r.type) >= 0;
         if (libro) {
             partes.push('<i>' + titulo + '</i>' + ed + '.');
@@ -110,7 +114,7 @@
         } else {
             partes.push(titulo + '.');
             var cont = r['container-title'] ? '<i>' + esc(r['container-title']) + '</i>' : '';
-            if (r.type === 'chapter' || r.type === 'paper-conference') { cont = cont ? 'En ' + cont : ''; }
+            if (r.type === 'chapter' || r.type === 'paper-conference') { cont = cont ? t('En {obra}', {obra: cont}) : ''; }
             var vol = r.volume ? ', ' + esc(r.volume) + (r.issue ? '(' + esc(r.issue) + ')' : '') : '';
             var pag = r.page ? ', ' + esc(String(r.page).replace('-', '–')) : '';
             if (cont) { partes.push(cont + vol + pag + '.'); }
@@ -120,8 +124,8 @@
         var enlaces = [];
         if (r.DOI) { enlaces.push('<a href="https://doi.org/' + esc(r.DOI) + '">doi:' + esc(r.DOI) + '</a>'); }
         var abierta = r.url_abierta || (r.acceso === 'abierto' ? r.URL : '');
-        if (abierta) { enlaces.push('<a href="' + esc(abierta) + '">texto completo</a> <span class="ref-abierta">acceso abierto</span>'); }
-        else if (r.URL && !r.DOI) { enlaces.push('<a href="' + esc(r.URL) + '">enlace</a>'); }
+        if (abierta) { enlaces.push('<a href="' + esc(abierta) + '">' + t('texto completo') + '</a> <span class="ref-abierta">' + t('acceso abierto') + '</span>'); }
+        else if (r.URL && !r.DOI) { enlaces.push('<a href="' + esc(r.URL) + '">' + t('enlace') + '</a>'); }
         return partes.join(' ') + (enlaces.length ? ' ' + enlaces.join(' · ') : '');
     }
 
@@ -137,9 +141,9 @@
         var R = (window.LIBRO_REFERENCIAS || {}).referencias || {};
         var citadas = [];
         document.querySelectorAll('.cita[data-cita]').forEach(function (span) {
-            var partes = span.dataset.cita.split(';').map(function (t) {
-                var i = t.indexOf('|');
-                return { clave: i < 0 ? t : t.slice(0, i), loc: i < 0 ? '' : t.slice(i + 1) };
+            var partes = span.dataset.cita.split(';').map(function (tx) {
+                var i = tx.indexOf('|');
+                return { clave: i < 0 ? tx : tx.slice(0, i), loc: i < 0 ? '' : tx.slice(i + 1) };
             });
             var enTexto = span.dataset.forma === 'texto';
             var trozos = partes.map(function (p) {
@@ -166,8 +170,8 @@
         var con = Array.prototype.filter.call(nodos, function (n) { return /\$[^$]+\$/.test(n.textContent); });
         if (!con.length) { return; }
         var textos = function (n, cambio) {
-            var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), t;
-            while ((t = w.nextNode())) { t.nodeValue = t.nodeValue.replace(/\$([^$]+)\$/g, cambio); }
+            var w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), nodo;
+            while ((nodo = w.nextNode())) { nodo.nodeValue = nodo.nodeValue.replace(/\$([^$]+)\$/g, cambio); }
         };
         if (!window.MathJax) {
             con.forEach(function (n) { textos(n, function (_, f) { return f.replace(/\\[A-Za-z]+\s*/g, '').replace(/[{}]/g, ''); }); });
@@ -188,7 +192,7 @@
     function orden(R) {
         return function (a, b) {
             var ra = R[a], rb = R[b];
-            return (autorCorto(ra) + anio(ra)).localeCompare(autorCorto(rb) + anio(rb), 'es');
+            return (autorCorto(ra) + anio(ra)).localeCompare(autorCorto(rb) + anio(rb), I18N ? I18N.codigo : 'es');
         };
     }
 
@@ -211,13 +215,13 @@
         };
         var h = '';
         if (fuentes.length) {
-            h += '<div class="ref-grupo">Fuentes</div><ul class="ref-lista">' +
+            h += '<div class="ref-grupo">' + t('Fuentes') + '</div><ul class="ref-lista">' +
                  fuentes.map(function (k) { return entrada(k, lecturas.indexOf(k) >= 0); }).join('') + '</ul>';
         }
         if (mas.length) {
-            h += '<div class="ref-grupo">Para saber más</div><ul class="ref-lista">' +
+            h += '<div class="ref-grupo">' + t('Para saber más') + '</div><ul class="ref-lista">' +
                  mas.map(function (k) { return entrada(k, true); }).join('') + '</ul>';
         }
-        div.innerHTML = h || '<p class="ref-vacia">(Sin referencias todavía.)</p>';
+        div.innerHTML = h || '<p class="ref-vacia">' + t('(Sin referencias todavía.)') + '</p>';
     }
 })();

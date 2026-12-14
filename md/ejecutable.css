@@ -161,7 +161,7 @@ details[open]:has(.ej)::details-content { max-height: none; overflow: visible; }
     text-align: left;
 }
 .md .ej-salida::before {
-    content: "salida";
+    content: var(--t-salida, "salida");   /* (md/idioma.js) */
     display: block;
     margin-bottom: .2em;
     font-size: 11px;

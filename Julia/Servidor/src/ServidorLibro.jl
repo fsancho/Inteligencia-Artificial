@@ -51,6 +51,9 @@ const RAIZ = rstrip(normpath(joinpath(@__DIR__, "..", "..", "..")), ['/', '\\'])
 const EJECUTOR = joinpath(@__DIR__, "ejecutor.jl")
 include("configuracion.jl")                # libro.toml: título, web, orígenes… (PLAN_PANEL.md, fase 6 bis)
 const CONFIGURACION = configuracion_libro(RAIZ)
+include("idioma.jl")                       # los mensajes al lector, en el idioma del códice (t, tn)
+using .Idioma
+Idioma.cargar!(RAIZ)
 include("asistente.jl")                    # módulo Asistente: /api/preguntar (PLAN_ASISTENTE.md, fase 2)
 include("modelo_lector.jl")                # módulo ModeloLector: /configurar-modelo y /api/modelo/... (el llm.toml del lector)
 const PAGINA_MODELO = normpath(joinpath(@__DIR__, "..", "paginas", "modelo.html"))
@@ -82,7 +85,7 @@ function arrancar_trabajador()
     w = only(addprocs(1; exeflags = `--project=$RAIZ`, env = ["GKSwstype" => "nul"]))
     # (`; nothing`: que no se devuelva el módulo, que el servidor no conoce)
     remotecall_fetch(Core.eval, w, Main, :(include($EJECUTOR); nothing))
-    remotecall_fetch(Core.eval, w, Main, :(Ejecutor.ignorar_ctrl_c(); Ejecutor.preparar(); nothing))
+    remotecall_fetch(Core.eval, w, Main, :(Ejecutor.ignorar_ctrl_c(); Ejecutor.Idioma.cargar!($RAIZ); Ejecutor.preparar(); nothing))
     TRABAJADOR[] = w
     return w
 end
@@ -174,9 +177,10 @@ function en_el_trabajador(expr; limite = LIMITE_SEGUNDOS[])
             detenido = DETENER[]
             DETENER[] = false
             matar_trabajador()
-            mensaje = detenido ? "Detenido. " :
-                      "Tiempo agotado: la ejecución ha superado $(round(Int, limite)) s. "
-            return Dict("error" => mensaje * "Se ha reiniciado Julia y la sesión de la página empieza de cero.",
+            mensaje = detenido ? t("Detenido. Se ha reiniciado Julia y la sesión de la página empieza de cero.") :
+                      t("Tiempo agotado: la ejecución ha superado {s} s. Se ha reiniciado Julia y la sesión de la página empieza de cero.";
+                        s = round(Int, limite))
+            return Dict("error" => mensaje,
                         "detenido" => detenido, "sesion" => "", "salida" => "", "valor" => nothing,
                         "figuras" => [], "segundos" => detenido ? 0 : limite)
         end
@@ -185,8 +189,8 @@ function en_el_trabajador(expr; limite = LIMITE_SEGUNDOS[])
         catch e
             # El proceso de trabajo ha muerto (p. ej. por falta de memoria): se arranca otro
             matar_trabajador()
-            return Dict("error" => "Julia se ha detenido durante la ejecución y se ha reiniciado: " *
-                                   sprint(showerror, e; context = :limit => true),
+            return Dict("error" => t("Julia se ha detenido durante la ejecución y se ha reiniciado: {error}";
+                                     error = sprint(showerror, e; context = :limit => true)),
                         "sesion" => "", "salida" => "", "valor" => nothing, "figuras" => [], "segundos" => 0)
         end
     end
@@ -260,8 +264,8 @@ function api(req, ruta)
         # (sin `lenguaje`, Julia: las páginas de antes no lo mandan)
         lenguaje = lowercase(string(get(datos, "lenguaje", "julia")))
         lenguaje in LENGUAJES_EJECUTA ||
-            return respuesta_json(Dict("error" => "Este servidor solo ejecuta bloques de " * join(LENGUAJES_EJECUTA, ", ") *
-                                                  "; este bloque es de $lenguaje."); estado = 400)
+            return respuesta_json(Dict("error" => t("Este servidor solo ejecuta bloques de {lenguajes}; este bloque es de {lenguaje}.";
+                                                    lenguajes = join(LENGUAJES_EJECUTA, ", "), lenguaje)); estado = 400)
         carpeta = carpeta_de(get(datos, "carpeta", dato(CONFIGURACION, "codigo", "librerias", CONFIGURACION_POR_DEFECTO["codigo"]["librerias"])))
         codigo = String(get(datos, "codigo", ""))
         consola = get(datos, "consola", false) === true        # bloques ~~~~ Julia live repl
@@ -292,14 +296,14 @@ Una respuesta de error como una página mínima con el aspecto del libro (fondo 
 el color de acento) y un enlace a la portada, en lugar de un texto suelto. `texto` es HTML.
 """
 function pagina_error(estado, titulo, texto)
-    html = """<!doctype html><html lang="es"><head><meta charset="utf-8"><title>$(escapar_html(titulo))</title>
+    html = """<!doctype html><html lang="$(Idioma.idioma())"><head><meta charset="utf-8"><title>$(escapar_html(titulo))</title>
 <style>body{margin:0;font-family:Palatino,Georgia,serif;color:#333;background:#fff}
 header{border-bottom:1px solid #ddd;padding:.5em 1em;text-align:center;font-size:1.6em;color:#1d3a5f}
 main{max-width:640px;margin:3em auto;padding:0 1em;text-align:center}
 h1{color:#1d3a5f;font-weight:normal;font-size:1.8em}.codigo{color:#999;font-size:.9em}
 a{color:#1d5a8e}code{background:#f2f2f4;padding:0 .3em;border-radius:3px}</style></head>
 <body><header>$(escapar_html(dato(CONFIGURACION, "libro", "titulo")))</header><main><h1>$(escapar_html(titulo))</h1>
-<p>$texto</p><p><a href="/">Ir a la portada del libro</a></p><p class="codigo">Error $estado · servidor del libro</p></main></body></html>"""
+<p>$texto</p><p><a href="/">$(t("Ir a la portada del libro"))</a></p><p class="codigo">$(t("Error {estado} · servidor del libro"; estado))</p></main></body></html>"""
     return HTTP.Response(estado, ["Content-Type" => "text/html; charset=utf-8"], html)
 end
 
@@ -322,7 +326,7 @@ function fichero(ruta)
     # llm.toml: la configuración del modelo de lenguaje, con la clave personal (nunca se sirve)
     lowercase(basename(camino)) == "llm.toml" && return HTTP.Response(404)
     isdir(camino) && (camino = joinpath(camino, "index.html"))
-    isfile(camino) || return pagina_error(404, "Esta página no existe", "No hay nada en <code>$(escapar_html(rel))</code>.")
+    isfile(camino) || return pagina_error(404, t("Esta página no existe"), t("No hay nada en <code>{ruta}</code>."; ruta = escapar_html(rel)))
     tipo = get(TIPOS, lowercase(splitext(camino)[2]), "application/octet-stream")
     return HTTP.Response(200, ["Content-Type" => tipo, "Cache-Control" => "no-cache"], read(camino))
 end
@@ -338,11 +342,12 @@ function atender(req::HTTP.Request)
         origen = HTTP.header(req, "Origin", "")
         # Sin cabecera Origin: no es un navegador (p. ej. curl desde este ordenador)
         permitido = isempty(origen) || origen in origenes_permitidos()
-        permitido || return HTTP.Response(403, "Origen no permitido: $origen")
+        permitido || return HTTP.Response(403, t("Origen no permitido: {origen}"; origen))
         # La configuración del modelo del lector (con su clave): solo desde las páginas de ESTE servidor, nunca desde
         # una web, ni siquiera la del códice (modelo_lector.jl)
         startswith(ruta, "/api/modelo/") && !(isempty(origen) || origen in ("http://127.0.0.1:$p", "http://localhost:$p")) &&
-            return HTTP.Response(403, "La configuración del modelo solo se cambia desde http://127.0.0.1:$p/configurar-modelo")
+            return HTTP.Response(403, t("La configuración del modelo solo se cambia desde {direccion}";
+                                        direccion = "http://127.0.0.1:$p/configurar-modelo"))
         cors = isempty(origen) ? Pair{String, String}[] : cabeceras_cors(req, origen)
         req.method == "OPTIONS" && return HTTP.Response(204, cors)
         res = try
@@ -358,7 +363,8 @@ function atender(req::HTTP.Request)
     # que la incruste ninguna otra página (que no pueda disfrazarla dentro de otra web)
     ruta == "/configurar-modelo" && return HTTP.Response(200, ["Content-Type" => "text/html; charset=utf-8", "Cache-Control" => "no-cache",
                                                                "X-Frame-Options" => "DENY", "Content-Security-Policy" => "frame-ancestors 'none'"],
-                                                         read(PAGINA_MODELO))
+                                                         # (__IDIOMA__: el idioma del códice, para md/idioma.js)
+                                                         replace(read(PAGINA_MODELO, String), "__IDIOMA__" => Idioma.idioma()))
     return fichero(ruta)
 end
 

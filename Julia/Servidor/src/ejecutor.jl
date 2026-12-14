@@ -26,6 +26,9 @@ module Ejecutor
 
 using Base64
 import REPL      # REPL.softscope: las reglas de ámbito de la consola (y de VS Code), ver `ejecutar_texto`
+# Los mensajes al lector, en el idioma del códice (quien carga el ejecutor llama a Ejecutor.Idioma.cargar!(raiz))
+include("idioma.jl")
+using .Idioma
 
 """
 Ejecuta un texto de código en el módulo de la sesión con las reglas de ámbito de la consola de
@@ -104,6 +107,8 @@ function sesion(pagina::String)
         Core.eval(modulo, :(eval(x) = Core.eval($modulo, x)))
         Core.eval(modulo, :(include(ruta) = $incluir($modulo, $cargados, ruta)))
         Core.eval(modulo, :(compartir(nombre, valor; digitos = 6) = $compartir(nombre, valor; digitos)))
+        # (en inglés, share: diseno/PLAN_IDIOMAS.md, fase 1, paso 1.5)
+        Core.eval(modulo, :(share(name, value; digits = 6) = $compartir(name, value; digitos = digits)))
         Sesion(modulo, PROCESO * "-" * string(CONTADOR[]), mktempdir())
     end
 end
@@ -138,7 +143,8 @@ end
 
 function contar!(n)
     n[] += 1
-    n[] > MAX_COMPARTIDO && error("demasiados datos para otro lenguaje (más de $MAX_COMPARTIDO números): redúcelos antes")
+    n[] > MAX_COMPARTIDO && error(t("demasiados datos para otro lenguaje (más de {max} números): redúcelos antes";
+                                     max = MAX_COMPARTIDO))
     return nothing
 end
 a_datos(x::Bool, d, n) = x
@@ -200,7 +206,7 @@ function definir_variables(pagina::String, variables::AbstractDict)
     s = sesion(pagina)
     for (k, v) in variables
         nombre = string(k)
-        Base.isidentifier(nombre) || error("julia(): «$nombre» no vale como nombre de variable de Julia")
+        Base.isidentifier(nombre) || error(t("julia(): «{nombre}» no vale como nombre de variable de Julia"; nombre))
         Core.eval(s.modulo, :($(Symbol(nombre)) = $(QuoteNode(de_datos(v)))))
     end
 end
@@ -293,6 +299,12 @@ function como_texto(x, modulo)
     return String(take!(io))
 end
 
+# (la marca «(en la línea N del bloque)», en el idioma del códice, para quitarla donde no vale)
+function linea_del_bloque_re()
+    m = split(t("(en la línea {n} del bloque)"), "{n}")
+    return Regex("\\n  " * join(map(x -> replace(x, r"[\\^\$.|?*+()\[\]{}]" => s -> "\\" * s), m), "\\d+"))
+end
+
 """El mensaje de un error, con la línea del bloque donde ocurrió (sin la pila completa)."""
 function mensaje_de_error(e, pila, fichero)
     e isa LoadError && return mensaje_de_error(e.error, pila, fichero)
@@ -302,7 +314,7 @@ function mensaje_de_error(e, pila, fichero)
     Base.invokelatest(showerror, IOContext(io, :limit => true), e)
     for marco in stacktrace(pila)
         if string(marco.file) == fichero
-            print(io, "\n  (en la línea ", marco.line, " del bloque)")
+            print(io, "\n  ", t("(en la línea {n} del bloque)"; n = marco.line))
             break
         end
     end
@@ -311,7 +323,7 @@ end
 
 """Recorta un texto demasiado largo."""
 recortar(s) = length(s) <= MAX_TEXTO ? s :
-              first(s, MAX_TEXTO) * "\n… (salida recortada: " * string(length(s)) * " caracteres)"
+              first(s, MAX_TEXTO) * "\n… " * t("(salida recortada: {n} caracteres)"; n = length(s))
 
 """
 El valor de un trozo de código ya ejecutado, para mostrarlo: si es una figura, se añade a
@@ -487,8 +499,7 @@ function ejecutar_consola(pagina::String, codigo::String, carpeta::String)
                             valor = presentar_valor(valor, trozo, s, figuras)
                         catch e
                             # (sin "en la línea N del bloque": contaría desde el principio de la expresión)
-                            error = replace(mensaje_de_error(e, catch_backtrace(), fichero),
-                                            r"\n  \(en la línea \d+ del bloque\)" => "")
+                            error = replace(mensaje_de_error(e, catch_backtrace(), fichero), linea_del_bloque_re() => "")
                             valor = nothing
                         end
                         flush(io)

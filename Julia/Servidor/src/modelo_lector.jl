@@ -23,32 +23,34 @@ copia, ~/.codice/llm.toml.anterior, fuera de cualquier repositorio (al reescribi
 module ModeloLector
 
 using HTTP, JSON, TOML
+using ..Idioma: t, tn          # (los textos que ve el lector, en el idioma del códice)
 
 # Los servicios que se ofrecen (todos con la API compatible con OpenAI). Sin nombres de modelos: caducan cada pocos
-# meses; la página pregunta al servicio cuáles tiene («Ver los modelos disponibles»).
-const SERVICIOS = [
-    Dict("id" => "ollama_local", "nombre" => "Ollama, en este ordenador", "url" => "http://127.0.0.1:11434/v1", "clave" => false,
-         "nota" => "Gratis y sin clave; las preguntas no salen de tu ordenador. Instálalo desde ollama.com y descarga un modelo (con «ollama pull»). Necesita un ordenador con bastante memoria.",
+# meses; la página pregunta al servicio cuáles tiene («Ver los modelos disponibles»). Una función, no una constante:
+# sus nombres y notas, en el idioma del códice cuando se piden (los nombres propios de los servicios no se traducen).
+servicios() = [
+    Dict("id" => "ollama_local", "nombre" => t("Ollama, en este ordenador"), "url" => "http://127.0.0.1:11434/v1", "clave" => false,
+         "nota" => t("Gratis y sin clave; las preguntas no salen de tu ordenador. Instálalo desde ollama.com y descarga un modelo (con «ollama pull»). Necesita un ordenador con bastante memoria."),
          "enlace" => "https://ollama.com/download"),
-    Dict("id" => "institucional", "nombre" => "El servidor de tu universidad o tu empresa", "url" => "", "clave" => true,
-         "nota" => "Si tu institución ofrece modelos (con Open WebUI, Ollama, vLLM…) con la API compatible con OpenAI: pide allí la dirección y tu clave.",
+    Dict("id" => "institucional", "nombre" => t("El servidor de tu universidad o tu empresa"), "url" => "", "clave" => true,
+         "nota" => t("Si tu institución ofrece modelos (con Open WebUI, Ollama, vLLM…) con la API compatible con OpenAI: pide allí la dirección y tu clave."),
          "enlace" => ""),
     Dict("id" => "openai", "nombre" => "OpenAI", "url" => "https://api.openai.com/v1", "clave" => true,
-         "nota" => "De pago por uso.", "enlace" => "https://platform.openai.com/api-keys"),
+         "nota" => t("De pago por uso."), "enlace" => "https://platform.openai.com/api-keys"),
     Dict("id" => "anthropic", "nombre" => "Anthropic (Claude)", "url" => "https://api.anthropic.com/v1", "clave" => true,
-         "nota" => "De pago por uso (por su capa compatible con OpenAI).", "enlace" => "https://console.anthropic.com/settings/keys"),
+         "nota" => t("De pago por uso (por su capa compatible con OpenAI)."), "enlace" => "https://console.anthropic.com/settings/keys"),
     Dict("id" => "gemini", "nombre" => "Google (Gemini)", "url" => "https://generativelanguage.googleapis.com/v1beta/openai", "clave" => true,
-         "nota" => "Con un nivel gratuito limitado.", "enlace" => "https://aistudio.google.com/apikey"),
+         "nota" => t("Con un nivel gratuito limitado."), "enlace" => "https://aistudio.google.com/apikey"),
     Dict("id" => "mistral", "nombre" => "Mistral", "url" => "https://api.mistral.ai/v1", "clave" => true,
-         "nota" => "Empresa europea; con un nivel gratuito limitado.", "enlace" => "https://console.mistral.ai/api-keys"),
+         "nota" => t("Empresa europea; con un nivel gratuito limitado."), "enlace" => "https://console.mistral.ai/api-keys"),
     Dict("id" => "groq", "nombre" => "Groq", "url" => "https://api.groq.com/openai/v1", "clave" => true,
-         "nota" => "Modelos abiertos, muy rápidos; con un nivel gratuito limitado.", "enlace" => "https://console.groq.com/keys"),
+         "nota" => t("Modelos abiertos, muy rápidos; con un nivel gratuito limitado."), "enlace" => "https://console.groq.com/keys"),
     Dict("id" => "openrouter", "nombre" => "OpenRouter", "url" => "https://openrouter.ai/api/v1", "clave" => true,
-         "nota" => "Muchos modelos de distintas empresas con una sola clave; algunos, gratuitos.", "enlace" => "https://openrouter.ai/keys"),
-    Dict("id" => "otro", "nombre" => "Otro servicio compatible con OpenAI", "url" => "", "clave" => true,
-         "nota" => "Escribe su dirección base (la que acaba antes de /chat/completions).", "enlace" => ""),
+         "nota" => t("Muchos modelos de distintas empresas con una sola clave; algunos, gratuitos."), "enlace" => "https://openrouter.ai/keys"),
+    Dict("id" => "otro", "nombre" => t("Otro servicio compatible con OpenAI"), "url" => "", "clave" => true,
+         "nota" => t("Escribe su dirección base (la que acaba antes de /chat/completions)."), "enlace" => ""),
 ]
-const IDS = Set(s["id"] for s in SERVICIOS)
+const IDS = Set(s["id"] for s in servicios())
 const VARIABLES = ["CODICE_LLM_PERFIL", "CODICE_LLM_URL", "CODICE_LLM_CLAVE", "CODICE_LLM_MODELO",
                    "LLAMUS_URL", "LLAMUS_API_KEY", "LLAMUS_MODEL", "LLAMUS_CHAT_MODEL"]
 
@@ -90,7 +92,7 @@ function estado(raiz, titulo, modelo_libro, web)
                 "perfil" => something(perfil, ""), "url" => base(get(c, "url", "")), "modelo" => string(get(c, "modelo", "")),
                 "tiene_clave" => !isempty(string(get(c, "clave", ""))),
                 "entorno" => [v for v in VARIABLES if !isempty(get(ENV, v, ""))],
-                "modelo_libro" => modelo_libro, "servicios" => SERVICIOS)
+                "modelo_libro" => modelo_libro, "servicios" => servicios())
 end
 
 "La clave que se usa: la escrita; si no se escribe, la guardada SOLO si la dirección es la misma."
@@ -101,7 +103,7 @@ function clave_para(raiz, url, clave)
 end
 
 function comprobar_url(url)
-    occursin(r"^https?://[^\s/]+", url) || error("La dirección tiene que empezar por http:// o https:// (por ejemplo, https://api.openai.com/v1).")
+    occursin(r"^https?://[^\s/]+", url) || error(t("La dirección tiene que empezar por http:// o https:// (por ejemplo, https://api.openai.com/v1)."))
     return url
 end
 
@@ -113,15 +115,16 @@ function explicar(estado_http, cuerpo)
     catch
         first(strip(cuerpo), 300)
     end
-    estado_http in (401, 403) && return "El servicio no acepta la clave (¿está bien copiada, sin espacios? ¿tiene saldo o permiso?). Dice: $detalle"
-    estado_http == 404 && return "El servicio no encuentra lo que se le pide: o la dirección no es la base de su API, o no tiene ese modelo. Dice: $detalle"
-    estado_http == 429 && return "El servicio dice que se ha superado el límite de uso (o que no queda saldo). Dice: $detalle"
-    return "El servicio ha respondido con un error ($estado_http): $detalle"
+    estado_http in (401, 403) && return t("El servicio no acepta la clave (¿está bien copiada, sin espacios? ¿tiene saldo o permiso?). Dice: {detalle}"; detalle)
+    estado_http == 404 && return t("El servicio no encuentra lo que se le pide: o la dirección no es la base de su API, o no tiene ese modelo. Dice: {detalle}"; detalle)
+    estado_http == 429 && return t("El servicio dice que se ha superado el límite de uso (o que no queda saldo). Dice: {detalle}"; detalle)
+    return t("El servicio ha respondido con un error ({estado}): {detalle}"; estado = estado_http, detalle)
 end
 function sin_conexion(url, e)
     local_ = occursin(r"//(127\.0\.0\.1|localhost):11434", url)
-    return local_ ? "No responde Ollama en este ordenador: ¿está instalado y en marcha? (en Windows y Mac, abre la aplicación Ollama)" :
-                    "No se puede contactar con $url: ¿está bien escrita la dirección? ¿hay conexión a internet? ($(sprint(showerror, e; context = :limit => true) |> s -> first(s, 200))"
+    return local_ ? t("No responde Ollama en este ordenador: ¿está instalado y en marcha? (en Windows y Mac, abre la aplicación Ollama)") :
+                    t("No se puede contactar con {url}: ¿está bien escrita la dirección? ¿hay conexión a internet? ({error}"; url,
+                      error = sprint(showerror, e; context = :limit => true) |> s -> first(s, 200))
 end
 
 function cabeceras(clave)
@@ -140,13 +143,13 @@ function modelos(raiz, d)
         return Dict("error" => sin_conexion(url, e))
     end
     texto = String(r.body)
-    200 <= r.status < 300 || return Dict("error" => explicar(r.status, texto) * " (si este servicio no da la lista, escribe el nombre del modelo a mano)")
+    200 <= r.status < 300 || return Dict("error" => explicar(r.status, texto) * " " * t("(si este servicio no da la lista, escribe el nombre del modelo a mano)"))
     ids = try
         sort!(unique([string(m["id"]) for m in get(JSON.parse(texto), "data", Any[]) if m isa AbstractDict && haskey(m, "id")]))
     catch
         String[]
     end
-    isempty(ids) && return Dict("error" => "El servicio no ha dado su lista de modelos: escribe el nombre a mano.")
+    isempty(ids) && return Dict("error" => t("El servicio no ha dado su lista de modelos: escribe el nombre a mano."))
     return Dict("modelos" => ids)
 end
 
@@ -154,7 +157,7 @@ end
 function probar(raiz, d)
     url = comprobar_url(base(get(d, "url", "")))
     modelo = strip(string(get(d, "modelo", "")))
-    isempty(modelo) && error("Falta el nombre del modelo.")
+    isempty(modelo) && error(t("Falta el nombre del modelo."))
     clave = clave_para(raiz, url, get(d, "clave", ""))
     cuerpo = Dict("model" => modelo, "temperature" => 0,
                   "messages" => [Dict("role" => "user", "content" => "Responde solo con esta frase: «Hola, estoy listo para ayudarte con el libro.»")])
@@ -170,7 +173,8 @@ function probar(raiz, d)
     respuesta = try
         string(something(JSON.parse(texto)["choices"][1]["message"]["content"], ""))
     catch
-        return Dict("error" => "El servicio ha respondido, pero no como la API compatible con OpenAI: ¿es la dirección base de su API? (" * first(texto, 200) * ")")
+        return Dict("error" => t("El servicio ha respondido, pero no como la API compatible con OpenAI: ¿es la dirección base de su API? ({respuesta})";
+                                   respuesta = first(texto, 200)))
     end
     respuesta = strip(replace(respuesta, r"(?s)^\s*<think>.*?</think>" => ""))
     return Dict("ok" => true, "respuesta" => first(respuesta, 400), "segundos" => round(time() - t0; digits = 1),
@@ -181,12 +185,12 @@ end
 function guardar(raiz, d)
     url = comprobar_url(base(get(d, "url", "")))
     modelo = strip(string(get(d, "modelo", "")))
-    isempty(modelo) && error("Falta el nombre del modelo.")
+    isempty(modelo) && error(t("Falta el nombre del modelo."))
     servicio = string(get(d, "servicio", "otro"))
     nombre = servicio in IDS ? servicio : "otro"
     clave = clave_para(raiz, url, get(d, "clave", ""))
     f = destino(raiz)
-    datos = isfile(f) ? (try TOML.parsefile(f) catch; error("No se puede leer $f (¿está mal escrito?): arréglalo o bórralo y vuelve a guardar.") end) :
+    datos = isfile(f) ? (try TOML.parsefile(f) catch; error(t("No se puede leer {fichero} (¿está mal escrito?): arréglalo o bórralo y vuelve a guardar."; fichero = f)) end) :
                         Dict{String, Any}()
     anterior = get(datos, nombre, Dict())
     mismo = anterior isa AbstractDict && base(get(anterior, "url", "")) == url

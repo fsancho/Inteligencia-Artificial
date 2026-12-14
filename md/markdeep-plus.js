@@ -102,26 +102,33 @@ function procesar() {
     'use strict';
 
     var opciones = window.markdeepPlusOptions || {};
+    var t = window.CODICE_IDIOMA ? window.CODICE_IDIOMA.t : function (s) { return s; };   // (md/idioma.js)
 
     // Nombre que se muestra para cada tipo de bloque numerado.
     // Un tipo no listado usa su propio nombre con mayúscula inicial.
     var NOMBRES = {
         side: '',               // las notas al margen muestran solo el número
-        ejercicio: 'Ejercicio',
-        ejemplo: 'Ejemplo',
-        def: 'Definición',
-        teorema: 'Teorema',
-        lema: 'Lema',
-        proposicion: 'Proposición',
-        corolario: 'Corolario',
-        principio: 'Principio',
-        observacion: 'Observación',
-        alg: 'Algoritmo',
-        demo: 'Demostración',
-        note: 'Nota',
-        att: 'Atención',
-        code: 'Código'
+        ejercicio: t('Ejercicio'),
+        ejemplo: t('Ejemplo'),
+        def: t('Definición'),
+        teorema: t('Teorema'),
+        lema: t('Lema'),
+        proposicion: t('Proposición'),
+        corolario: t('Corolario'),
+        principio: t('Principio'),
+        observacion: t('Observación'),
+        alg: t('Algoritmo'),
+        demo: t('Demostración'),
+        note: t('Nota'),
+        att: t('Atención'),
+        code: t('Código')
     };
+    // Los tipos con su nombre en INGLÉS (!!!theorem, !!!exercise…: diseno/PLAN_IDIOMAS.md, fase 1) son ALIAS del de
+    // siempre: la pasada A los cambia por él antes que nada, así que lo demás (contadores, clases, colores) no cambia.
+    // COPIA de ALIAS_BLOQUES de herramientas/comun/Comun.jl: si cambia, en los dos (y en el editor, escribir.html).
+    var ALIAS_BLOQUES = { definition: 'def', theorem: 'teorema', lemma: 'lema', proposition: 'proposicion',
+                          corollary: 'corolario', principle: 'principio', remark: 'observacion', algorithm: 'alg',
+                          example: 'ejemplo', exercise: 'ejercicio', proof: 'demo', advanced: 'avanzado' };
     var nombresUsuario = opciones.nombres || {};
     for (var k in nombresUsuario) { NOMBRES[k.toLowerCase()] = nombresUsuario[k]; }
 
@@ -143,16 +150,16 @@ function procesar() {
     var RE_BLOQUE    = new RegExp('^!!![ \\t]*([A-Za-z][\\w-]*)[ \\t]*:[ \\t]*#(' + ETIQ + ')?[ \\t]*(.*)$');
     var RE_DEMO      = /^([ \t]*)!!![ \t]*(demo)[ \t]*:?[ \t]*$/i;
     var RE_TITULO    = /^(#{1,6})[ \t]+\S/;
-    var RE_AVANZADO  = /[ \t]*\{avanzad[oa]\}[ \t]*$/i;     // la marca de nivel al final de un título
+    var RE_AVANZADO  = /[ \t]*\{(?:avanzad[oa]|advanced)\}[ \t]*$/i;     // la marca de nivel al final de un título
     var RE_VALLA     = /^[ \t]*(~{3,}|`{3,})/;
     // (con los espacios de delante: la llamada va pegada a la palabra)
     var RE_NOTA_ULT  = /[ \t]*\$\^\{?#\}?\$/g;
     var RE_NOTA_ETIQ = new RegExp('[ \\t]*\\$\\^\\{?#(' + ETIQ + ')\\}?\\$', 'g');
     var RE_REF       = new RegExp('\\[\\[(#{1,2})(' + ETIQ + ')\\]\\]', 'g');
-    // Leyendas nativas de markdeep (en español): [Listado [x]: ...], ![Figura [x]: ...](...),
-    // [Tabla [x]: ...], Diagrama [x]: ...  — markdeep las numera; aquí solo se registran
+    // Leyendas nativas de markdeep (en español o, en un códice en inglés, en inglés): [Listado [x]: ...],
+    // ![Figura [x]: ...](...), [Tabla [x]: ...], Diagrama [x]: ...  — markdeep las numera; aquí solo se registran
     // para que [[#x]] también las encuentre.
-    var RE_NATIVA    = /(^|>|\[)\s*(Figura|Tabla|Listado|Diagrama)\s+\[([^\]]+?)\]:/gi;
+    var RE_NATIVA    = /(^|>|\[)\s*(Figura|Tabla|Listado|Diagrama|Figure|Table|Listing|Diagram)\s+\[([^\]]+?)\]:/gi;
 
     var contadores = {};    // tipo → último número usado
     var contadoresNativos = {}; // figura/tabla/listado/diagrama (markdeep no los reinicia)
@@ -241,6 +248,14 @@ function procesar() {
             if (texto.length) { inicioDeLinea = texto.charAt(texto.length - 1) === '\n'; }
         });
     }
+
+    // ---------- Pasada A: los tipos de bloque en inglés, al de siempre ----------
+    recorrer(function (linea, alInicio) {
+        return !alInicio ? linea : linea.replace(/^([ \t]*!!![ \t]*)([A-Za-z][\w-]*)/, function (todo, antes, tipo) {
+            var canonico = ALIAS_BLOQUES[tipo.toLowerCase()];
+            return canonico ? antes + canonico : todo;
+        });
+    });
 
     // ---------- Pasada 0: entorno de pestañas ----------
     //   :::tabs
@@ -567,9 +582,9 @@ function procesar() {
             }
         }
         if (alInicio) {
-            var t = RE_TITULO.exec(linea);
-            if (t) {
-                var nivel = t[1].length;
+            var tit = RE_TITULO.exec(linea);
+            if (tit) {
+                var nivel = tit[1].length;
                 seccion[nivel]++;
                 for (var j = nivel + 1; j < seccion.length; j++) { seccion[j] = 0; }
                 if (opciones.reiniciar && nivel <= opciones.reiniciar) { contadores = {}; }
@@ -578,7 +593,7 @@ function procesar() {
                 // así que tampoco entra en el texto que leen el índice, las anclas o el mapa)
                 if (RE_AVANZADO.test(linea)) {
                     linea = linea.replace(RE_AVANZADO, '') +
-                            ' <span class="nivel-avanzado" title="Sección avanzada: se puede dejar para una segunda lectura"></span>';
+                            ' <span class="nivel-avanzado" title="' + escapar(t('Sección avanzada: se puede dejar para una segunda lectura')) + '"></span>';
                 }
                 // (una nota en el título de una sección, «## Título ^[nota]», como en el texto: la llamada en el
                 // título y la nota al margen, a su altura. La llamada, vacía: markdeep hace el ancla de la sección con

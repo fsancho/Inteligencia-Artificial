@@ -20,6 +20,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var RAIZ = new URL('../', document.currentScript.src).href;       // la raíz del libro
 
@@ -67,13 +71,13 @@
     }
 
     function textoCredito(c) {
-        var autor = c.autor || 'autor sin identificar';
+        var autor = c.autor || t('autor sin identificar');
         autor = c.fuente ? '<a href="' + esc(c.fuente) + '" target="_blank" rel="noopener">' + esc(autor) + '</a>' : esc(autor);
-        var lic = c.licencia || 'licencia sin comprobar';
+        var lic = c.licencia || t('licencia sin comprobar');
         // Solo la licencia corta (sin las explicaciones entre paréntesis del registro)
         lic = lic.replace(/\s*\(.*\)\s*$/, '') || lic;
         lic = c.url_licencia ? '<a href="' + esc(c.url_licencia) + '" target="_blank" rel="license noopener">' + esc(lic) + '</a>' : esc(lic);
-        return 'Imagen: ' + autor + ' · ' + lic;
+        return t('Imagen: {autor} · {licencia}', {autor: autor, licencia: lic});
     }
 
     function poner(imagenes) {
@@ -90,7 +94,7 @@
             credito.className = 'credito-imagen';
             credito.tabIndex = 0;
             credito.setAttribute('role', 'note');
-            credito.setAttribute('aria-label', 'Créditos de la imagen');
+            credito.setAttribute('aria-label', t('Créditos de la imagen'));
             credito.innerHTML = '<span class="credito-marca" aria-hidden="true">i</span>' +
                 '<span class="credito-globo">' + textoCredito(c) + '</span>';
             // El globo se abre hacia el lado en el que hay sitio

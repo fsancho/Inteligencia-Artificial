@@ -125,5 +125,6 @@ catch e
     println("(No se ha podido actualizar la ayuda de las librerías: ", sprint(showerror, e), ")")
 end
 
+Ejecutor.Idioma.cargar!(RAIZ)            # (los mensajes que se guardan, en el idioma del códice)
 Ejecutor.preparar()
 foreach(guardar, ARGS)

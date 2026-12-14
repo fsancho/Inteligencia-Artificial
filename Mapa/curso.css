@@ -23,7 +23,7 @@
 }
 .md .pegamento p { margin: .4em 0; }
 .md .pegamento::before {
-    content: "texto generado"; display: block; font-style: normal; font-size: .72em; letter-spacing: .05em;
+    content: var(--t-texto-generado, "texto generado"); display: block; font-style: normal; font-size: .72em; letter-spacing: .05em;
     font-variant: small-caps; color: #8a9fb8; margin-bottom: .1em;
 }
 

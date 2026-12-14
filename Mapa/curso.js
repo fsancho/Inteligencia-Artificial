@@ -23,6 +23,12 @@
    ===================================================================== */
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
+    // (las listas: «a, b y c»)
+    const unirLista = xs => xs.join(', ').replace(/, ([^,]*)$/, (m, ultimo) => ' ' + t('y') + ' ' + ultimo);
     const D = window.MAPA_DATOS, S = window.MAPA_SECCIONES, P = window.MAPA_PEGAMENTOS || {}, RES = window.MAPA_RESUMENES || {};
     const BASE = '../Temas/';
     const porId = {}, unidadPorId = {};
@@ -32,7 +38,7 @@
     const pedido = Itinerario.leerEnlace(location.hash);
     pedido.objetivos = pedido.objetivos.filter(id => porId[id]);
     const modeloPedido = new URLSearchParams(location.hash.slice(1)).get('m');
-    const nombreUnidad = id => { const u = unidadPorId[id]; return u ? (u.numero ? 'Capítulo ' + u.numero + ' · ' : '') + u.titulo : id; };
+    const nombreUnidad = id => { const u = unidadPorId[id]; return u ? (u.numero ? t('Capítulo {n}', {n: u.numero}) + ' · ' : '') + u.titulo : id; };
     const carpeta = pagina => pagina.replace(/[^/]*$/, '');
     const enlaceSeccion = c => {
         const d = c.definido_en, u = d && unidadPorId[d.unidad];
@@ -67,12 +73,11 @@
         const partes = p.partes.map(({ j, tipo }) => {
             if (tipo === 'propia') return lista[j].cuerpo;
             const cab = '#'.repeat(Math.min(6, nivelBase + lista[j].nivel - n0)) + ' ' + lista[j].titulo;
-            return tipo === 'puesta' ? cab + '\n\n*(Esta parte está más arriba, en este mismo curso.)*' : cab + '\n\n' + lista[j].cuerpo;
+            return tipo === 'puesta' ? cab + '\n\n*' + t('(Esta parte está más arriba, en este mismo curso.)') + '*' : cab + '\n\n' + lista[j].cuerpo;
         });
         if (p.omitidas.length) {
-            partes.push('*En el capítulo, esta sección sigue con ' + p.omitidas.map(j =>
-                '[«' + lista[j].titulo + '»](' + (lista[j].ancla ? '#' + lista[j].ancla : '') + ')').join(', ').replace(/, ([^,]*)$/, ' y $1') +
-                ', que este itinerario no necesita.*');
+            partes.push('*' + t('En el capítulo, esta sección sigue con {secciones}, que este itinerario no necesita.', {secciones: unirLista(p.omitidas.map(j =>
+                '[«' + lista[j].titulo + '»](' + (lista[j].ancla ? '#' + lista[j].ancla : '') + ')'))}) + '*');
         }
         return adaptar(partes.join('\n\n'), p.pagina);
     }
@@ -90,7 +95,7 @@
     // Por si el modelo escribe LaTeX ($\epsilon$-voraz…): las letras griegas y símbolos habituales, a Unicode
     const LATEX = { epsilon: 'ε', varepsilon: 'ε', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', lambda: 'λ', mu: 'μ',
                     sigma: 'σ', theta: 'θ', pi: 'π', rho: 'ρ', tau: 'τ', phi: 'φ', omega: 'ω', infty: '∞', leq: '≤', geq: '≥', to: '→' };
-    const sinLatex = t => String(t).replace(/\$([^$]{1,40})\$/g, (m, dentro) =>
+    const sinLatex = tx => String(tx).replace(/\$([^$]{1,40})\$/g, (m, dentro) =>
         dentro.replace(/\\([a-zA-Z]+)/g, (x, nombre) => LATEX[nombre] || nombre).replace(/[{}]/g, ''));
     function bloquePegamento(texto, clase) {
         if (!texto) return '';
@@ -104,9 +109,7 @@
     // ---------------------------------------------------------------- montar
     function montar() {
         if (!pedido.objetivos.length) {
-            return '# Curso a partir de un itinerario\n\nEsta página monta un curso a partir de un itinerario del ' +
-                '[mapa de conceptos](index.html): elige allí uno o varios conceptos objetivo (**Añadir al itinerario**) y pulsa ' +
-                '**Ver como curso**.\n';
+            return '# ' + t('Curso a partir de un itinerario') + '\n\n' + t('Esta página monta un curso a partir de un itinerario del [mapa de conceptos](index.html): elige allí uno o varios conceptos objetivo (**Añadir al itinerario**) y pulsa **Ver como curso**.') + '\n';
         }
         const plan = PlanCurso.planificar(D, S, pedido);
         const { orden, clase, unidades } = plan;
@@ -115,36 +118,31 @@
         const resumidos = orden.filter(id => clase[id] === 'resumen');
         const nombres = pedido.objetivos.map(id => porId[id].nombre);
         const out = [];
-        const lista = nombres.length === 1 ? nombres[0] : nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1];
+        const lista = nombres.length === 1 ? nombres[0] : nombres.slice(0, -1).join(', ') + ' ' + t('y') + ' ' + nombres[nombres.length - 1];
         // Si es un itinerario del catálogo (Mapa/itinerarios.js), su título; si no, el de los objetivos
         const delCatalogo = (window.MAPA_ITINERARIOS || []).find(it => {
             const p = Itinerario.leerEnlace(it.enlace);
             return PlanCurso.clave(p.objetivos, p) === plan.clave;
         });
-        out.push('# ' + (!delCatalogo ? 'Itinerario: ' + lista
-            : delCatalogo.grupo === 'proyectos' ? 'Para el proyecto «' + delCatalogo.titulo + '»' : delCatalogo.titulo) + '\n');
-        out.push('Este curso se ha montado a partir de un **itinerario** del [mapa de conceptos](index.html) del libro. ' +
-            'Lleva a ' + nombres.map(n => '**' + md(n) + '**').join(', ').replace(/, ([^,]*)$/, ' y $1') + ', y para ello reúne ' +
-            orden.length + ' conceptos de ' + unidades.length + (unidades.length === 1 ? ' capítulo' : ' capítulos') + ': ' +
-            completos.length + ' se estudian con su sección completa y ' + resumidos.length +
-            ' se recuerdan en resumen, con un enlace a donde se explican por si hace falta repasarlos.\n');
+        out.push('# ' + (!delCatalogo ? t('Itinerario: {objetivos}', {objetivos: lista})
+            : delCatalogo.grupo === 'proyectos' ? t('Para el proyecto «{titulo}»', {titulo: delCatalogo.titulo}) : delCatalogo.titulo) + '\n');
+        out.push(t('Este curso se ha montado a partir de un **itinerario** del [mapa de conceptos](index.html) del libro. Lleva a {objetivos}, y para ello reúne {n} conceptos de {capitulos}: {completos} se estudian con su sección completa y {resumidos} se recuerdan en resumen, con un enlace a donde se explican por si hace falta repasarlos.', {
+                objetivos: unirLista(nombres.map(n => '**' + md(n) + '**')), n: orden.length,
+                capitulos: tn(unidades.length, '{n} capítulo', '{n} capítulos'),
+                completos: completos.length, resumidos: resumidos.length }) + '\n');
         if (peg) out.push(bloquePegamento(peg.introduccion, 'introduccion'));
-        out.push('!!!note: Cómo leer este curso\n' +
-            '    Las secciones van en **orden de estudio**: cada concepto, después de lo que necesita. Por eso pueden ' +
-            'alternar capítulos y no seguir el orden del libro. Antes de cada sección, un recuadro **Antes de seguir** ' +
-            'recuerda lo mínimo de los conceptos que se dan por sabidos (si son muchos, aparece plegado: pulsa su título para verlos).\n\n' +
-            '    Los bloques de código se pueden leer, pero no ejecutar aquí: para ejecutarlos, abre la sección en su capítulo ' +
-            '(el enlace está bajo el título de cada sección).' +
-            (peg ? '\n\n    Los **textos de enlace** (con una barra a la izquierda y la marca «texto generado») los ha redactado un modelo ' +
-                'de lenguaje (' + md(peg.modelo) + ') a partir de los datos del mapa; todo lo demás es texto del libro.' +
-                (peg.modelos.length > 1 ? ' Otras versiones: ' + peg.modelos.filter(m => m !== peg.modelo).map(m =>
-                    '[' + md(m) + '](#' + plan.clave + '&m=' + encodeURIComponent(m) + ')').join(', ') + '.' : '') : '') + '\n');
+        out.push('!!!note: ' + t('Cómo leer este curso') + '\n' +
+            '    ' + t('Las secciones van en **orden de estudio**: cada concepto, después de lo que necesita. Por eso pueden alternar capítulos y no seguir el orden del libro. Antes de cada sección, un recuadro **Antes de seguir** recuerda lo mínimo de los conceptos que se dan por sabidos (si son muchos, aparece plegado: pulsa su título para verlos).') + '\n\n' +
+            '    ' + t('Los bloques de código se pueden leer, pero no ejecutar aquí: para ejecutarlos, abre la sección en su capítulo (el enlace está bajo el título de cada sección).') +
+            (peg ? '\n\n    ' + t('Los **textos de enlace** (con una barra a la izquierda y la marca «texto generado») los ha redactado un modelo de lenguaje ({modelo}) a partir de los datos del mapa; todo lo demás es texto del libro.', {modelo: md(peg.modelo)}) +
+                (peg.modelos.length > 1 ? ' ' + t('Otras versiones: {versiones}.', {versiones: peg.modelos.filter(m => m !== peg.modelo).map(m =>
+                    '[' + md(m) + '](#' + plan.clave + '&m=' + encodeURIComponent(m) + ')').join(', ')}) : '') : '') + '\n');
 
-        const recuadro = ids => !ids.length ? '' : '!!!att: Antes de seguir' + (ids.length > 1 ? ', recuerda (' + ids.length + ' conceptos)' : '') + '\n' + ids.map(id => {
+        const recuadro = ids => !ids.length ? '' : '!!!att: ' + (ids.length > 1 ? t('Antes de seguir, recuerda ({n} conceptos)', {n: ids.length}) : t('Antes de seguir')) + '\n' + ids.map(id => {
             const c = porId[id];
             // Si tiene resumen de nivel 2 (Mapa/resumenes.js, de herramientas/mapa/resumenes.jl), un «más» lo despliega
             const r = RES[c.id];
-            const mas = r && r.texto ? ' <details class="resumen-2"><summary>más</summary><span class="resumen-2-texto">' +
+            const mas = r && r.texto ? ' <details class="resumen-2"><summary>' + t('más') + '</summary><span class="resumen-2-texto">' +
                 String(r.texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\s*\n\s*/g, ' ') + '</span></details>' : '';
             // «¿Lo recuerdas?»: preguntas de autoevaluación de este concepto (las pone md/autoevaluacion.js)
             const u = c.definido_en && unidadPorId[c.definido_en.unidad];
@@ -157,7 +155,7 @@
             const sec = S[p.pagina][p.k];
             out.push('## ' + sec.titulo + '\n');
             out.push('<div class="curso-origen">' + nombreUnidad(p.unidad) + ' · <a href="' + BASE + p.pagina + (sec.ancla ? '#' + sec.ancla : '') +
-                '">ver en el capítulo</a> · aquí: ' + p.aqui.map(x => porId[x].nombre.replace(/</g, '&lt;')).join(', ') + '</div>\n');
+                '">' + t('ver en el capítulo') + '</a> · ' + t('aquí: {conceptos}', {conceptos: p.aqui.map(x => porId[x].nombre.replace(/</g, '&lt;')).join(', ')}) + '</div>\n');
             out.push(textoPieza(p, 2) + '\n');
             // «¿Lo has entendido?»: las preguntas de autoevaluación de las secciones que se estudian aquí (las de
             // su capítulo, Temas/<carpeta>/index.preguntas.js; las pone md/autoevaluacion.js tras dibujar)
@@ -166,20 +164,20 @@
         });
         if (plan.resumenFinal.length) out.push(recuadro(plan.resumenFinal));
         if (peg && peg.cierre) {
-            out.push('## Para terminar\n');
+            out.push('## ' + t('Para terminar') + '\n');
             out.push(bloquePegamento(peg.cierre, 'cierre'));
         }
 
         // De dónde sale
-        out.push('## Capítulos de origen\n');
-        out.push('Este curso reúne texto de estos capítulos del libro:\n');
+        out.push('## ' + t('Capítulos de origen') + '\n');
+        out.push(t('Este curso reúne texto de estos capítulos del libro:') + '\n');
         out.push(unidades.map(u => '- [' + md(nombreUnidad(u)) + '](' + BASE + unidadPorId[u].pagina + ')').join('\n') + '\n');
-        out.push('Para cambiar el itinerario (objetivos, qué se estudia completo y qué en resumen), vuelve al [mapa de conceptos](index.html).\n');
+        out.push(t('Para cambiar el itinerario (objetivos, qué se estudia completo y qué en resumen), vuelve al [mapa de conceptos](index.html).') + '\n');
 
         // Referencias (md/referencias.js): «Fuentes» = lo que citan las secciones del curso; «Para saber más» = las
         // lecturas recomendadas de los capítulos cuyas secciones se estudian aquí completas
         const paginas = [...new Set(plan.piezas.map(p => 'Temas/' + p.pagina))];
-        out.push('## Referencias\n');
+        out.push('## ' + t('Referencias') + '\n');
         out.push('<div class="referencias" data-paginas="' + paginas.join(',') + '"></div>\n');
 
         // Referencias a bloques numerados y a ecuaciones: si vienen en el curso, se quedan; si no, enlazan a su capítulo
@@ -187,11 +185,11 @@
         const definidas = new Set();
         texto.replace(/^\s*!!!\s*[\w-]+\s*:\s*#([\w-]+)/gm, (m, e) => { definidas.add(e); return m; });
         texto = texto.replace(/⟦(#{1,2})([\w-]+)\|([^⟧]+)⟧/g, (m, h, etiq, pagina) =>
-            definidas.has(etiq) ? '[[' + h + etiq + ']]' : '[en su capítulo](' + BASE + pagina + '#mdp-' + etiq + ')');
+            definidas.has(etiq) ? '[[' + h + etiq + ']]' : '[' + t('en su capítulo') + '](' + BASE + pagina + '#mdp-' + etiq + ')');
         const ecuaciones = new Set();
         texto.replace(/\\label\{([^}]+)\}/g, (m, e) => { ecuaciones.add(e); return m; });
         texto = texto.replace(/⟪([^|]+)\|([^⟫]+)⟫/g, (m, etiq, pagina) =>
-            ecuaciones.has(etiq) ? '$\\eqref{' + etiq + '}$' : '(en [su capítulo](' + BASE + pagina + '))');
+            ecuaciones.has(etiq) ? '$\\eqref{' + etiq + '}$' : t('(en [su capítulo]({url}))', {url: BASE + pagina}));
         return texto;
     }
 
@@ -203,7 +201,7 @@
     function hacerPlegables() {
         document.querySelectorAll('.md .admonition.att').forEach(caja => {
             const titulo = caja.querySelector(':scope > .admonition-title');
-            if (!titulo || !/^Antes de seguir/.test(titulo.textContent.trim())) return;
+            if (!titulo || titulo.textContent.trim().indexOf(t('Antes de seguir')) !== 0) return;
             const n = caja.querySelectorAll(':scope li').length;
             caja.classList.add('plegable');
             caja.classList.toggle('plegado', n > PLEGAR_DESDE);
@@ -211,7 +209,7 @@
             titulo.setAttribute('tabindex', '0');
             const actualizar = () => {
                 titulo.setAttribute('aria-expanded', caja.classList.contains('plegado') ? 'false' : 'true');
-                titulo.title = caja.classList.contains('plegado') ? 'Pulsa para ver los conceptos' : 'Pulsa para plegar';
+                titulo.title = caja.classList.contains('plegado') ? t('Pulsa para ver los conceptos') : t('Pulsa para plegar');
             };
             const alternar = () => { caja.classList.toggle('plegado'); actualizar(); };
             titulo.addEventListener('click', alternar);
@@ -235,8 +233,8 @@
 
     let fuente;
     try { fuente = montar(); }
-    catch (e) { fuente = '# Curso a partir de un itinerario\n\nNo se ha podido montar el curso: ' + e.message + '\n'; console.error(e); }
-    document.title = 'Curso: ' + (fuente.match(/^# (.*)$/m) || [, ''])[1];
+    catch (e) { fuente = '# ' + t('Curso a partir de un itinerario') + '\n\n' + t('No se ha podido montar el curso: {error}', {error: e.message}) + '\n'; console.error(e); }
+    document.title = t('Curso: {titulo}', {titulo: (fuente.match(/^# (.*)$/m) || [, ''])[1]});
     window.CURSO_FUENTE = fuente;                     // (para depurar desde la consola)
     document.write('<plaintext>' + fuente);
 })();

@@ -12,6 +12,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var hecho = false;
     trasDibujar(function () { if (!hecho) { hecho = true; preparar(); } });
@@ -41,7 +45,7 @@
         var boton = document.createElement('button');
         boton.type = 'button';
         boton.className = 'indice-boton';
-        boton.textContent = '☰ Índice';
+        boton.textContent = t('☰ Índice');
         boton.setAttribute('aria-expanded', 'false');
 
         var fondo = document.createElement('div');
@@ -49,10 +53,10 @@
 
         var panel = document.createElement('nav');
         panel.className = 'indice-panel';
-        panel.setAttribute('aria-label', 'Índice de la página');
+        panel.setAttribute('aria-label', t('Índice de la página'));
         var cabecera = document.createElement('div');
         cabecera.className = 'indice-cabecera';
-        cabecera.innerHTML = '<span>Índice</span><button type="button" class="indice-cerrar" aria-label="Cerrar">✕</button>';
+        cabecera.innerHTML = '<span>' + t('Índice') + '</span><button type="button" class="indice-cerrar" aria-label="' + t('Cerrar') + '">✕</button>';
         var copia = toc.cloneNode(true);
         copia.className = 'indice-lista';
         panel.append(cabecera, copia);

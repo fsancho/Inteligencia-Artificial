@@ -40,20 +40,41 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
+
+    // Los textos que ponen el WORKER y el ayudante de Python (allí no hay md/idioma.js): ya traducidos, con sus huecos
+    // {x} sin rellenar; el worker los recibe como argumento (y el ayudante, de él: js.textosCodice) y los rellena
+    var TEXTOS_WORKER = {
+        cargandoPython: t('cargando Python…'),
+        cargando: t('cargando {paquetes}…'),
+        yMas: t('{paquetes} y {n} más'),
+        ejecutando: t('ejecutando…'),
+        instalando: t('instalando {paquetes}…'),
+        noInstalable: t('No se puede instalar {paquetes} en el navegador: {error} (Pyodide solo admite paquetes escritos en Python o compilados para él)'),
+        variablesDiccionario: t('julia(código, variables): las variables van en un diccionario, {nombre: valor}')
+    };
 
     var VERSION_PYODIDE = '314.0.8';
     var URL_PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v' + VERSION_PYODIDE + '/full/';
 
     // ── Lo que corre DENTRO del worker (se le pasa como texto: Function.toString) ──────────────
-    function trabajador(URL_PYODIDE, AYUDANTE) {
+    function trabajador(URL_PYODIDE, AYUDANTE, TEXTOS) {
+        // (los textos para el lector, con sus huecos {x} rellenos; el ayudante de Python los lee en JSON)
+        function texto_(clave, datos) {
+            return String(TEXTOS[clave]).replace(/\{(\w+)\}/g, function (m, k) { return datos && k in datos ? datos[k] : m; });
+        }
+        self.textosCodice = JSON.stringify(TEXTOS);
         var py = null, listo = null, ejecutarPy = null, salida = [], actual = null, instalando = false;
 
         // (mientras se instala un paquete, lo que escribe Pyodide de sus descargas no va a la salida del bloque)
-        function avisar(texto) {
-            instalando = /^instalando/.test(texto);
+        function avisar(texto, instalandoAhora) {
+            instalando = !!instalandoAhora;
             if (actual !== null) { postMessage({id: actual, progreso: texto}); }
         }
-        self.avisarCodice = avisar;               // (el ayudante de Python lo llama: «instalando…»)
+        self.avisarCodice = avisar;               // (el ayudante de Python lo llama: «instalando…», con true)
 
         // julia(…) del ayudante de Python: la petición la hace la página; la respuesta, en JSON ({datos, salida, error})
         var pedidas = {}, numPedida = 0;
@@ -67,7 +88,7 @@
 
         function cargar() {
             if (listo) { return listo; }
-            avisar('cargando Python…');
+            avisar(texto_('cargandoPython'));
             listo = import(URL_PYODIDE + 'pyodide.mjs').then(function (m) {
                 // (las figuras de matplotlib, sin ventana; las barras de progreso de tqdm, apagadas: en la salida de un
                 //  bloque serían una línea por cada paso)
@@ -100,12 +121,16 @@
                     messageCallback: function (m) {
                         var c = /^Loading (.+)$/.exec(m);
                         var ps = c ? c[1].split(', ') : [];
-                        if (c) { avisar('cargando ' + ps.slice(0, 4).join(', ') + (ps.length > 4 ? ' y ' + (ps.length - 4) + ' más' : '') + '…'); }
+                        if (c) {
+                            var lista = ps.slice(0, 4).join(', ');
+                            if (ps.length > 4) { lista = texto_('yMas', {paquetes: lista, n: ps.length - 4}); }
+                            avisar(texto_('cargando', {paquetes: lista}));
+                        }
                     },
                     errorCallback: function () {}
                 }).catch(function () {});
             }).then(function () {
-                avisar('ejecutando…');
+                avisar(texto_('ejecutando'));
                 return ejecutarPy(d.codigo, !!d.consola, d.base || '', JSON.stringify(d.compartido || {}));
             }).then(function (json) {
                 var r = JSON.parse(json);            // (lo que no pasa por sys.stdout, delante)
@@ -121,7 +146,7 @@
     // ── El ayudante, en Python: importar las librerías del códice, instalar lo que falte,
     //    ejecutar con la última expresión como valor, recoger las figuras y escribir los errores ──
     var AYUDANTE = [
-        'import sys, io, json, ast, base64, linecache, traceback, warnings, contextlib, importlib.abc, importlib.util',
+        'import sys, io, re, json, ast, base64, linecache, traceback, warnings, contextlib, importlib.abc, importlib.util',
         'from pyodide.code import eval_code_async, find_imports',
         'import js',
         '',
@@ -132,6 +157,11 @@
         'ESPACIO = {"__name__": "__main__", "__builtins__": __builtins__}',
         'warnings.filterwarnings("ignore", message=".*non-interactive.*")   # plt.show() con Agg',
         'warnings.filterwarnings("ignore", message="tqdm:disabling monitor support")   # (en el navegador no hay hilos)',
+        '',
+        '# Los textos para el lector, en el idioma del códice (los traduce la página: js.textosCodice), con sus huecos {x}',
+        'TEXTOS = json.loads(js.textosCodice)',
+        'def texto_codice(clave, **datos):',
+        '    return re.sub(r"\\{(\\w+)\\}", lambda m: str(datos[m.group(1)]) if m.group(1) in datos else m.group(0), TEXTOS[clave])',
         '',
         '# Las librerías del códice: un buscador de módulos, el ÚLTIMO de sys.meta_path, que los lee de la web',
         'class Librerias(importlib.abc.MetaPathFinder, importlib.abc.Loader):',
@@ -186,17 +216,16 @@
         '            faltan.append(NOMBRES_EN_PYPI.get(raiz, raiz))',
         '    if not faltan:',
         '        return',
-        '    js.avisarCodice("instalando " + ", ".join(faltan) + "…")',
+        '    js.avisarCodice(texto_codice("instalando", paquetes=", ".join(faltan)), True)',
         '    import pyodide_js',
         '    await pyodide_js.loadPackage("micropip")',
         '    import micropip',
         '    try:',
         '        await micropip.install(faltan)',
         '    except Exception as e:',
-        '        raise NoInstalable("No se puede instalar " + ", ".join(faltan) + " en el navegador: " + str(e).strip().split("\\n")[0] +',
-        '                          " (Pyodide solo admite paquetes escritos en Python o compilados para él)") from None',
+        '        raise NoInstalable(texto_codice("noInstalable", paquetes=", ".join(faltan), error=str(e).strip().split("\\n")[0])) from None',
         '    finally:',
-        '        js.avisarCodice("ejecutando…")',
+        '        js.avisarCodice(texto_codice("ejecutando"))',
         '    importlib.invalidate_caches()',
         '',
         'def figuras():',
@@ -253,7 +282,7 @@
         '    # (las variables, un diccionario {nombre: valor} de datos; el valor del código vuelve como datos)',
         '    import js',
         '    if variables is not None and not isinstance(variables, dict):',
-        '        raise TypeError("julia(código, variables): las variables van en un diccionario, {nombre: valor}")',
+        '        raise TypeError(texto_codice("variablesDiccionario"))',
         '    r = json.loads(await js.pedirJuliaCodice(str(codigo), json.dumps(a_datos(variables or {}))))',
         '    if r["salida"]:',
         '        print(r["salida"].rstrip("\\n"))',
@@ -263,6 +292,10 @@
         'ESPACIO["julia"] = julia',
         'ESPACIO["ErrorDeJulia"] = ErrorDeJulia',
         'ESPACIO["compartido"] = {}',
+        '# Los mismos con su nombre en INGLÉS (diseno/PLAN_IDIOMAS.md, fase 1, paso 1.5): share, shared, JuliaError',
+        'ESPACIO["share"] = compartir',
+        'ESPACIO["JuliaError"] = ErrorDeJulia',
+        'ESPACIO["shared"] = ESPACIO["compartido"]',
         '',
         'async def uno(codigo):',
         '    COMPARTIDO.clear()',
@@ -293,7 +326,7 @@
         '',
         'async def ejecutar(codigo, consola, base, compartido):',
         '    BASE[0] = base',
-        '    ESPACIO["compartido"] = json.loads(compartido or "{}")',
+        '    ESPACIO["compartido"] = ESPACIO["shared"] = json.loads(compartido or "{}")',
         '    if not consola:',
         '        r = await uno(codigo)',
         '        return json.dumps(r)',
@@ -319,7 +352,7 @@
     function pedirAJulia(w, d) {
         var puente = puentes[d.ejecucion];
         var hecho = puente ? puente(d.codigo, d.variables)
-                           : Promise.reject(new Error('julia(): esta página no puede llamar a Julia'));
+                           : Promise.reject(new Error(t('julia(): esta página no puede llamar a Julia')));
         hecho.then(function (r) {
             if (w === worker) { w.postMessage({respuestaJulia: d.julia, datos: r.datos, salida: r.salida || ''}); }
         }, function (err) {
@@ -328,7 +361,8 @@
     }
     function nuevo() {
         if (worker) { worker.terminate(); }
-        var fuente = '(' + trabajador.toString() + ')(' + JSON.stringify(URL_PYODIDE) + ', ' + JSON.stringify(AYUDANTE) + ')';
+        var fuente = '(' + trabajador.toString() + ')(' + JSON.stringify(URL_PYODIDE) + ', ' + JSON.stringify(AYUDANTE) + ', ' +
+                     JSON.stringify(TEXTOS_WORKER) + ')';
         var url = URL.createObjectURL(new Blob([fuente], {type: 'text/javascript'}));
         worker = new Worker(url, {type: 'module'});     // (Pyodide ya no admite workers clásicos)
         URL.revokeObjectURL(url);
@@ -347,7 +381,7 @@
         };
         worker.onerror = function (e) {
             e.preventDefault();
-            cortarPendientes({error: 'No se ha podido cargar Python (Pyodide) en el navegador: ¿hay conexión? ' + (e.message || '')});
+            cortarPendientes({error: t('No se ha podido cargar Python (Pyodide) en el navegador: ¿hay conexión? {error}', {error: e.message || ''})});
             worker = null;
         };
     }
@@ -373,7 +407,7 @@
                                     compartido: opciones.compartido || {}});
             });
         },
-        reiniciar: function () { nuevo(); cortarPendientes({error: 'Sesión reiniciada'}); return Promise.resolve('py-' + sesion); },
-        detener: function () { nuevo(); cortarPendientes({error: 'Detenido', detenido: true}); return Promise.resolve(); }
+        reiniciar: function () { nuevo(); cortarPendientes({error: t('Sesión reiniciada')}); return Promise.resolve('py-' + sesion); },
+        detener: function () { nuevo(); cortarPendientes({error: t('Detenido'), detenido: true}); return Promise.resolve(); }
     };
 })();

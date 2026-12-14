@@ -17,6 +17,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
     var RAIZ = AQUI + '../';
@@ -63,8 +67,8 @@
         // <div class="licencia-pagina">...</div>: su contenido encabeza el pie, en lugar del habitual
         var propia = document.querySelector('.licencia-pagina');
         if (propia) {
-            pie.innerHTML = propia.innerHTML + ' · Código: <a href="' + RAIZ + 'LICENSE">' + esc(L.licencia_codigo || 'MIT') + '</a> · ' +
-                '<a href="' + RAIZ + 'LICENCIA.md">Detalles y componentes de terceros</a>';
+            pie.innerHTML = propia.innerHTML + ' · ' + t('Código: {licencia}', {licencia: '<a href="' + RAIZ + 'LICENSE">' + esc(L.licencia_codigo || 'MIT') + '</a>'}) + ' · ' +
+                '<a href="' + RAIZ + 'LICENCIA.md">' + t('Detalles y componentes de terceros') + '</a>';
             var markdeep0 = document.querySelector('.markdeepFooter');
             if (markdeep0) { markdeep0.before(pie); } else { document.body.append(pie); }
             return;
@@ -72,8 +76,8 @@
         var derechos = [L.anio, L.autor].filter(Boolean).join(' ');
         var textos = L.licencia_textos_url ? '<a href="' + esc(L.licencia_textos_url) + '" rel="license">' + esc(L.licencia_textos) + '</a>'
                                            : esc(L.licencia_textos || '');
-        pie.innerHTML = (derechos ? '© ' + esc(derechos) + ' · ' : '') + (textos ? 'Textos y figuras propias: ' + textos + ' · ' : '') +
-            'Código: <a href="' + RAIZ + 'LICENSE">' + esc(L.licencia_codigo || 'MIT') + '</a> · <a href="' + RAIZ + 'LICENCIA.md">Detalles y componentes de terceros</a>';
+        pie.innerHTML = (derechos ? '© ' + esc(derechos) + ' · ' : '') + (textos ? t('Textos y figuras propias: {licencia}', {licencia: textos}) + ' · ' : '') +
+            t('Código: {licencia}', {licencia: '<a href="' + RAIZ + 'LICENSE">' + esc(L.licencia_codigo || 'MIT') + '</a>'}) + ' · <a href="' + RAIZ + 'LICENCIA.md">' + t('Detalles y componentes de terceros') + '</a>';
         var markdeep = document.querySelector('.markdeepFooter');
         if (markdeep) { markdeep.before(pie); } else { document.body.append(pie); }
     }
@@ -91,7 +95,7 @@
     /** «Capítulo N» o «Apéndice A» (vacío si la unidad no lleva número). */
     function numeroUnidad(u) {
         if (!u.numero) { return ''; }
-        return /^[0-9]+$/.test(u.numero) ? 'Capítulo ' + u.numero : 'Apéndice ' + u.numero;   // (un apéndice lleva una letra)
+        return /^[0-9]+$/.test(u.numero) ? t('Capítulo {n}', {n: u.numero}) : t('Apéndice {letra}', {letra: u.numero});   // (un apéndice lleva una letra)
     }
 
     /** Encima del título de un capítulo: «Capítulo N · Parte X» («Apéndice A» si lleva letra), tomado del manifiesto (libro.js),
@@ -108,7 +112,10 @@
             if (!u) { return; }
             if (u.numero) {
                 var parte = L.bloques.filter(function (b) { return b.id === u.bloque; })[0];
-                var nombreParte = parte && /^Parte /.test(parte.titulo) ? parte.titulo.split(' · ')[0] : '';
+                // («Parte I · …», o su nombre en el idioma del códice: «Part I · …»)
+                var palabraParte = t('Parte');
+                var esParte = parte && (/^Parte /.test(parte.titulo) || parte.titulo.indexOf(palabraParte + ' ') === 0);
+                var nombreParte = esParte ? parte.titulo.split(' · ')[0] : '';
                 var div = document.createElement('div');
                 div.className = 'capitulo-num';
                 div.textContent = numeroUnidad(u) + (/^[0-9]+$/.test(u.numero) && nombreParte ? ' · ' + nombreParte : '');
@@ -129,7 +136,7 @@
         if (document.querySelector('.cap-nav')) { return; }
         var porId = {};
         L.unidades.forEach(function (x) { porId[x.id] = x; });
-        var portada = {href: RAIZ + 'index.html', titulo: 'Portada del libro', num: ''};
+        var portada = {href: RAIZ + 'index.html', titulo: t('Portada del libro'), num: ''};
         var enlace = function (x) { return x ? {href: RAIZ + x.pagina, titulo: x.titulo, num: numeroUnidad(x)} : null; };
         var conOrden = function (ids, extremo, rotulo) {
             var i = ids.indexOf(u.id);
@@ -148,8 +155,8 @@
             if (ids.indexOf(u.id) < 0) { libro(); return; }
             var corto = curso.corto || C.corto || '';
             marcarQuitadas((curso.sin_detalle || {})[u.id] || [], corto);
-            conOrden(ids, {href: RAIZ + (C.ruta || 'Cursos/' + C.id + '/index.html'), titulo: 'Página del curso ' + corto, num: ''},
-                     'Itinerario de ' + corto);
+            conOrden(ids, {href: RAIZ + (C.ruta || 'Cursos/' + C.id + '/index.html'), titulo: t('Página del curso {curso}', {curso: corto}), num: ''},
+                     t('Itinerario de {curso}', {curso: corto}));
         }).catch(libro);
     }
 
@@ -168,20 +175,21 @@
             a = comparable(a);
             return anclas.some(function (q) { return a === q || a.indexOf(q + '/') === 0; });
         };
-        Array.prototype.forEach.call(document.querySelectorAll('h2 > a.target[name], h3 > a.target[name]'), function (t) {
-            if (anclas.indexOf(comparable(t.getAttribute('name'))) < 0) { return; }
-            var titulo = t.parentElement, seccion = titulo.parentElement;
+        Array.prototype.forEach.call(document.querySelectorAll('h2 > a.target[name], h3 > a.target[name]'), function (ancla) {
+            if (anclas.indexOf(comparable(ancla.getAttribute('name'))) < 0) { return; }
+            var titulo = ancla.parentElement, seccion = titulo.parentElement;
             if (!seccion || seccion.closest('.fuera-del-curso')) { return; }        // (ya va dentro de una quitada)
             seccion.classList.add('fuera-del-curso');
             var aviso = document.createElement('div');
             aviso.className = 'aviso-fuera-del-curso';
-            aviso.textContent = 'No entra en ' + (corto || 'tu curso') + ' · puedes leerla igualmente';
+            aviso.textContent = corto ? t('No entra en {curso} · puedes leerla igualmente', {curso: corto})
+                                   : t('No entra en tu curso · puedes leerla igualmente');
             titulo.after(aviso);
         });
         Array.prototype.forEach.call(document.querySelectorAll('a[href^="#"]'), function (a) {
             if (a.closest('#article h2, #article h3') || !dentro(a.getAttribute('href').slice(1))) { return; }
             a.classList.add('fuera-del-curso-indice');
-            a.title = 'No entra en ' + (corto || 'tu curso');
+            a.title = corto ? t('No entra en {curso}', {curso: corto}) : t('No entra en tu curso');
         });
         window.dispatchEvent(new Event('resize'));       // (las notas al margen, a la altura de su llamada otra vez)
     }
@@ -193,7 +201,7 @@
         var completo = function (x) { return (x.num ? x.num + ' · ' : '') + textoPlano(x.titulo); };   // (el title: sin fórmulas)
         var arriba = document.createElement('nav');
         arriba.className = 'cap-nav cap-nav-arriba';
-        arriba.setAttribute('aria-label', 'Capítulos anterior y siguiente');
+        arriba.setAttribute('aria-label', t('Capítulos anterior y siguiente'));
         arriba.innerHTML = '<span class="ant">' + (ant ? '<a href="' + esc(ant.href) + '" rel="prev" title="' + esc(completo(ant)) +
                                '">‹ ' + esc(ant.titulo) + '</a>' : '') + '</span>' +
                            (rotulo ? '<span class="rot">' + esc(rotulo) + '</span>' : '') +
@@ -202,7 +210,7 @@
         if (titulo) { (document.querySelector('.capitulo-num') || titulo).before(arriba); }
         var abajo = document.createElement('nav');
         abajo.className = 'cap-nav cap-nav-abajo';
-        abajo.setAttribute('aria-label', 'Capítulos anterior y siguiente');
+        abajo.setAttribute('aria-label', t('Capítulos anterior y siguiente'));
         var tarjeta = function (x, clase, flecha) {
             if (!x) { return '<span class="' + clase + ' vacia"></span>'; }
             return '<a class="' + clase + '" href="' + esc(x.href) + '" rel="' + (clase === 'ant' ? 'prev' : 'next') + '">' +
@@ -210,15 +218,15 @@
                    '<span class="tit">' + esc(x.titulo) + '</span></a>';
         };
         abajo.innerHTML = (rotulo ? '<div class="rot">' + esc(rotulo) + '</div>' : '') +
-            '<div class="tarjetas">' + tarjeta(ant, 'ant', '← Anterior') + tarjeta(sig, 'sig', 'Siguiente →') + '</div>';
+            '<div class="tarjetas">' + tarjeta(ant, 'ant', t('← Anterior')) + tarjeta(sig, 'sig', t('Siguiente →')) + '</div>';
         var pie = document.querySelector('.pie-licencia') || document.querySelector('.markdeepFooter');
         if (pie) { pie.before(abajo); } else { document.body.append(abajo); }
         formulasEn([arriba, abajo]);
     }
 
     /** Un título con fórmulas ($\mathcal K(X)$) como texto: sin los $ ni las órdenes de LaTeX (K(X)). */
-    function textoPlano(t) {
-        return String(t).replace(/\$([^$]*)\$/g, function (_, f) { return f.replace(/\\[A-Za-z]+\s*/g, '').replace(/[{}]/g, ''); });
+    function textoPlano(tx) {
+        return String(tx).replace(/\$([^$]*)\$/g, function (_, f) { return f.replace(/\\[A-Za-z]+\s*/g, '').replace(/[{}]/g, ''); });
     }
 
     /** La navegación llega DESPUÉS del primer dibujo de MathJax (carga el manifiesto aparte): sus títulos con fórmulas se
@@ -257,25 +265,25 @@
             cargarScript(RAIZ + 'Cursos/cursos.js').then(function () {
                 if (registro) { dibujarRegistro(registro, window.LIBRO_CURSOS); }
                 if (enlaces) { dibujarEnlaces(enlaces, window.LIBRO_CURSOS); }
-            }).catch(function () { if (registro) { registro.textContent = '(No se ha podido leer el registro de cursos.)'; } });
+            }).catch(function () { if (registro) { registro.textContent = t('(No se ha podido leer el registro de cursos.)'); } });
         }
         var itinerario = document.querySelector('.curso-itinerario[data-curso]');
         if (itinerario) {
             var id = itinerario.dataset.curso;
             Promise.all([cargarScript(RAIZ + 'libro.js'), cargarScript(RAIZ + 'Cursos/' + id + '/curso.js')])
                 .then(function () { dibujarItinerario(itinerario, window.LIBRO_MANIFIESTO, window.LIBRO_CURSO); })
-                .catch(function () { itinerario.textContent = '(No se ha podido leer el itinerario del curso.)'; });
+                .catch(function () { itinerario.textContent = t('(No se ha podido leer el itinerario del curso.)'); });
         }
     }
 
     /** El registro: una tarjeta por curso que usa el libro. */
     function dibujarRegistro(div, R) {
-        if (!R || !R.cursos.length) { div.textContent = 'Todavía no hay cursos registrados.'; return; }
+        if (!R || !R.cursos.length) { div.textContent = t('Todavía no hay cursos registrados.'); return; }
         div.innerHTML = R.cursos.map(function (c) {
             return '<a class="tarjeta curso" href="' + esc(RAIZ + c.pagina) + '"><span class="num">🎓</span>' +
                    '<span class="tit">' + esc(c.titulo) + ' <span class="corto">' + esc(c.corto) + '</span></span>' +
                    '<span class="desc">' + esc(c.titulacion) + ' · ' + esc(c.institucion) + '</span>' +
-                   '<span class="rel">' + esc(c.periodo) + ' · ' + esc(c.estado) + ' · ' + c.unidades + ' capítulos del libro</span></a>';
+                   '<span class="rel">' + esc(c.periodo) + ' · ' + esc(c.estado) + ' · ' + tn(c.unidades, '{n} capítulo del libro', '{n} capítulos del libro') + '</span></a>';
         }).join('');
     }
 
@@ -283,9 +291,9 @@
     function dibujarEnlaces(div, R) {
         var activos = (R && R.cursos || []).filter(function (c) { return c.estado === 'en curso'; });
         if (!activos.length) { return; }
-        div.innerHTML = 'Cursos en marcha: ' + activos.map(function (c) {
+        div.innerHTML = t('Cursos en marcha: {cursos} (itinerario, horarios y evaluación)', {cursos: activos.map(function (c) {
             return '<a href="' + esc(RAIZ + c.pagina) + '">' + esc(c.corto) + '</a>';
-        }).join(' · ') + ' (itinerario, horarios y evaluación)';
+        }).join(' · ')});
     }
 
     /** El itinerario de un curso: sus grupos, cada uno con las tarjetas de sus temas del libro. */
@@ -303,7 +311,7 @@
                         return '<a class="tarjeta" href="' + esc(RAIZ + u.pagina) + '"><span class="num">' + esc(u.numero) +
                                '</span><span class="tit">' + esc(u.titulo) + '</span><span class="desc">' +
                                esc(u.descripcion) + '</span>' +
-                               (sin.length ? '<span class="sin-secciones">Sin: ' + esc(sin.join(' · ')) + '</span>' : '') +
+                               (sin.length ? '<span class="sin-secciones">' + t('Sin: {secciones}', {secciones: esc(sin.join(' · '))}) + '</span>' : '') +
                                '</a>';
                     }).join('') + (g.nota ? '<div class="bloque-nota">' + esc(g.nota) + '</div>' : '') + '</div>';
             }).join('') + '</div>';
@@ -324,20 +332,20 @@
     function dibujarRecomendados(div, catalogo, ids) {
         var porId = {};
         catalogo.forEach(function (it) { porId[it.id] = it; });
-        var sinFormulas = function (t) {
-            return String(t).replace(/\$([^$]*)\$/g, function (m, x) { return x.replace(/\^\*/g, '*').replace(/[\\{}^]/g, ''); });
+        var sinFormulas = function (tx) {
+            return String(tx).replace(/\$([^$]*)\$/g, function (m, x) { return x.replace(/\^\*/g, '*').replace(/[\\{}^]/g, ''); });
         };
         var lista = ids.map(function (id) { return porId[id]; }).filter(Boolean);
         if (!lista.length) { return; }
         var caja = document.createElement('div');
         caja.className = 'itinerarios-recomendados';
-        caja.innerHTML = '<div class="apendices-tit">Itinerarios recomendados <span>cursos cortos montados con el ' +
-            '<a href="' + esc(RAIZ + 'Mapa/index.html') + '">mapa de conceptos</a>: lo necesario, en orden de estudio</span></div>' +
+        caja.innerHTML = '<div class="apendices-tit">' + t('Itinerarios recomendados') + ' <span>' +
+            t('cursos cortos montados con el <a href="{mapa}">mapa de conceptos</a>: lo necesario, en orden de estudio', {mapa: esc(RAIZ + 'Mapa/index.html')}) + '</span></div>' +
             '<div class="apendices">' + lista.map(function (it) {
                 var proyecto = it.grupo === 'proyectos';
                 return '<a class="apendice" href="' + esc(RAIZ + 'Mapa/curso.html#' + it.enlace) + '">' +
                        '<span class="ico">' + (proyecto ? '🛠' : '🧭') + '</span><span class="tit">' + esc(sinFormulas(it.titulo)) + '</span>' +
-                       '<span class="rel">' + (proyecto ? 'antes del proyecto' : 'itinerario') + '</span>' +
+                       '<span class="rel">' + (proyecto ? t('antes del proyecto') : t('itinerario')) + '</span>' +
                        '<span class="desc">' + esc(it.descripcion || '') + '</span></a>';
             }).join('') + '</div>';
         div.appendChild(caja);

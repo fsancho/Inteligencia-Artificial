@@ -38,6 +38,13 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
+    // Los segundos con la coma decimal del idioma (en español, «1,25 s»)
+    var COMA = (1.5).toLocaleString(I18N ? I18N.codigo : 'es').replace(/\d/g, '') || ',';
+    function decimal(x) { return String(x).replace('.', COMA); }
 
     // La carpeta de las librerías del libro (libro.toml, que aplicar.jl escribe en md/tema.js)
     function LIBRERIAS() { return (window.LIBRO && window.LIBRO.librerias) || 'Julia/Librerias'; }
@@ -166,16 +173,20 @@
             .then(function (r) { return r.json(); })
             .then(function (web) {
                 if (!web.paquete || web.paquete <= paquete) { return; }
-                var cerrar = el('button', {type: 'button', class: 'ej-aviso-cerrar', title: 'Cerrar', texto: '×'});
+                var fecha = function (p) {         // «2026-12-10T12:30» → «2026-12-10 a las 12:30»
+                    var i = p.indexOf('T');
+                    return i < 0 ? p : t('{dia} a las {hora}', {dia: p.slice(0, i), hora: p.slice(i + 1)});
+                };
+                var cerrar = el('button', {type: 'button', class: 'ej-aviso-cerrar', title: t('Cerrar'), texto: '×'});
                 var aviso = el('div', {class: 'ej-aviso', role: 'status'}, [
                     cerrar,
-                    el('strong', {texto: 'Hay prácticas nuevas. '}),
-                    document.createTextNode('Las tuyas son del ' + paquete.replace('T', ' a las ') +
-                                            ' y en la web hay unas del ' + web.paquete.replace('T', ' a las ') +
-                                            ': algunos bloques podrían no funcionar. '),
-                    el('a', {href: DESCARGAS + CLAVE_LIBRO() + '-practicas.zip', texto: 'Descarga el paquete nuevo'}),
-                    document.createTextNode(' y sustituye con él tu carpeta ' + CLAVE_LIBRO() + ' (tu trabajo en mis_practicas no se toca; '),
-                    el('a', {href: AQUI + '../Julia/empieza.html#actualizar', texto: 'cómo hacerlo'}),
+                    el('strong', {texto: t('Hay prácticas nuevas. ')}),
+                    document.createTextNode(t('Las tuyas son del {suyas} y en la web hay unas del {web}: algunos bloques podrían no funcionar. ',
+                                              {suyas: fecha(paquete), web: fecha(web.paquete)})),
+                    el('a', {href: DESCARGAS + CLAVE_LIBRO() + '-practicas.zip', texto: t('Descarga el paquete nuevo')}),
+                    document.createTextNode(t(' y sustituye con él tu carpeta {carpeta} (tu trabajo en mis_practicas no se toca; ',
+                                              {carpeta: CLAVE_LIBRO()})),
+                    el('a', {href: AQUI + '../Julia/empieza.html#actualizar', texto: t('cómo hacerlo')}),
                     document.createTextNode(').')]);
                 cerrar.addEventListener('click', function () { aviso.remove(); });
                 document.body.append(aviso);
@@ -204,15 +215,15 @@
      */
     function notaSinServidor(inicio) {
         var nodos = [document.createTextNode(inicio),
-                     el('a', {href: GUIA, texto: 'arranca el servidor del libro'})];
+                     el('a', {href: GUIA, texto: t('arranca el servidor del libro')})];
         if (location.protocol === 'file:') {
             var raiz = AQUI.replace(/md\/$/, '');                               // la carpeta del libro
             var relativa = location.href.split('#')[0].slice(raiz.length);
-            nodos.push(document.createTextNode(' y abre '),
-                       el('a', {href: 'http://127.0.0.1:8100/' + relativa, texto: 'esta página desde él'}),
+            nodos.push(document.createTextNode(t(' y abre ')),
+                       el('a', {href: 'http://127.0.0.1:8100/' + relativa, texto: t('esta página desde él')}),
                        document.createTextNode('.'));
         } else {
-            nodos.push(document.createTextNode(' y recarga la página.'));
+            nodos.push(document.createTextNode(t(' y recarga la página.')));
         }
         return el('div', {class: 'ej-guardado'}, nodos);
     }
@@ -225,7 +236,7 @@
         b.salida.textContent = '';
         if (guardado && (!avisoGuardados || avisoGuardados === b)) {
             avisoGuardados = b;
-            b.salida.append(notaSinServidor('Resultados guardados: para ejecutar y modificar los bloques de esta página, '));
+            b.salida.append(notaSinServidor(t('Resultados guardados: para ejecutar y modificar los bloques de esta página, ')));
         }
         if (r.consola) {                         // bloque en modo consola: una entrada por expresión
             r.consola.forEach(function (e) { mostrarPartes(b.salida, e, true, b.lenguaje); });
@@ -257,7 +268,7 @@
         }
         if (r.salida) { destino.append(el('pre', {class: 'ej-texto', texto: r.salida})); }
         (r.figuras || []).forEach(function (f) {
-            var img = el('img', {class: 'ej-figura', src: 'data:' + f.tipo + ';base64,' + f.datos, alt: 'figura'});
+            var img = el('img', {class: 'ej-figura', src: 'data:' + f.tipo + ';base64,' + f.datos, alt: t('figura')});
             destino.append(img);
             if (f.plotly) { hacerInteractiva(img, f.plotly); }
         });
@@ -265,8 +276,8 @@
         (r.lienzos || []).forEach(function (c) { destino.append(c); });     // el lienzo vivo (bloques de JavaScript)
         if (r.valor) { destino.append(el('pre', {class: 'ej-valor', texto: r.valor})); }
         if (r.compartido && Object.keys(r.compartido).length) {
-            destino.append(el('div', {class: 'ej-compartido', title: 'Lo leen los bloques de otros lenguajes de la página',
-                                      texto: '⇄ comparte ' + Object.keys(r.compartido).join(', ')}));
+            destino.append(el('div', {class: 'ej-compartido', title: t('Lo leen los bloques de otros lenguajes de la página'),
+                                      texto: t('⇄ comparte {nombres}', {nombres: Object.keys(r.compartido).join(', ')})}));
         }
         if (r.error) { destino.append(el('pre', {class: 'ej-error', texto: r.error})); }
     }
@@ -300,7 +311,7 @@
             div.style.height = alto + 'px';
             div.style.maxWidth = ancho + 'px';
             img.replaceWith(div);
-            return Plotly.newPlot(div, fig.data, layout, {responsive: true, displaylogo: false, locale: 'es'});
+            return Plotly.newPlot(div, fig.data, layout, {responsive: true, displaylogo: false, locale: I18N ? I18N.codigo : 'es'});
         }).catch(function () {});                    // sin plotly.js: se queda la imagen
     }
 
@@ -319,7 +330,7 @@
 
     /** Un enlace que lleva a otro bloque de la página (al que se está ejecutando, al que falló...). */
     function enlaceA(b, texto) {
-        var a = el('a', {href: '#', class: 'ej-ir', texto: texto, title: 'Ir a ese bloque'});
+        var a = el('a', {href: '#', class: 'ej-ir', texto: texto, title: t('Ir a ese bloque')});
         a.addEventListener('click', function (e) {
             e.preventDefault();
             b.pre.closest('.ej').scrollIntoView({behavior: 'smooth', block: 'center'});
@@ -337,7 +348,7 @@
         var id = setInterval(function () {
             var s = Math.round((Date.now() - inicio) / 1000);
             if (s < 2) { return; }
-            marca.textContent = ' · ' + s + ' s';
+            marca.textContent = t(' · {s} s', {s: s});
             if (!marca.isConnected) { b.estado.append(marca); }
         }, 1000);
         return function () { clearInterval(id); marca.remove(); b.marcaTiempo = null; };
@@ -367,16 +378,16 @@
             return x.indice > b.indice && x.ejecutable && ejecutados.has(x.indice) && (x.lenguaje === b.lenguaje || comparte);
         });
         siguientes.forEach(function (x) {
-            if (!x.enLote) { marcarDesfasado(x, '⚠ Un bloque anterior se ha vuelto a ejecutar: este resultado puede haber quedado desfasado.'); }
+            if (!x.enLote) { marcarDesfasado(x, t('⚠ Un bloque anterior se ha vuelto a ejecutar: este resultado puede haber quedado desfasado.')); }
         });
         if (!siguientes.length || b.enLote) { return; }
         var n = siguientes.length;
-        var boton = el('button', {type: 'button', class: 'ej-boton', texto: n === 1 ? '▶ Ejecutarlo' : '▶ Ejecutarlos',
-                                  title: 'Volver a ejecutar, en orden, los bloques siguientes que ya se habían ejecutado'});
+        var boton = el('button', {type: 'button', class: 'ej-boton', texto: tn(n, '▶ Ejecutarlo', '▶ Ejecutarlos'),
+                                  title: t('Volver a ejecutar, en orden, los bloques siguientes que ya se habían ejecutado')});
         var aviso = el('div', {class: 'ej-siguientes'}, [
-            document.createTextNode('⤵ ' + (n === 1 ? 'El bloque siguiente, que ya se había ejecutado, puede haber quedado desfasado'
-                                                     : 'Los ' + n + ' bloques siguientes, que ya se habían ejecutado, pueden haber quedado desfasados') +
-                                    ' (no se actualizan solos). '), boton]);
+            document.createTextNode(tn(n, '⤵ El bloque siguiente, que ya se había ejecutado, puede haber quedado desfasado (no se actualizan solos). ',
+                                          '⤵ Los {n} bloques siguientes, que ya se habían ejecutado, pueden haber quedado desfasados (no se actualizan solos). ')),
+            boton]);
         boton.addEventListener('click', function () {
             aviso.remove();
             siguientes.forEach(function (x) {
@@ -389,7 +400,7 @@
         if (b.codigoEjecutado === undefined || !b.salida.childNodes.length) { return; }
         var viejo = b.salida.querySelector(':scope > .ej-desfasado');
         if (codigoDe(b) !== b.codigoEjecutado) {
-            marcarDesfasado(b, '✎ Has cambiado el código: esta salida es la del código de antes (ejecútalo para ver la nueva).');
+            marcarDesfasado(b, t('✎ Has cambiado el código: esta salida es la del código de antes (ejecútalo para ver la nueva).'));
         } else if (viejo && /^✎/.test(viejo.textContent)) {
             marcarDesfasado(b, null);
         }
@@ -399,7 +410,7 @@
     function ejecutarUno(b) {
         marcarDesfasado(b, null);
         b.codigoEjecutado = codigoDe(b);
-        ponerEstado(b, 'ejecutando…', 'ej-ocupado');
+        ponerEstado(b, t('ejecutando…'), 'ej-ocupado');
         b.salida.hidden = false;
         b.salida.classList.add('ej-pendiente');
         return ejecutorDe(b.lenguaje).ejecutar(b)
@@ -410,12 +421,12 @@
                 if (!r.detenido) { ofrecerExplicacion(b, r); }
                 apuntarSesion(b.lenguaje, r.sesion || null);   // (si su ejecutor se ha reiniciado, lo ejecutado ya no está)
                 if (r.detenido) {
-                    ponerEstado(b, '■ detenido', 'ej-mal');
+                    ponerEstado(b, t('■ detenido'), 'ej-mal');
                 } else if (r.error) {
-                    ponerEstado(b, '✗ error', 'ej-mal');
+                    ponerEstado(b, t('✗ error'), 'ej-mal');
                 } else {
                     ejecutados.add(b.indice);
-                    ponerEstado(b, '✓ ' + String(r.segundos).replace('.', ',') + ' s', 'ej-bien');
+                    ponerEstado(b, t('✓ {s} s', {s: decimal(r.segundos)}), 'ej-bien');
                 }
                 if (!r.detenido && !b.sinAvisos) { marcarSiguientes(b, r); }
                 b.enLote = b.sinAvisos = false;
@@ -424,7 +435,7 @@
             .catch(function () {
                 b.enLote = b.sinAvisos = false;
                 b.salida.classList.remove('ej-pendiente');
-                ponerEstado(b, EJECUTORES[b.lenguaje] === 'navegador' ? '✗ no se ha podido ejecutar' : '✗ sin conexión con el servidor', 'ej-mal');
+                ponerEstado(b, EJECUTORES[b.lenguaje] === 'navegador' ? t('✗ no se ha podido ejecutar') : t('✗ sin conexión con el servidor'), 'ej-mal');
                 return false;
             });
     }
@@ -455,7 +466,7 @@
                     return e.ejecutar(codigoDe(b), {consola: b.consola, base: new URL('../' + carpetaDe(l) + '/', AQUI).href, bloque: b.indice,
                                                     compartido: compartido,
                                                     julia: function (codigo, variables) { return llamarJulia(b, codigo, variables); },
-                                                    progreso: function (t) { ponerEstado(b, t, 'ej-ocupado'); }});
+                                                    progreso: function (tx) { ponerEstado(b, tx, 'ej-ocupado'); }});
                 });
             },
             reiniciar: function () { return cargar().then(function (e) { return e.reiniciar(); }); },
@@ -469,8 +480,7 @@
     function llamarJulia(b, codigo, variables) {
         var hecho = colaJulia.then(function () {
             if (!conServidor || lenguajesDelServidor.indexOf('julia') < 0) {
-                throw new Error('julia(): para calcular con Julia hace falta el servidor del códice en marcha ' +
-                                '(julia Julia/Servidor/arrancar.jl); en la web publicada no lo hay');
+                throw new Error(t('julia(): para calcular con Julia hace falta el servidor del códice en marcha (julia Julia/Servidor/arrancar.jl); en la web publicada no lo hay'));
             }
             var previos = bloques.filter(function (x) {
                 return x.indice < b.indice && x.lenguaje === 'julia' && x.ejecutable && !ejecutados.has(x.indice);
@@ -479,7 +489,7 @@
                 // (sin avisos de desfase: los pide un bloque posterior, que es quien va a usar lo que definen)
                 return p.then(function (bien) { x.sinAvisos = true; return bien && ejecutarUno(x); });
             }, Promise.resolve(true)).then(function (bien) {
-                if (!bien) { throw new Error('julia(): ha fallado un bloque de Julia anterior de la página'); }
+                if (!bien) { throw new Error(t('julia(): ha fallado un bloque de Julia anterior de la página')); }
                 return peticion('/api/ejecutar', {pagina: PAGINA, carpeta: carpetaDe('julia'), codigo: codigo, lenguaje: 'julia',
                                                   datos: true, variables: variables || {}});
             }).then(function (r) {
@@ -539,22 +549,23 @@
         var error = r.error, codigo = codigoDe(b);
         if (!error && r.consola) {                 // modo consola: el primer error, con la expresión que lo dio
             var e = r.consola.filter(function (x) { return x.error; })[0];
-            if (e) { error = 'En la expresión: ' + e.codigo + '\n' + e.error; }
+            // (va al modelo, como el resto de lo que le llega, en el idioma del códice)
+            if (e) { error = t('En la expresión: {codigo}', {codigo: e.codigo}) + '\n' + e.error; }
         }
         // (la ayuda de las librerías y las instrucciones de «¿Por qué falla?» son, hoy, de Julia)
         if (b.lenguaje !== 'julia') { return; }
         if (!error || !conAsistente || !window.LibroAsistente || !window.LibroAsistente.pintarRespuesta) { return; }
-        var boton = el('button', {type: 'button', class: 'ej-explicar', texto: '🛟 ¿Por qué falla?'});
+        var boton = el('button', {type: 'button', class: 'ej-explicar', texto: t('🛟 ¿Por qué falla?')});
         var caja = el('div', {class: 'ej-explicacion'}, [boton,
-            el('span', {class: 'ej-explicar-nota', texto: ' lo explica el modelo de tu servidor del libro (tu llm.toml)'})]);
+            el('span', {class: 'ej-explicar-nota', texto: t(' lo explica el modelo de tu servidor del libro (tu llm.toml)')})]);
         b.salida.append(caja);
         boton.addEventListener('click', function () {
             var t0 = Date.now();
             caja.textContent = '';
-            var nota = el('p', {class: 'ej-explicar-nota', texto: 'Pensando en el error… 0 s'});
+            var nota = el('p', {class: 'ej-explicar-nota', texto: t('Pensando en el error… {s} s', {s: 0})});
             caja.append(nota);
             var reloj = setInterval(function () {
-                nota.textContent = 'Pensando en el error… ' + Math.round((Date.now() - t0) / 1000) + ' s';
+                nota.textContent = t('Pensando en el error… {s} s', {s: Math.round((Date.now() - t0) / 1000)});
             }, 1000);
             var ayuda = window.LIBRO_AYUDA ? Promise.resolve() : cargarScript(AQUI + 'ayuda_julia.js');
             ayuda.catch(function () {}).then(function () {
@@ -563,13 +574,13 @@
                     .then(function (j) {
                         clearInterval(reloj);
                         if (j.error) { throw new Error(j.error); }
-                        window.LibroAsistente.pintarRespuesta(caja, j, frag, 'Ayuda de las librerías que cita',
-                            'Explicación de ' + j.modelo + ' (' + String(j.segundos).replace('.', ',') + ' s). ' +
-                            'Puede equivocarse: compruébala antes de cambiar el código.');
+                        window.LibroAsistente.pintarRespuesta(caja, j, frag, t('Ayuda de las librerías que cita'),
+                            t('Explicación de {modelo} ({s} s). Puede equivocarse: compruébala antes de cambiar el código.',
+                              {modelo: j.modelo, s: decimal(j.segundos)}));
                     });
             }).catch(function (e) {
                 clearInterval(reloj);
-                nota.textContent = 'No se ha podido explicar el error: ' + e.message;
+                nota.textContent = t('No se ha podido explicar el error: {mensaje}', {mensaje: e.message});
             });
         });
     }
@@ -598,7 +609,7 @@
         objetivo.ocupado = true;
         objetivo.detener = false;
         botonComoDetener(objetivo, true);
-        ponerEstado(objetivo, 'en espera…', 'ej-ocupado');
+        ponerEstado(objetivo, t('en espera…'), 'ej-ocupado');
         var pararCronometro = cronometro(objetivo);
 
         cola = cola.then(function () {
@@ -616,35 +627,35 @@
                 previos.forEach(function (b, j) {
                     paso = paso.then(function (bien) {
                         if (!bien) {
-                            ponerEstado(b, objetivo.detener ? 'no ejecutado (detenido)' : 'no ejecutado (falló un bloque anterior)', 'ej-mal');
+                            ponerEstado(b, objetivo.detener ? t('no ejecutado (detenido)') : t('no ejecutado (falló un bloque anterior)'), 'ej-mal');
                             return false;
                         }
                         if (objetivo.detener) { return false; }        // "Detener" entre dos bloques
-                        ponerEstado(objetivo, 'ejecutando antes los bloques anteriores: ', 'ej-ocupado',
-                                    [enlaceA(b, (j + 1) + ' de ' + n), document.createTextNode('…')]);
+                        ponerEstado(objetivo, t('ejecutando antes los bloques anteriores: '), 'ej-ocupado',
+                                    [enlaceA(b, t('{i} de {n}', {i: j + 1, n: n})), document.createTextNode('…')]);
                         return ejecutarUno(b).then(function (ok) { if (!ok) { fallido = b; } return ok; });
                     });
                 });
                 // 2. El bloque pedido
                 return paso.then(function (bien) {
-                    if (objetivo.detener) { ponerEstado(objetivo, '■ detenido', 'ej-mal'); return false; }
+                    if (objetivo.detener) { ponerEstado(objetivo, t('■ detenido'), 'ej-mal'); return false; }
                     if (!bien) {
-                        ponerEstado(objetivo, '✗ no ejecutado: falló un bloque anterior (', 'ej-mal',
-                                    [enlaceA(fallido, 'verlo'), document.createTextNode(')')]);
+                        ponerEstado(objetivo, t('✗ no ejecutado: falló un bloque anterior ('), 'ej-mal',
+                                    [enlaceA(fallido, t('verlo')), document.createTextNode(')')]);
                         return false;
                     }
                     return ejecutarUno(objetivo).then(function (ok) {
                         if (ok && n) {
                             objetivo.estado.append(document.createTextNode(
-                                ' (antes, ' + (n === 1 ? '1 bloque anterior' : n + ' bloques anteriores') + ')'));
+                                ' ' + tn(n, '(antes, {n} bloque anterior)', '(antes, {n} bloques anteriores)')));
                         }
                         return ok;
                     });
                 });
             }).catch(function (e) {
                 console.error(e);
-                ponerEstado(objetivo, EJECUTORES[objetivo.lenguaje] === 'navegador' ? '✗ no se ha podido ejecutar'
-                                                                                    : '✗ sin conexión con el servidor', 'ej-mal');
+                ponerEstado(objetivo, EJECUTORES[objetivo.lenguaje] === 'navegador' ? t('✗ no se ha podido ejecutar')
+                                                                                    : t('✗ sin conexión con el servidor'), 'ej-mal');
             }).then(function () {
                 pararCronometro();
                 objetivo.ocupado = false;
@@ -656,9 +667,9 @@
 
     /** Mientras un bloque trabaja, su botón "▶ Ejecutar" pasa a ser "■ Detener". */
     function botonComoDetener(b, si) {
-        b.botonEjecutar.textContent = si ? '■ Detener' : '▶ Ejecutar';
-        b.botonEjecutar.title = si ? 'Cortar la ejecución (se reinicia ' + infoLenguaje(b.lenguaje).nombre +
-                                     ' y la sesión de la página empieza de cero)' : TITULO_EJECUTAR;
+        b.botonEjecutar.textContent = si ? t('■ Detener') : t('▶ Ejecutar');
+        b.botonEjecutar.title = si ? t('Cortar la ejecución (se reinicia {lenguaje} y la sesión de la página empieza de cero)',
+                                       {lenguaje: infoLenguaje(b.lenguaje).nombre}) : TITULO_EJECUTAR;
         b.botonEjecutar.disabled = false;
         b.botonEjecutar.classList.toggle('ej-detener', si);
     }
@@ -671,7 +682,7 @@
         if (!b.ocupado || b.detener) { return; }
         b.detener = true;
         b.botonEjecutar.disabled = true;
-        ponerEstado(b, 'deteniendo…', 'ej-ocupado');
+        ponerEstado(b, t('deteniendo…'), 'ej-ocupado');
         ejecutorDe(b.lenguaje).detener().catch(function () {});
     }
 
@@ -689,7 +700,7 @@
     }
 
     // ── Editar ───────────────────────────────────────────────────────────────────
-    function ajustarAltura(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 4) + 'px'; }
+    function ajustarAltura(ta) { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }
 
     function editar(b) {
         if (!b.editando) {
@@ -700,14 +711,14 @@
             b.editor.hidden = false;
             ajustarAltura(b.editor);
             b.editor.focus();
-            b.botonEditar.textContent = '↶ Original';
-            b.botonEditar.title = 'Volver al código original';
+            b.botonEditar.textContent = t('↶ Original');
+            b.botonEditar.title = t('Volver al código original');
         } else {
             b.editando = false;
             b.pre.hidden = !!(b.consola && b.conResultado);     // en modo consola, el código ya está en la salida
             b.editor.hidden = true;
-            b.botonEditar.textContent = '✎ Editar';
-            b.botonEditar.title = 'Modificar el código';
+            b.botonEditar.textContent = t('✎ Editar');
+            b.botonEditar.title = t('Modificar el código');
         }
         revisarEdicion(b);
     }
@@ -716,14 +727,14 @@
         if (e.key === 'Enter' && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); ejecutar(b.indice); return; }
         if (e.key === 'Tab') {                                   // Tab: 4 espacios (no salta al siguiente control)
             e.preventDefault();
-            var t = b.editor, i = t.selectionStart;
-            t.value = t.value.slice(0, i) + '    ' + t.value.slice(t.selectionEnd);
-            t.selectionStart = t.selectionEnd = i + 4;
+            var ta = b.editor, i = ta.selectionStart;
+            ta.value = ta.value.slice(0, i) + '    ' + ta.value.slice(ta.selectionEnd);
+            ta.selectionStart = ta.selectionEnd = i + 4;
         }
     }
 
     // ── Montar los bloques ───────────────────────────────────────────────────────
-    var TITULO_EJECUTAR = 'Ejecutar (Ctrl+Enter en el editor). Si hace falta, antes se ejecutan los bloques anteriores';
+    var TITULO_EJECUTAR = t('Ejecutar (Ctrl+Enter en el editor). Si hace falta, antes se ejecutan los bloques anteriores');
 
     function boton(texto, titulo, accion) {
         var b = el('button', {type: 'button', class: 'ej-boton', title: titulo, texto: texto});
@@ -749,13 +760,13 @@
             b.editor.hidden = true;
             b.editor.addEventListener('input', function () { ajustarAltura(b.editor); revisarEdicion(b); });
             b.editor.addEventListener('keydown', function (e) { teclasEditor(b, e); });
-            b.botonEditar = boton('✎ Editar', 'Modificar el código', function () { editar(b); });
-            b.botonEjecutar = boton('▶ Ejecutar', TITULO_EJECUTAR,
+            b.botonEditar = boton(t('✎ Editar'), t('Modificar el código'), function () { editar(b); });
+            b.botonEjecutar = boton(t('▶ Ejecutar'), TITULO_EJECUTAR,
                 function () { if (b.ocupado) { detener(b); } else { ejecutar(indice); } });
             var barra = el('div', {class: 'ej-barra'}, [
                 b.botonEjecutar,
                 b.botonEditar,
-                boton('↺ Reiniciar', 'Empezar de cero la sesión de ' + infoLenguaje(lenguaje).nombre + ' de esta página',
+                boton(t('↺ Reiniciar'), t('Empezar de cero la sesión de {lenguaje} de esta página', {lenguaje: infoLenguaje(lenguaje).nombre}),
                       function () { reiniciar(lenguaje); }),
                 b.estado]);
             // En modo consola la salida (que repite el código, tras "julia>") ocupa el sitio del
@@ -822,10 +833,13 @@
                     }
                     if (sinEjecutor) {
                         b.salida.prepend(el('div', {class: 'ej-guardado',
-                            texto: 'Bloque de ' + infoLenguaje(b.lenguaje).nombre + ': este códice todavía no ejecuta ' +
-                                   'este lenguaje' + (b.salida.childNodes.length ? ' (el resultado es el guardado).' : '.')}));
+                            texto: b.salida.childNodes.length
+                                ? t('Bloque de {lenguaje}: este códice todavía no ejecuta este lenguaje (el resultado es el guardado).',
+                                    {lenguaje: infoLenguaje(b.lenguaje).nombre})
+                                : t('Bloque de {lenguaje}: este códice todavía no ejecuta este lenguaje.',
+                                    {lenguaje: infoLenguaje(b.lenguaje).nombre})}));
                     } else if (!(g && g.resultado && normalizar(g.codigo) === b.original)) {
-                        b.salida.append(notaSinServidor('▶ Bloque ejecutable: para probarlo (y modificarlo), '));
+                        b.salida.append(notaSinServidor(t('▶ Bloque ejecutable: para probarlo (y modificarlo), ')));
                     }
                 });
             });

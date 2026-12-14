@@ -19,6 +19,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var RAIZ = new URL('../', document.currentScript.src).href;       // la raíz del libro
     var AQUI = new URL('./', document.currentScript.src).href;        // md/
@@ -154,7 +158,7 @@
                 var p = puntoDeInsercion(ancla);
                 if (!p) { console.warn('autoevaluacion: no encuentro la sección', ancla); return; }
                 var caja = crearCaja(s.preguntas, {
-                    titulo: '¿Lo has entendido?', autor: datos.borrador, desfasada: s.desfasada,
+                    titulo: t('¿Lo has entendido?'), autor: datos.borrador, desfasada: s.desfasada,
                     progreso: progresoDe(carpeta), repaso: function () { return '#' + ancla; }
                 });
                 p.padre.insertBefore(caja, p.antes);
@@ -195,7 +199,7 @@
                 var objetivo = seccion && seccion.querySelector('a.target[name]');
                 var aqui = objetivo ? '#' + objetivo.getAttribute('name') : null;
                 sitio.replaceWith(crearCaja(preguntas, {
-                    titulo: '¿Lo has entendido?', autor: datos.borrador, desfasada: desfasada, progreso: progresoDe(c),
+                    titulo: t('¿Lo has entendido?'), autor: datos.borrador, desfasada: desfasada, progreso: progresoDe(c),
                     repaso: function (q) { return aqui || capitulo(c, deAncla[q.id]); }
                 }));
                 dibujarFormulas(document.querySelectorAll('.autoeval'));
@@ -218,8 +222,8 @@
                 elegidas.sort(function (x, y) { return (orden[x.nivel] || 1) - (orden[y.nivel] || 1); });
                 ponerEstilo();
                 var caja = crearCaja(elegidas.slice(0, MAX_RECUERDO), {
-                    titulo: '¿Lo recuerdas?', mini: true, autor: datos.borrador, progreso: progresoDe(c),
-                    repaso: function (q) { return capitulo(c, deAncla[q.id]); }, textoRepaso: '↗ Repásalo en su capítulo'
+                    titulo: t('¿Lo recuerdas?'), mini: true, autor: datos.borrador, progreso: progresoDe(c),
+                    repaso: function (q) { return capitulo(c, deAncla[q.id]); }, textoRepaso: t('↗ Repásalo en su capítulo')
                 });
                 marca.replaceWith(caja);
                 dibujarFormulas([caja]);
@@ -247,9 +251,9 @@
                 if (!elegidas.length || !contenedor.isConnected) { return elegidas.length; }
                 ponerEstilo();
                 var caja = crearCaja(elegidas.slice(0, max || 3), {
-                    titulo: '¿Lo entiendes?', mini: true, autor: datos.borrador, progreso: progresoDe(c),
+                    titulo: t('¿Lo entiendes?'), mini: true, autor: datos.borrador, progreso: progresoDe(c),
                     repaso: function (q) { return RAIZ + 'Temas/' + c + '/index.html#' + deAncla[q.id]; },
-                    textoRepaso: '↗ Repásalo en su capítulo'
+                    textoRepaso: t('↗ Repásalo en su capítulo')
                 });
                 contenedor.appendChild(caja);
                 caja.addEventListener('toggle', function () { if (caja.open) { dibujarFormulas([caja]); } });
@@ -295,13 +299,13 @@
         var resumen = document.createElement('summary');
         caja.appendChild(resumen);
         if (o.autor && o.desfasada) {
-            caja.appendChild(nodo('<p class="autoeval-autor">⚠ Sección cambiada desde que se generaron: preguntas DESFASADAS.</p>'));
+            caja.appendChild(nodo('<p class="autoeval-autor">' + t('⚠ Sección cambiada desde que se generaron: preguntas DESFASADAS.') + '</p>'));
         }
         function actualizarResumen() {
             var bien = preguntas.filter(function (q) { return progreso[q.id] === true; }).length;
             resumen.innerHTML = '<span class="autoeval-titulo">' + esc(o.titulo) + '</span> ' +
-                '<span class="autoeval-cuenta">' + preguntas.length + ' pregunta' + (preguntas.length > 1 ? 's' : '') +
-                (bien ? ' · ' + (bien === preguntas.length ? '✓ ' + (preguntas.length > 1 ? 'todas acertadas' : 'acertada') : bien + ' acertada' + (bien > 1 ? 's' : '')) : '') +
+                '<span class="autoeval-cuenta">' + tn(preguntas.length, '{n} pregunta', '{n} preguntas') +
+                (bien ? ' · ' + (bien === preguntas.length ? (preguntas.length > 1 ? t('✓ todas acertadas') : t('✓ acertada')) : tn(bien, '{n} acertada', '{n} acertadas')) : '') +
                 '</span>';
         }
         actualizarResumen();
@@ -322,10 +326,10 @@
     }
 
     // Texto con un Markdown mínimo: `código`, **negrita**, *cursiva*, fórmulas $…$ y $$…$$ (para MathJax: \( \), \[ \])
-    function texto(t) {
+    function texto(tx) {
         var guardadas = [];
         function aparte(s) { guardadas.push(s); return '\u0000' + (guardadas.length - 1) + '\u0000'; }
-        var h = String(t || '');
+        var h = String(tx || '');
         h = h.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, function (_, c) { return aparte('<pre class="autoeval-codigo">' + esc(c.replace(/\s+$/, '')) + '</pre>'); });
         h = h.replace(/`([^`\n]+)`/g, function (_, c) { return aparte('<code>' + esc(c) + '</code>'); });
         h = h.replace(/\$\$([\s\S]+?)\$\$/g, function (_, m) { return aparte('\\[' + esc(m) + '\\]'); });
@@ -337,16 +341,22 @@
         }).join('');
     }
 
+    // (el separador decimal del idioma del códice: «,» en español, «.» en inglés)
+    var COMA_DECIMAL = (1.5).toLocaleString(I18N ? I18N.codigo : 'es').indexOf(',') >= 0;
     function numero(s) {
-        var t = String(s).trim().replace(/\s/g, '').replace(',', '.');
-        return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? parseFloat(t) : NaN;
+        var tx = String(s).trim().replace(/\s/g, '');
+        // (con punto decimal, «1,000» o «12,345.6» llevan comas de MILES: se quitan; una coma suelta, «3,14», se toma
+        //  como decimal, por si el lector la usa)
+        if (!COMA_DECIMAL && /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(tx)) { tx = tx.replace(/,/g, ''); }
+        tx = tx.replace(',', '.');
+        return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(tx) ? parseFloat(tx) : NaN;
     }
     function conComa(x) {
-        var s = (Math.round(x * 1e6) / 1e6).toString();
-        return s.replace('.', ',');
+        // (con el separador decimal del idioma del códice: coma en español)
+        return (Math.round(x * 1e6) / 1e6).toLocaleString(I18N ? I18N.codigo : 'es', {maximumFractionDigits: 6, useGrouping: false});
     }
 
-    var ETIQUETAS_ESTADO = {ok: '✔ comprobada', dudosa: '⚠ dudosa', fallo: '✗ fallo'};
+    var ETIQUETAS_ESTADO = {ok: t('✔ comprobada'), dudosa: t('⚠ dudosa'), fallo: t('✗ fallo')};
 
     function pregunta(q, i, repasoHref, textoRepaso, autor, alResponder) {
         var div = document.createElement('div');
@@ -356,8 +366,8 @@
         if (autor) {
             html += '<div class="autoeval-autor">' +
                 '<span class="autoeval-estado ' + esc(q.comprobacion_estado || '') + '">' + esc(ETIQUETAS_ESTADO[q.comprobacion_estado] || q.comprobacion_estado || '') + '</span> ' +
-                (q.revisado ? '<span class="autoeval-revisada">revisada</span> ' : '<span class="autoeval-sin-revisar">sin revisar</span> ') +
-                esc(q.tipo) + (q.nivel ? ' · ' + esc(q.nivel) : '') + (q.reparada ? ' · reparada' : '') +
+                (q.revisado ? '<span class="autoeval-revisada">' + t('revisada') + '</span> ' : '<span class="autoeval-sin-revisar">' + t('sin revisar') + '</span> ') +
+                esc(q.tipo) + (q.nivel ? ' · ' + esc(q.nivel) : '') + (q.reparada ? ' · ' + t('reparada') : '') +
                 (q.conceptos && q.conceptos.length ? ' · ' + esc(q.conceptos.join(', ')) : '') +
                 (q.comprobacion_nota ? '<br>' + esc(q.comprobacion_nota) : '') + '</div>';
         }
@@ -367,32 +377,32 @@
         explicacion.hidden = true;
         var externo = !/^#/.test(repasoHref);
         var repasar = '<p class="autoeval-repasar"><a href="' + esc(repasoHref) + '"' + (externo ? ' target="_blank" rel="noopener"' : '') + '>' +
-            esc(textoRepaso || (externo ? '↗ Repasa la sección en su capítulo' : '↑ Repasa la sección')) + '</a></p>';
+            esc(textoRepaso || (externo ? t('↗ Repasa la sección en su capítulo') : t('↑ Repasa la sección'))) + '</a></p>';
 
         function explicar(acierto, extra) {
             explicacion.innerHTML = '<p class="autoeval-veredicto ' + (acierto ? 'bien' : 'mal') + '">' +
-                (acierto ? '✓ Correcto.' : '✗ No es correcto.') + '</p>' + (extra || '') + texto(q.explicacion) + (acierto ? '' : repasar);
+                (acierto ? t('✓ Correcto.') : t('✗ No es correcto.')) + '</p>' + (extra || '') + texto(q.explicacion) + (acierto ? '' : repasar);
             explicacion.hidden = false;
             dibujarFormulas([explicacion]);
         }
 
         if (q.tipo === 'numerica') {
-            var fila = nodo('<div class="autoeval-numerica"><input type="text" inputmode="decimal" placeholder="Tu respuesta" aria-label="Tu respuesta">' +
-                '<button type="button">Comprobar</button> <button type="button" class="autoeval-ver" hidden>Ver la solución</button></div>');
+            var fila = nodo('<div class="autoeval-numerica"><input type="text" inputmode="decimal" placeholder="' + t('Tu respuesta') + '" aria-label="' + t('Tu respuesta') + '">' +
+                '<button type="button">' + t('Comprobar') + '</button> <button type="button" class="autoeval-ver" hidden>' + t('Ver la solución') + '</button></div>');
             var entrada = fila.querySelector('input'), boton = fila.querySelectorAll('button')[0], ver = fila.querySelectorAll('button')[1];
             var comprobar = function () {
                 var x = numero(entrada.value);
                 if (isNaN(x)) { entrada.classList.add('mal'); return; }
                 var acierto = Math.abs(x - q.respuesta) <= (q.tolerancia || 1e-6) + 1e-12;
                 entrada.classList.toggle('bien', acierto); entrada.classList.toggle('mal', !acierto);
-                if (acierto) { explicar(true, '<p>La respuesta es <strong>' + conComa(q.respuesta) + '</strong>.</p>'); }
+                if (acierto) { explicar(true, '<p>' + t('La respuesta es <strong>{respuesta}</strong>.', {respuesta: conComa(q.respuesta)}) + '</p>'); }
                 else { explicacion.hidden = true; ver.hidden = false; }
                 alResponder(acierto);
             };
             boton.addEventListener('click', comprobar);
             entrada.addEventListener('keydown', function (e) { if (e.key === 'Enter') { comprobar(); } });
             ver.addEventListener('click', function () {
-                explicar(false, '<p>La respuesta es <strong>' + conComa(q.respuesta) + '</strong>.</p>');
+                explicar(false, '<p>' + t('La respuesta es <strong>{respuesta}</strong>.', {respuesta: conComa(q.respuesta)}) + '</p>');
                 ver.hidden = true;
             });
             div.appendChild(fila);

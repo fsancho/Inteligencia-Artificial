@@ -30,6 +30,9 @@ carpeta no existe (una copia del libro sin él), se avisa y se sigue; el libro N
 este falla: se lanza en segundo plano, un vigilante avisa cuando está listo (o de que se ha parado, con su registro) y,
 mientras tanto, las páginas hacen lo que hagan sin él. Su salida va a un registro en la carpeta temporal.
 CODICE_SIN_ACOMPANANTES=1 arranca el libro sin ellos.
+
+Los mensajes, en el idioma del códice: con el `t` de src/idioma.jl, que quien incluye este fichero tiene que haber
+cargado antes (arrancar.jl: `include("src/idioma.jl"); using .Idioma`).
 =#
 import HTTP
 
@@ -59,24 +62,24 @@ Los `[[servidores]]` de libro.toml, comprobados. Uno mal escrito se avisa en `io
 """
 function acompanantes(raiz, configuracion; io = stdout)
     lista = get(configuracion, "servidores", Any[])
-    lista isa AbstractVector || (println(io, "      (libro.toml: «servidores» debe ser una lista de tablas [[servidores]]: no se lanza ninguno)"); return Acompanante[])
+    lista isa AbstractVector || (println(io, "      ", t("(libro.toml: «servidores» debe ser una lista de tablas [[servidores]]: no se lanza ninguno)")); return Acompanante[])
     web = origen_url(dato(configuracion, "web", "url"))
     out = Acompanante[]
     for (k, s) in enumerate(lista)
-        nombre = string(get(s, "nombre", "servidor $k"))
-        problema = !(s isa AbstractDict) ? "no es una tabla" :
-                   !(get(s, "carpeta", nothing) isa AbstractString) ? "falta «carpeta»" :
-                   occursin("..", s["carpeta"]) || isabspath(s["carpeta"]) ? "«carpeta» debe estar dentro del libro" :
-                   !(get(s, "orden", nothing) isa AbstractVector) || isempty(s["orden"]) ? "falta «orden» (una lista: [\"julia\", \"x.jl\"])" :
-                   !(get(s, "salud", nothing) isa AbstractString) || !startswith(s["salud"], "http") ? "falta «salud» (una URL)" :
+        nombre = string(get(s, "nombre", t("servidor {k}"; k)))
+        problema = !(s isa AbstractDict) ? t("no es una tabla") :
+                   !(get(s, "carpeta", nothing) isa AbstractString) ? t("falta «carpeta»") :
+                   occursin("..", s["carpeta"]) || isabspath(s["carpeta"]) ? t("«carpeta» debe estar dentro del libro") :
+                   !(get(s, "orden", nothing) isa AbstractVector) || isempty(s["orden"]) ? t("falta «orden» (una lista: [\"julia\", \"x.jl\"])") :
+                   !(get(s, "salud", nothing) isa AbstractString) || !startswith(s["salud"], "http") ? t("falta «salud» (una URL)") :
                    haskey(s, "puertos") && !(s["puertos"] isa AbstractVector && length(s["puertos"]) == 2 &&
                                              all(p -> p isa Integer, s["puertos"]) && s["puertos"][1] <= s["puertos"][2]) ?
-                       "«puertos» debe ser [primero, último]" :
-                   haskey(s, "puertos") && !occursin("{puerto}", s["salud"]) ? "con «puertos», «salud» debe llevar {puerto}" :
+                       t("«puertos» debe ser [primero, último]") :
+                   haskey(s, "puertos") && !occursin("{puerto}", s["salud"]) ? t("con «puertos», «salud» debe llevar {puerto}") :
                    !haskey(s, "puertos") && occursin("{puerto}", s["salud"] * join(string.(s["orden"]))) ?
-                       "{puerto} solo vale con «puertos»" : ""
+                       t("{puerto} solo vale con «puertos»") : ""
         if !isempty(problema)
-            println(io, "      (libro.toml, servidor «$nombre»: $problema; no se lanza)")
+            println(io, "      ", t("(libro.toml, servidor «{nombre}»: {problema}; no se lanza)"; nombre, problema))
             continue
         end
         entorno = Dict{String, String}(string(c) => replace(string(v), "{web}" => web) for (c, v) in get(s, "entorno", Dict()))
@@ -121,14 +124,14 @@ function donde_lanzar(a::Acompanante)
     if a.puertos === nothing
         p = puerto_url(a.salud)
         responde(a.salud, a.reconocer; espera = 10) && return (:en_marcha, p)
-        p === nothing || puerto_libre(p) || return (:ocupado, "su puerto, el $p, lo usa otro programa (o Windows lo reserva)")
+        p === nothing || puerto_libre(p) || return (:ocupado, t("su puerto, el {puerto}, lo usa otro programa (o Windows lo reserva)"; puerto = p))
         return (:lanzar, p)
     end
     for p in a.puertos
         !puerto_libre(p) && responde(con_puerto(a.salud, p), a.reconocer; espera = 10) && return (:en_marcha, p)
     end
     p = primero_libre(a.puertos)
-    p === nothing && return (:ocupado, "están ocupados todos sus puertos, del $(first(a.puertos)) al $(last(a.puertos))")
+    p === nothing && return (:ocupado, t("están ocupados todos sus puertos, del {primero} al {ultimo}"; primero = first(a.puertos), ultimo = last(a.puertos)))
     return (:lanzar, p)
 end
 
@@ -152,15 +155,15 @@ function lanzar_acompanantes(raiz, configuracion; io = stdout)
         que = isempty(a.descripcion) ? a.nombre : "$(a.nombre) ($(a.descripcion))"
         dir = normpath(joinpath(raiz, a.carpeta))
         if !isdir(dir)
-            println(io, "      $que no se arranca: no está su carpeta ($(a.carpeta)). Las páginas funcionarán sin él.")
+            println(io, "      ", t("{que} no se arranca: no está su carpeta ({carpeta}). Las páginas funcionarán sin él."; que, carpeta = a.carpeta))
             continue
         end
         estado, p = donde_lanzar(a)
         if estado == :en_marcha
-            println(io, "      $que ya está en marcha (puerto $p): se usa ese.")
+            println(io, "      ", t("{que} ya está en marcha (puerto {puerto}): se usa ese."; que, puerto = p))
             continue
         elseif estado == :ocupado
-            println(io, "      ✗ $que no se arranca: $p. Las páginas funcionarán sin él.")
+            println(io, "      ✗ ", t("{que} no se arranca: {motivo}. Las páginas funcionarán sin él."; que, motivo = p))
             a.puertos === nothing || println(io, replace(ayuda_puertos(a.puertos), r"^"m => "        "))
             continue
         end
@@ -172,23 +175,26 @@ function lanzar_acompanantes(raiz, configuracion; io = stdout)
             run(pipeline(Cmd(orden_cmd(a, p); dir, env = merge(Dict{String, String}(ENV), entorno)); stdout = registro, stderr = registro); wait = false)
         catch e
             close(registro)
-            println(io, "      $que no se ha podido lanzar: ", sprint(showerror, e))
+            println(io, "      ", t("{que} no se ha podido lanzar: {error}"; que, error = sprint(showerror, e)))
             continue
         end
-        println(io, "      $que: arrancando en segundo plano en el puerto $p (la primera vez puede tardar varios minutos; registro: $fichero)")
+        println(io, "      ", t("{que}: arrancando en segundo plano en el puerto {puerto} (la primera vez puede tardar varios minutos; registro: {fichero})";
+                              que, puerto = p, fichero))
         push!(lanzados, Lanzado(a, proceso, registro))
         t0 = time()
         @async begin                   # el vigilante: solo avisa, nunca para el libro
             while true
                 sleep(2)
                 if responde(salud, a.reconocer)
-                    println(io, "      ✓ $(a.nombre) listo en el puerto $p (", round(Int, time() - t0), " s).")
+                    println(io, "      ✓ ", t("{nombre} listo en el puerto {puerto} ({s} s)."; nombre = a.nombre, puerto = p, s = round(Int, time() - t0)))
                     break
                 elseif !process_running(proceso)
-                    println(io, "      ✗ $(a.nombre) se ha parado (código $(proceso.exitcode)): mira su registro, $fichero. El libro sigue sin él.")
+                    println(io, "      ✗ ", t("{nombre} se ha parado (código {codigo}): mira su registro, {fichero}. El libro sigue sin él.";
+                                      nombre = a.nombre, codigo = proceso.exitcode, fichero))
                     break
                 elseif time() - t0 > a.espera
-                    println(io, "      ✗ $(a.nombre) no responde tras $(round(Int, a.espera)) s: mira su registro, $fichero. El libro sigue sin él.")
+                    println(io, "      ✗ ", t("{nombre} no responde tras {s} s: mira su registro, {fichero}. El libro sigue sin él.";
+                                      nombre = a.nombre, s = round(Int, a.espera), fichero))
                     break
                 end
             end
@@ -201,7 +207,7 @@ end
 function cerrar_acompanantes(lanzados; io = stdout)
     # (se puede llamar dos veces: al parar y, por si el arranque falló, al salir de Julia)
     for l in lanzados
-        process_running(l.proceso) && (println(io, "Parando $(l.acompanante.nombre)…"); kill(l.proceso))
+        process_running(l.proceso) && (println(io, t("Parando {nombre}…"; nombre = l.acompanante.nombre)); kill(l.proceso))
         try wait(l.proceso) catch end
         close(l.registro)
     end

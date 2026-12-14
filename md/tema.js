@@ -5,7 +5,8 @@
 //   <meta charset="utf-8" lang="es"><script src="../../md/tema.js" markdeep="2"></script><plaintext>
 //
 // Qué hace:
-//   - carga md/markdeep-plus.js (numeración automática, referencias, pestañas)
+//   - carga md/idioma.js (los textos del sistema en el idioma del códice) y md/markdeep-plus.js (numeración
+//     automática, referencias, pestañas)
 //     ANTES que markdeep, para que pueda preprocesar el texto;
 //   - carga md/servidor.js (dónde está el servidor del códice del lector) y md/ejecutable.js (bloques de Julia
 //     ejecutables con ese servidor);
@@ -17,6 +18,10 @@
 //   - carga md/markdeep2.min.js (copia local de Markdeep 2.01).
 // =====================================================================
 
+// idioma.js, el PRIMERO: los textos del sistema en el idioma del códice (t(), CODICE_IDIOMA; y su catálogo,
+// md/idiomas/<código>.js), que usan todos los demás
+document.write('<script src="' +
+    document.currentScript.src.replace(/[^/]*$/, 'idioma.js') + '"><\/script>');
 // markdeep-plus.js se carga de forma síncrona: así registra su preprocesado
 // antes de que markdeep2.min.js (que se carga después, abajo) lea el documento.
 document.write('<script src="' +
@@ -72,7 +77,7 @@ if (!PAGINA_DEL_SISTEMA) {
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea
 // «Aplicar la configuración del libro» (herramientas/configuracion/aplicar.jl).
-var LIBRO = {titulo: 'Inteligencia Artificial en Julia', librerias: 'Julia/IALib', clave: 'IAJulia', autor: 'Fernando Sancho Caparrini', anio: '2026', licencia_textos: 'CC BY-NC-SA 4.0', licencia_textos_url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es', licencia_codigo: 'MIT', web: 'https://fsancho.github.io/Inteligencia-Artificial/', asistente: 'un códice universitario de Inteligencia Artificial, desde la lógica, la búsqueda y el razonamiento probabilístico hasta el aprendizaje automático, las redes neuronales y los agentes (también los basados en modelos de lenguaje), con librerías propias en Julia que implementan cada técnica', lectores: 'Sus lectores son estudiantes universitarios de Informática; muchos ven Julia por primera vez.', estilos: ['md/libro/crono.css']};
+var LIBRO = {titulo: 'Inteligencia Artificial en Julia', librerias: 'Julia/IALib', clave: 'IAJulia', idioma: 'es', autor: 'Fernando Sancho Caparrini', anio: '2026', licencia_textos: 'CC BY-NC-SA 4.0', licencia_textos_url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es', licencia_codigo: 'MIT', web: 'https://fsancho.github.io/Inteligencia-Artificial/', asistente: 'un códice universitario de Inteligencia Artificial, desde la lógica, la búsqueda y el razonamiento probabilístico hasta el aprendizaje automático, las redes neuronales y los agentes (también los basados en modelos de lenguaje), con librerías propias en Julia que implementan cada técnica', lectores: 'Sus lectores son estudiantes universitarios de Informática; muchos ven Julia por primera vez.', estilos: ['md/libro/crono.css']};
 window.LIBRO = LIBRO;
 // LENGUAJES DE CÓDIGO propios de un libro (los bloques «~~~~ milenguaje» con color): un script propio (abajo) añade
 //     (window.lenguajesCodigo ||= []).push({nombre: 'milenguaje', definicion: function (hljs) { return {…}; }});

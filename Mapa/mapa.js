@@ -15,23 +15,29 @@
  */
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
+    // (los textos fijos de index.html, data-t, YA: antes de conectar los controles, que traducirlos después los rehace)
+    if (I18N) { I18N.traducirPagina(); }
 
     const TIPOS_POR_DEFECTO = {
-        definicion: { nombre: 'Definición', forma: 'ellipse' },
-        teorema:    { nombre: 'Teorema', forma: 'diamond' },
+        definicion: { nombre: t('Definición'), forma: 'ellipse' },
+        teorema:    { nombre: t('Teorema'), forma: 'diamond' },
         // (la familia del teorema, como los bloques !!!lema, !!!proposicion y !!!corolario de las páginas)
-        proposicion: { nombre: 'Proposición', forma: 'round-diamond' },
-        lema:       { nombre: 'Lema', forma: 'rhomboid' },
-        corolario:  { nombre: 'Corolario', forma: 'pentagon' },
-        ejemplo:    { nombre: 'Ejemplo', forma: 'star' },
-        algoritmo:  { nombre: 'Algoritmo', forma: 'round-rectangle' },
-        tecnica:    { nombre: 'Técnica', forma: 'round-tag' },
-        modelo:     { nombre: 'Modelo', forma: 'barrel' },
-        problema:   { nombre: 'Problema', forma: 'hexagon' },
-        propiedad:  { nombre: 'Propiedad', forma: 'triangle' },
-        metrica:    { nombre: 'Métrica', forma: 'vee' },
-        idea:       { nombre: 'Idea', forma: 'round-octagon' },
-        herramienta: { nombre: 'Herramienta', forma: 'concave-hexagon' }
+        proposicion: { nombre: t('Proposición'), forma: 'round-diamond' },
+        lema:       { nombre: t('Lema'), forma: 'rhomboid' },
+        corolario:  { nombre: t('Corolario'), forma: 'pentagon' },
+        ejemplo:    { nombre: t('Ejemplo'), forma: 'star' },
+        algoritmo:  { nombre: t('Algoritmo'), forma: 'round-rectangle' },
+        tecnica:    { nombre: t('Técnica'), forma: 'round-tag' },
+        modelo:     { nombre: t('Modelo'), forma: 'barrel' },
+        problema:   { nombre: t('Problema'), forma: 'hexagon' },
+        propiedad:  { nombre: t('Propiedad'), forma: 'triangle' },
+        metrica:    { nombre: t('Métrica'), forma: 'vee' },
+        idea:       { nombre: t('Idea'), forma: 'round-octagon' },
+        herramienta: { nombre: t('Herramienta'), forma: 'concave-hexagon' }
     };
 
     const $ = id => document.getElementById(id);
@@ -69,15 +75,15 @@
         : fetch(FICHERO).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); });
     cargar
         .then(iniciar)
-        .catch(e => { $('lienzo').innerHTML = '<p style="padding:2em">No se ha podido leer <code>' + FICHERO + '</code>: ' + e.message + '</p>'; });
+        .catch(e => { $('lienzo').innerHTML = '<p style="padding:2em">' + t('No se ha podido leer <code>{fichero}</code>: {error}', { fichero: FICHERO, error: e.message }) + '</p>'; });
 
     function iniciar(d) {
         datos = d;
         datos.tipos = Object.assign({}, TIPOS_POR_DEFECTO, datos.tipos || {});
         datos.curso = datos.curso || {};
         datos.curso.base = datos.curso.base || '';
-        document.title = 'Mapa de conceptos · ' + (datos.curso.titulo || '');
-        $('titulo').textContent = 'Mapa de conceptos';
+        document.title = t('Mapa de conceptos · {titulo}', { titulo: datos.curso.titulo || '' });
+        $('titulo').textContent = t('Mapa de conceptos');
         $('subtitulo').textContent = datos.curso.titulo || '';
 
         datos.unidades.sort((a, b) => a.orden - b.orden);
@@ -134,10 +140,10 @@
     const formula = f => '<span class="tex">\\(' + escapar(f) + '\\)</span>';
     // Un texto con fórmulas (nombres de unidades, de secciones…): escapado, y las fórmulas para MathJax
     function tex(texto) {
-        return trozosTex(texto).map(t => t.tex ? formula(t.s) : escapar(t.s)).join('');
+        return trozosTex(texto).map(tr => tr.tex ? formula(tr.s) : escapar(tr.s)).join('');
     }
     function formatear(texto) {
-        return trozosTex(texto).map(t => t.tex ? formula(t.s) : formatearTeclado(t.s)).join('');
+        return trozosTex(texto).map(tr => tr.tex ? formula(tr.s) : formatearTeclado(tr.s)).join('');
     }
     function formatearTeclado(texto) {
         let h = escapar(texto).replace(SUB, (m, antes, base, ind) =>
@@ -301,7 +307,7 @@
     }
     // Un texto con fórmulas, en texto plano (las etiquetas del grafo, los títulos de las ventanas)
     function enUnicode(texto) {
-        return trozosTex(texto).map(t => t.tex ? texUnicode(t.s).trim() : t.s).join('');
+        return trozosTex(texto).map(tr => tr.tex ? texUnicode(tr.s).trim() : tr.s).join('');
     }
     function enlaceSeccion(lugar) {
         const u = unidadPorId[lugar.unidad];
@@ -360,11 +366,11 @@
             cont.appendChild(div);
         });
         const usados = new Set(datos.conceptos.map(c => c.tipo));
-        $('leyenda').innerHTML = Object.entries(datos.tipos).filter(([t]) => usados.has(t))
-            .map(([t, v]) => '<span>' + iconoForma(v.forma) + escapar(v.nombre) + '</span>').join('');
+        $('leyenda').innerHTML = Object.entries(datos.tipos).filter(([tp]) => usados.has(tp))
+            .map(([tp, v]) => '<span>' + iconoForma(v.forma) + escapar(v.nombre) + '</span>').join('');
         // Filtro de tipos para la exploración: una casilla por tipo usado
-        $('tipos-explorar').innerHTML = Object.entries(datos.tipos).filter(([t]) => usados.has(t))
-            .map(([t, v]) => '<label><input type="checkbox" checked data-tipo="' + escapar(t) + '">' + iconoForma(v.forma) + escapar(v.nombre) + '</label>').join('');
+        $('tipos-explorar').innerHTML = Object.entries(datos.tipos).filter(([tp]) => usados.has(tp))
+            .map(([tp, v]) => '<label><input type="checkbox" checked data-tipo="' + escapar(tp) + '">' + iconoForma(v.forma) + escapar(v.nombre) + '</label>').join('');
     }
     function iconoForma(forma) {
         const formas = {
@@ -532,7 +538,8 @@
     function filtrarUnidades(conDisposicion) {
         const activas = new Set([...document.querySelectorAll('#unidades input:checked')].map(i => i.dataset.unidad));
         const total = document.querySelectorAll('#unidades input').length;
-        $('unidades-cuenta').textContent = activas.size === total ? '· todas (' + total + ')' : '· ' + activas.size + ' de ' + total;
+        $('unidades-cuenta').textContent = activas.size === total ? t('· todas ({total})', { total })
+            : t('· {n} de {total}', { n: activas.size, total });
         cy.nodes().forEach(n => {
             const u = n.data('esUnidad') ? n.id().slice(2) : n.data('unidad');
             n.toggleClass('oculto', !activas.has(u) || (!!n.data('esUnidad') && vista !== 'unidades'));   // (siempre un booleano: con undefined, toggleClass alterna)
@@ -547,7 +554,9 @@
         const n = cy.nodes('[!esUnidad]').filter(x => !x.hasClass('oculto')).length;
         const a = cy.edges().filter(x => !x.hasClass('oculto')).length;
         const adelante = cy.edges('[?adelante]').filter(x => !x.hasClass('oculto')).length;
-        $('estado').textContent = n + ' conceptos · ' + a + ' dependencias' + (adelante ? ' · ' + adelante + ' hacia delante (rojas)' : '');
+        $('estado').textContent = adelante
+            ? t('{n} conceptos · {a} dependencias · {r} hacia delante (rojas)', { n, a, r: adelante })
+            : t('{n} conceptos · {a} dependencias', { n, a });
     }
 
     // ------------------------------------------------------------------ selección
@@ -563,9 +572,9 @@
                 else n.addClass('apagado');
             });
             cy.edges().forEach(e => {
-                const s = e.source().id(), t = e.target().id();
-                if ((antes.has(t) || t === id) && antes.has(s)) e.addClass('antes');
-                else if ((despues.has(s) || s === id) && despues.has(t)) e.addClass('despues');
+                const s = e.source().id(), tg = e.target().id();
+                if ((antes.has(tg) || tg === id) && antes.has(s)) e.addClass('antes');
+                else if ((despues.has(s) || s === id) && despues.has(tg)) e.addClass('despues');
                 else e.addClass('apagado');
             });
         });
@@ -692,8 +701,9 @@
         cy.nodes('.enfoque').layout({ name: 'preset', positions: n => pos[n.id()], animate: true,
             animationDuration: 550, animationEasing: 'ease-in-out-cubic', fit: true, padding: 60 }).run();
         const p = profundidad();
-        $('estado').textContent = 'Enfoque' + (p === Infinity ? '' : ' a ' + p + (p === 1 ? ' nivel' : ' niveles')) + ': ' +
-            antes.size + ' requisitos (encima) · ' + despues.size + ' lo necesitan (debajo)';
+        $('estado').textContent = t('{enfoque}: {antes} requisitos (encima) · {despues} lo necesitan (debajo)', {
+            enfoque: p === Infinity ? t('Enfoque') : tn(p, 'Enfoque a {n} nivel', 'Enfoque a {n} niveles'),
+            antes: antes.size, despues: despues.size });
         actualizarBarra();
     }
 
@@ -811,8 +821,9 @@
             animationDuration: 450, animationEasing: 'ease-in-out-cubic', fit: true, padding: 70 });
         disposicionExploracion.run();
         if (nodos.length === 1) cy.zoom(Math.min(cy.zoom(), 1.4));
-        $('estado').textContent = 'Explorando: ' + explorados.size + (explorados.size === 1 ? ' concepto' : ' conceptos') +
-            ' · ▲ requisitos y ▼ lo que lo necesita, por abrir (doble clic o el panel de la derecha)';
+        $('estado').textContent = tn(explorados.size,
+            'Explorando: {n} concepto · ▲ requisitos y ▼ lo que lo necesita, por abrir (doble clic o el panel de la derecha)',
+            'Explorando: {n} conceptos · ▲ requisitos y ▼ lo que lo necesita, por abrir (doble clic o el panel de la derecha)');
         actualizarBarra();
         guardarEnlaceExploracion();
     }
@@ -847,7 +858,7 @@
         if (raiz === id) raiz = [...explorados][0];
         seleccionado = null;
         dibujarExploracion();
-        $('detalle').innerHTML = '<p class="vacio">Pulsa un concepto para ver sus detalles y abrir sus relaciones.</p>';
+        $('detalle').innerHTML = '<p class="vacio">' + t('Pulsa un concepto para ver sus detalles y abrir sus relaciones.') + '</p>';
     }
     // La exploración se guarda en el enlace de la página (#x=ids&c=seleccionado): se puede recargar o compartir
     function guardarEnlaceExploracion() {
@@ -899,8 +910,8 @@
             animationDuration: 450, animationEasing: 'ease-in-out-cubic', fit: true, padding: 60 });
         disposicionExploracion.run();
         const nc = orden.filter(id => clase[id] === 'completo').length;
-        $('estado').textContent = 'Itinerario: ' + orden.length + ' conceptos en orden de estudio · ' + nc +
-            ' completos (borde marcado) · ' + (orden.length - nc) + ' en resumen (claros, discontinuos)';
+        $('estado').textContent = t('Itinerario: {n} conceptos en orden de estudio · {c} completos (borde marcado) · {r} en resumen (claros, discontinuos)',
+            { n: orden.length, c: nc, r: orden.length - nc });
         actualizarBarra();
     }
 
@@ -913,9 +924,9 @@
         barra.hidden = !(enfocado || explorando);
         $('anterior').hidden = !(enfocado && !explorando && !viendoItinerario && pasosAtras > 0);
         const actual = seleccionado && porId[seleccionado] ? enUnicode(porId[seleccionado].nombre) : '';
-        $('barra-texto').textContent = viendoItinerario ? 'Itinerario como grafo, en orden de estudio'
-            : explorando ? 'Explorando desde «' + (raiz ? enUnicode(porId[raiz].nombre) : '') + '»'
-            : enfocado && actual ? 'Enfoque: «' + actual + '»' : '';
+        $('barra-texto').textContent = viendoItinerario ? t('Itinerario como grafo, en orden de estudio')
+            : explorando ? t('Explorando desde «{nombre}»', { nombre: raiz ? enUnicode(porId[raiz].nombre) : '' })
+            : enfocado && actual ? t('Enfoque: «{nombre}»', { nombre: actual }) : '';
     }
     function volverAlMapa() {
         explorados = new Set();
@@ -1004,7 +1015,7 @@
         $('ir-detalle').hidden = true;
         if (enfocado) { explorando = false; viendoItinerario = false; aplicarVista(); }
         cy.elements().removeClass('foco antes despues apagado encontrado');
-        $('detalle').innerHTML = '<p class="vacio">Pulsa un concepto del mapa (o búscalo) para ver sus detalles.</p>';
+        $('detalle').innerHTML = '<p class="vacio">' + t('Pulsa un concepto del mapa (o búscalo) para ver sus detalles.') + '</p>';
         history.replaceState(null, '', location.pathname + location.search);
         marcarRuta();
         actualizarBarra();
@@ -1014,7 +1025,7 @@
         seleccionado = null;
         cy.nodes().removeClass('foco');
         $('ir-detalle').hidden = true;
-        $('detalle').innerHTML = '<p class="vacio">Pulsa un concepto para ver sus detalles y abrir sus relaciones.</p>';
+        $('detalle').innerHTML = '<p class="vacio">' + t('Pulsa un concepto para ver sus detalles y abrir sus relaciones.') + '</p>';
         guardarEnlaceExploracion();
     }
 
@@ -1030,28 +1041,28 @@
             const b = (acc, texto, n, titulo) => '<button class="boton-ligero" data-acc="' + acc + '"' + (n === 0 ? ' disabled' : '') +
                 ' title="' + titulo + '">' + texto + (n !== null ? ' <span class="cuenta">' + n + '</span>' : '') + '</button>';
             h += '<div class="explorar-barra">' +
-                b('req', '▲ Requisitos', req.length, 'Abrir sus requisitos directos (de los tipos y unidades elegidos)') +
-                b('dep', '▼ Lo necesitan', dep.length, 'Abrir los conceptos que lo tienen como requisito (de los tipos y unidades elegidos)') +
-                b('cadena', '▲▲ Toda la cadena', cadena, 'Abrir TODOS sus requisitos, directos e indirectos (sin filtros): lo que hay que saber antes') +
-                b('plegar', 'Plegar', hojas, 'Quitar los conceptos abiertos que solo cuelgan de este') +
-                b('quitar', 'Quitar', explorados.size > 1 ? null : 0, 'Quitar este concepto de la exploración') +
-                (id !== raiz ? b('empezar', 'Empezar aquí', null, 'Empezar una exploración nueva solo con este concepto') : '') +
+                b('req', t('▲ Requisitos'), req.length, t('Abrir sus requisitos directos (de los tipos y unidades elegidos)')) +
+                b('dep', t('▼ Lo necesitan'), dep.length, t('Abrir los conceptos que lo tienen como requisito (de los tipos y unidades elegidos)')) +
+                b('cadena', t('▲▲ Toda la cadena'), cadena, t('Abrir TODOS sus requisitos, directos e indirectos (sin filtros): lo que hay que saber antes')) +
+                b('plegar', t('Plegar'), hojas, t('Quitar los conceptos abiertos que solo cuelgan de este')) +
+                b('quitar', t('Quitar'), explorados.size > 1 ? null : 0, t('Quitar este concepto de la exploración')) +
+                (id !== raiz ? b('empezar', t('Empezar aquí'), null, t('Empezar una exploración nueva solo con este concepto')) : '') +
                 '</div>';
         }
         h += '<h2>' + formatear(c.nombre) + '</h2>';
         h += '<div class="etiquetas"><span class="tipo">' + escapar(tipo) + '</span>' + tex(nombreUnidad(c.unidad)) + '</div>';
-        if (c.alias && c.alias.length) h += '<div class="etiquetas">También: ' + c.alias.map(formatear).join(', ') + '</div>';
+        if (c.alias && c.alias.length) h += '<div class="etiquetas">' + t('También: {alias}', { alias: c.alias.map(formatear).join(', ') }) + '</div>';
         h += '<div class="descripcion">' + formatear(c.descripcion) + '</div>';
 
         if (c.definido_en) {
-            h += '<h3>Dónde se explica</h3><ul><li><a href="' + enlaceSeccion(c.definido_en) + '" target="_blank">' +
+            h += '<h3>' + t('Dónde se explica') + '</h3><ul><li><a href="' + enlaceSeccion(c.definido_en) + '" target="_blank">' +
                 tex(nombreUnidad(c.definido_en.unidad)) + (c.definido_en.seccion ? ' › ' + tex(c.definido_en.seccion) : '') + '</a></li></ul>';
             // Las referencias que cita esa sección (opcional: fuentes.js, window.MAPA_FUENTES; en el libro lo escribe
             // herramientas/bibliografia/fuentes_mapa.py)
             const F = window.MAPA_FUENTES;
             const ids = F && F.conceptos && F.conceptos[c.id] || [];
             if (ids.length) {
-                h += '<h3>Fuentes</h3><ul class="fuentes">' + ids.filter(i => F.referencias[i]).map(i => {
+                h += '<h3>' + t('Fuentes') + '</h3><ul class="fuentes">' + ids.filter(i => F.referencias[i]).map(i => {
                     const r = F.referencias[i];
                     return '<li>' + (r.url ? '<a href="' + escapar(r.url) + '" target="_blank">' + escapar(r.corto) + '</a>' : escapar(r.corto)) +
                         ' <span class="rol">' + tex(r.titulo) + '</span></li>';
@@ -1067,29 +1078,29 @@
         // Las listas, en cajas plegables con su número (seccionPlegable): debajo de los botones, para que lo esencial
         // (descripción, dónde se explica y las acciones) se vea sin desplazarse
         const reqs = requisitosDe(id);
-        let listas = seccionPlegable('necesita', 'Necesita', reqs.length, reqs.length ? '<ul>' + reqs.map(r => '<li>' + enlaceConcepto(r.id) +
-            (r.fuerza === 'recomendable' ? ' <span class="rol">(recomendable)</span>' : '') +
-            (esAdelante(r.id, id) ? ' <span class="adelante">⏭ unidad posterior</span>' : '') +
+        let listas = seccionPlegable('necesita', t('Necesita'), reqs.length, reqs.length ? '<ul>' + reqs.map(r => '<li>' + enlaceConcepto(r.id) +
+            (r.fuerza === 'recomendable' ? ' <span class="rol">' + t('(recomendable)') + '</span>' : '') +
+            (esAdelante(r.id, id) ? ' <span class="adelante">' + t('⏭ unidad posterior') + '</span>' : '') +
             (r.por_que ? '<span class="porque">' + formatear(r.por_que) + '</span>' : '') + '</li>').join('') + '</ul>'
-            : '<p class="rol">Ningún requisito dentro del mapa.</p>');
+            : '<p class="rol">' + t('Ningún requisito dentro del mapa.') + '</p>');
         const deps = dependientes[id];
-        listas += seccionPlegable('necesitan', 'Lo necesitan', deps.length, deps.length ? '<ul>' + deps.map(d => '<li>' + enlaceConcepto(d) + ' <span class="rol">' + tex(nombreUnidad(porId[d].unidad)) + '</span></li>').join('') + '</ul>'
-            : '<p class="rol">Ningún concepto del mapa depende de él.</p>');
+        listas += seccionPlegable('necesitan', t('Lo necesitan'), deps.length, deps.length ? '<ul>' + deps.map(d => '<li>' + enlaceConcepto(d) + ' <span class="rol">' + tex(nombreUnidad(porId[d].unidad)) + '</span></li>').join('') + '</ul>'
+            : '<p class="rol">' + t('Ningún concepto del mapa depende de él.') + '</p>');
         if (c.aparece_en && c.aparece_en.length) {
-            listas += seccionPlegable('aparece', 'Dónde aparece también', c.aparece_en.length, '<ul>' + c.aparece_en.map(a => '<li><a href="' + enlaceSeccion(a) + '" target="_blank">' +
+            listas += seccionPlegable('aparece', t('Dónde aparece también'), c.aparece_en.length, '<ul>' + c.aparece_en.map(a => '<li><a href="' + enlaceSeccion(a) + '" target="_blank">' +
                 tex(nombreUnidad(a.unidad)) + (a.seccion ? ' › ' + tex(a.seccion) : '') + '</a>' +
                 (a.rol ? ' <span class="rol">(' + escapar(a.rol) + ')</span>' : '') + '</li>').join('') + '</ul>');
         }
         if (c.codigo && c.codigo.length) {
-            listas += seccionPlegable('codigo', 'Código', c.codigo.length, '<ul>' + c.codigo.map(k => '<li><code>' + escapar(k) + '</code></li>').join('') + '</ul>');
+            listas += seccionPlegable('codigo', t('Código'), c.codigo.length, '<ul>' + c.codigo.map(k => '<li><code>' + escapar(k) + '</code></li>').join('') + '</ul>');
         }
         const enRuta = objetivos.includes(id);
         h += listas;
         // Las acciones, en una barra fija abajo (separadas de la información)
         h += '<div class="barra-acciones"><button class="boton-accion principal" id="boton-itinerario">' +
-            (enRuta ? '− Quitar del itinerario' : '＋ Añadir al itinerario') + '</button>' +
-            '<button class="boton-accion" id="boton-enlace" title="Copiar un enlace a este concepto">🔗 Copiar enlace</button>' +
-            (explorando ? '' : '<button class="boton-accion" id="boton-explorar" title="Pasar al modo «Explorar paso a paso» empezando por este concepto">Explorar desde aquí</button>') +
+            (enRuta ? t('− Quitar del itinerario') : t('＋ Añadir al itinerario')) + '</button>' +
+            '<button class="boton-accion" id="boton-enlace" title="' + t('Copiar un enlace a este concepto') + '">' + t('🔗 Copiar enlace') + '</button>' +
+            (explorando ? '' : '<button class="boton-accion" id="boton-explorar" title="' + t('Pasar al modo «Explorar paso a paso» empezando por este concepto') + '">' + t('Explorar desde aquí') + '</button>') +
             '</div>';
         $('detalle').innerHTML = h;
         recordarPlegables($('detalle'));
@@ -1098,8 +1109,8 @@
             const hueco = $('autoeval-ficha');
             window.LibroAutoevaluacion.ponerConcepto(hueco, u && u.pagina, c.id, 3).then(n => {
                 if (!n) hueco.remove();
-                else if (n > 3) hueco.insertAdjacentHTML('beforeend', '<p class="rol">Hay ' + n + ' preguntas de este concepto: el resto, en ' +
-                    '<a href="' + enlaceSeccion(c.definido_en) + '" target="_blank">su capítulo</a>.</p>');
+                else if (n > 3) hueco.insertAdjacentHTML('beforeend', '<p class="rol">' +
+                    t('Hay {n} preguntas de este concepto: el resto, en <a href="{url}" target="_blank">su capítulo</a>.', { n, url: enlaceSeccion(c.definido_en) }) + '</p>');
             }).catch(() => hueco.remove());
         }
         $('detalle').querySelectorAll('[data-acc]').forEach(boton => boton.onclick = () => {
@@ -1119,7 +1130,7 @@
         $('boton-enlace').onclick = () => {
             const url = location.href.split('#')[0] + '#c=' + encodeURIComponent(id);
             navigator.clipboard && navigator.clipboard.writeText(url);
-            $('boton-enlace').textContent = 'Copiado';
+            $('boton-enlace').textContent = t('Copiado');
         };
     }
 
@@ -1131,9 +1142,9 @@
     function primeraFrase(texto, max) {
         // (las fórmulas, enteras: ni el punto de una fórmula acaba la frase, ni el corte la parte; cuentan como 1)
         const formulas = [];
-        const t = String(texto || '').replace(RE_TEX, m => '\u0001' + (formulas.push(m) - 1) + '\u0002');
-        const m = /^.*?[.!?](\s|$)/.exec(t);
-        let f = m ? m[0].trim() : t;
+        const tx = String(texto || '').replace(RE_TEX, m => '\u0001' + (formulas.push(m) - 1) + '\u0002');
+        const m = /^.*?[.!?](\s|$)/.exec(tx);
+        let f = m ? m[0].trim() : tx;
         const largo = s => s.replace(/\u0001\d+\u0002/g, 'x').length;
         if (largo(f) > max) {
             const trozos = f.split(/(\s+)/);
@@ -1147,26 +1158,26 @@
         const c = porId[id];
         const tipo = datos.tipos[c.tipo] || { nombre: c.tipo, forma: 'ellipse' };
         const u = unidadPorId[c.unidad];
-        const capitulo = u ? (u.numero ? 'Cap. ' + u.numero + ' · ' : '') + u.titulo : c.unidad;
+        const capitulo = u ? (u.numero ? t('Cap. {n}', { n: u.numero }) + ' · ' : '') + u.titulo : c.unidad;
         let h = '<div class="ficha-nombre">' + formatear(c.nombre) + '</div>';
         h += '<div class="ficha-tipo">' + iconoForma(tipo.forma) + ' ' + escapar(tipo.nombre) + '</div>';
         const lugar = c.definido_en || { unidad: c.unidad };
         const ul = unidadPorId[lugar.unidad];
-        const capLugar = ul ? (ul.numero ? 'Cap. ' + ul.numero + ' · ' : '') + ul.titulo : capitulo;
-        h += '<div class="ficha-lugar"><span class="ficha-rotulo">Se explica en</span> ' + tex(capLugar) +
+        const capLugar = ul ? (ul.numero ? t('Cap. {n}', { n: ul.numero }) + ' · ' : '') + ul.titulo : capitulo;
+        h += '<div class="ficha-lugar"><span class="ficha-rotulo">' + t('Se explica en') + '</span> ' + tex(capLugar) +
              (lugar.seccion ? ' › ' + tex(lugar.seccion) : '') + '</div>';
         if (c.descripcion) h += '<div class="ficha-desc">' + formatear(primeraFrase(c.descripcion, 220)) + '</div>';
         if (c.codigo && c.codigo.length) {
             const max = 4;
-            h += '<div class="ficha-codigo"><span class="ficha-rotulo">Código</span> ' +
+            h += '<div class="ficha-codigo"><span class="ficha-rotulo">' + t('Código') + '</span> ' +
                  c.codigo.slice(0, max).map(k => '<code>' + escapar(k) + '</code>').join(' ') +
                  (c.codigo.length > max ? ' …' : '') + '</div>';
         }
         const otros = window.MAPA_OTROS_CODICES && window.MAPA_OTROS_CODICES.conceptos && window.MAPA_OTROS_CODICES.conceptos[id] || [];
-        if (otros.length) h += '<div class="ficha-deps">También en: ' + escapar([...new Set(otros.map(x => x.libro))].join(', ')) + '</div>';
-        h += '<div class="ficha-deps">Necesita ' + requisitosDe(id).length + ' · lo necesitan ' + dependientes[id].length +
-             '<span class="ficha-pista">' + (explorando ? 'clic: detalles y botones para abrir · doble clic: abrir sus requisitos y lo que lo necesita'
-                                                     : 'clic: detalles · doble clic: abrir la sección') + '</span></div>';
+        if (otros.length) h += '<div class="ficha-deps">' + t('También en: {codices}', { codices: escapar([...new Set(otros.map(x => x.libro))].join(', ')) }) + '</div>';
+        h += '<div class="ficha-deps">' + t('Necesita {n} · lo necesitan {m}', { n: requisitosDe(id).length, m: dependientes[id].length }) +
+             '<span class="ficha-pista">' + (explorando ? t('clic: detalles y botones para abrir · doble clic: abrir sus requisitos y lo que lo necesita')
+                                                     : t('clic: detalles · doble clic: abrir la sección')) + '</span></div>';
         return h;
     }
     function mostrarFicha(nodo) {
@@ -1232,11 +1243,11 @@
                                          : formatear(x.nombre)) +
             '<span class="porque">' + escapar(x.libro) + (x.capitulo ? ' › ' + escapar(x.capitulo) : '') + '</span></li>';
         const mismo = lista.filter(x => x.tipo === 'mismo'), rel = lista.filter(x => x.tipo !== 'mismo');
-        let h = '<h3>En otros códices</h3>';
-        if (mismo.length) h += '<p class="rol">También lo explica' + (mismo.length > 1 ? 'n' : '') + ':</p><ul class="otros-codices">' + mismo.map(li).join('') + '</ul>';
-        if (rel.length) h += '<p class="rol">Relacionado:</p><ul class="otros-codices">' + rel.map(li).join('') + '</ul>';
+        let h = '<h3>' + t('En otros códices') + '</h3>';
+        if (mismo.length) h += '<p class="rol">' + tn(mismo.length, 'También lo explica:', 'También lo explican:') + '</p><ul class="otros-codices">' + mismo.map(li).join('') + '</ul>';
+        if (rel.length) h += '<p class="rol">' + t('Relacionado:') + '</p><ul class="otros-codices">' + rel.map(li).join('') + '</ul>';
         if (O.portal) h += '<p class="rol"><a href="' + escapar(O.portal.replace(/\/?$/, '/') + 'index-rerum.html?q=' + encodeURIComponent(enUnicode(c.nombre))) +
-            '" target="_blank" rel="noopener">Buscarlo en todos los códices ↗</a></p>';
+            '" target="_blank" rel="noopener">' + t('Buscarlo en todos los códices ↗') + '</a></p>';
         return h;
     }
     function seccionPlegable(clave, titulo, n, contenido, abiertaSiHasta) {
@@ -1288,15 +1299,16 @@
         const enlace = clavePedido(objetivos, opcionesItinerario());
         const mios = misItinerarios();
         const ya = mios.find(m => m.enlace === enlace);
-        if (ya) { alert('Este itinerario ya está en «Mis itinerarios», como «' + ya.titulo + '».'); return; }
-        const propuesto = objetivos.length === 1 ? 'Hacia ' + enUnicode(porId[objetivos[0]].nombre)
-            : 'Hacia ' + objetivos.slice(0, -1).map(o => enUnicode(porId[o].nombre)).join(', ') + ' y ' + enUnicode(porId[objetivos[objetivos.length - 1]].nombre);
-        const titulo = prompt('Nombre para este itinerario (se guarda solo en este navegador):', propuesto);
+        if (ya) { alert(t('Este itinerario ya está en «Mis itinerarios», como «{titulo}».', { titulo: ya.titulo })); return; }
+        const propuesto = objetivos.length === 1 ? t('Hacia {nombre}', { nombre: enUnicode(porId[objetivos[0]].nombre) })
+            : t('Hacia {nombres} y {ultimo}', { nombres: objetivos.slice(0, -1).map(o => enUnicode(porId[o].nombre)).join(', '),
+                                                 ultimo: enUnicode(porId[objetivos[objetivos.length - 1]].nombre) });
+        const titulo = prompt(t('Nombre para este itinerario (se guarda solo en este navegador):'), propuesto);
         if (titulo === null) return;
         mios.unshift({ titulo: titulo.trim() || propuesto, enlace, fecha: new Date().toISOString().slice(0, 10) });
-        if (!guardarMisItinerarios(mios)) { alert('No se ha podido guardar: este navegador no permite guardar datos de la página.'); return; }
+        if (!guardarMisItinerarios(mios)) { alert(t('No se ha podido guardar: este navegador no permite guardar datos de la página.')); return; }
         dibujarPropuestos();
-        if ($('guardar-itinerario')) $('guardar-itinerario').textContent = '💾 Guardado';
+        if ($('guardar-itinerario')) $('guardar-itinerario').textContent = t('💾 Guardado');
     }
 
     function dibujarPropuestos() {
@@ -1310,53 +1322,53 @@
         let h = '';
         // Mis itinerarios (si hay)
         if (mios.length) {
-            h += '<h3 class="apartado-catalogo">Mis itinerarios <span class="cuenta-seccion">' + mios.length + '</span></h3>' +
-                 '<p class="rol">Guardados en este navegador (no se comparten ni se suben a ningún sitio: para compartir uno, cárgalo y usa «🔗 Copiar enlace»).</p><ul>' +
+            h += '<h3 class="apartado-catalogo">' + t('Mis itinerarios') + ' <span class="cuenta-seccion">' + mios.length + '</span></h3>' +
+                 '<p class="rol">' + t('Guardados en este navegador (no se comparten ni se suben a ningún sitio: para compartir uno, cárgalo y usa «🔗 Copiar enlace»).') + '</p><ul>' +
                  mios.map((m, k) => {
                      const activo = esActual(m.enlace);
-                     return '<li class="' + (activo ? 'activo' : '') + '"><a class="propuesto" data-mio="' + k + '" title="Cargarlo como itinerario actual">' +
-                         escapar(m.titulo) + '</a>' + (activo ? ' <span class="rol">(cargado)</span>' : '') +
+                     return '<li class="' + (activo ? 'activo' : '') + '"><a class="propuesto" data-mio="' + k + '" title="' + t('Cargarlo como itinerario actual') + '">' +
+                         escapar(m.titulo) + '</a>' + (activo ? ' <span class="rol">' + t('(cargado)') + '</span>' : '') +
                          '<span class="porque">' + tex(Itinerario.leerEnlace(m.enlace).objetivos.filter(id => porId[id]).map(id => porId[id].nombre).join(' · ')) +
-                         (m.fecha ? ' · guardado el ' + escapar(m.fecha) : '') + '</span>' +
-                         '<span class="acciones-propuesto"><a href="curso.html#' + escapar(m.enlace) + '" target="_blank">📖 curso</a> · ' +
-                         '<a href="#" data-renombrar="' + k + '">renombrar</a> · <a href="#" data-borrar="' + k + '">borrar</a></span></li>';
+                         (m.fecha ? ' · ' + t('guardado el {fecha}', { fecha: escapar(m.fecha) }) : '') + '</span>' +
+                         '<span class="acciones-propuesto"><a href="curso.html#' + escapar(m.enlace) + '" target="_blank">' + t('📖 curso') + '</a> · ' +
+                         '<a href="#" data-renombrar="' + k + '">' + t('renombrar') + '</a> · <a href="#" data-borrar="' + k + '">' + t('borrar') + '</a></span></li>';
                  }).join('') + '</ul>';
         }
         // El catálogo del libro: los itinerarios temáticos y, aparte, los de los proyectos integradores (grupo «proyectos»)
         const elemento = (it, k) => {
             const activo = esActual(it.enlace);
-            return '<li class="' + (activo ? 'activo' : '') + '"><a class="propuesto" data-k="' + k + '" title="Cargarlo como itinerario actual">' +
-                escapar(it.titulo) + '</a>' + (activo ? ' <span class="rol">(cargado)</span>' : '') +
+            return '<li class="' + (activo ? 'activo' : '') + '"><a class="propuesto" data-k="' + k + '" title="' + t('Cargarlo como itinerario actual') + '">' +
+                escapar(it.titulo) + '</a>' + (activo ? ' <span class="rol">' + t('(cargado)') + '</span>' : '') +
                 (it.descripcion ? '<span class="porque">' + escapar(it.descripcion) + '</span>' : '') +
-                '<span class="acciones-propuesto"><a href="curso.html#' + escapar(it.enlace) + '" target="_blank">📖 curso</a></span></li>';
+                '<span class="acciones-propuesto"><a href="curso.html#' + escapar(it.enlace) + '" target="_blank">' + t('📖 curso') + '</a></span></li>';
         };
         const tematicos = [], deProyectos = [];
         lista.forEach((it, k) => (it.grupo === 'proyectos' ? deProyectos : tematicos).push(elemento(it, k)));
         if (lista.length) {
-            h += (mios.length || deProyectos.length ? '<h3 class="apartado-catalogo">Del libro <span class="cuenta-seccion">' + tematicos.length + '</span></h3>' : '') +
-                '<p class="rol">Itinerarios preparados sobre el mapa. Pulsa uno para cargarlo como itinerario actual (y verlo como grafo, cambiarlo, guardarlo o compartirlo), o «📖 curso» para abrir directamente su curso.</p>' +
-                (MODO_AUTOR ? '<p class="nota-autor">Modo autor: el catálogo es <code>Mapa/itinerarios.json</code>. Para añadir uno: «＋ Añadir al catálogo» en la pestaña Itinerario, pégalo en el fichero y ejecuta <code>actualizar_mapa.py</code>. (Se desactiva abriendo el mapa con <code>?autor=0</code>.)</p>' : '') +
+            h += (mios.length || deProyectos.length ? '<h3 class="apartado-catalogo">' + t('Del libro') + ' <span class="cuenta-seccion">' + tematicos.length + '</span></h3>' : '') +
+                '<p class="rol">' + t('Itinerarios preparados sobre el mapa. Pulsa uno para cargarlo como itinerario actual (y verlo como grafo, cambiarlo, guardarlo o compartirlo), o «📖 curso» para abrir directamente su curso.') + '</p>' +
+                (MODO_AUTOR ? '<p class="nota-autor">' + t('Modo autor: el catálogo es <code>Mapa/itinerarios.json</code>. Para añadir uno: «＋ Añadir al catálogo» en la pestaña Itinerario, pégalo en el fichero y ejecuta <code>actualizar_mapa.py</code>. (Se desactiva abriendo el mapa con <code>?autor=0</code>.)') + '</p>' : '') +
                 '<ul>' + tematicos.join('') + '</ul>';
             if (deProyectos.length)
-                h += '<h3 class="apartado-catalogo">Para los proyectos <span class="cuenta-seccion">' + deProyectos.length + '</span></h3>' +
-                     '<p class="rol">Lo que hay que haber estudiado antes de empezar cada uno de los <a href="../Julia/Proyectos/index.html#proyectos_integradores" target="_blank">proyectos integradores</a>.</p>' +
+                h += '<h3 class="apartado-catalogo">' + t('Para los proyectos') + ' <span class="cuenta-seccion">' + deProyectos.length + '</span></h3>' +
+                     '<p class="rol">' + t('Lo que hay que haber estudiado antes de empezar cada uno de los <a href="../Julia/Proyectos/index.html#proyectos_integradores" target="_blank">proyectos integradores</a>.') + '</p>' +
                      '<ul>' + deProyectos.join('') + '</ul>';
         }
-        if (!h) h = '<p class="vacio">No hay itinerarios en el catálogo.</p>';
+        if (!h) h = '<p class="vacio">' + t('No hay itinerarios en el catálogo.') + '</p>';
         caja.innerHTML = h;
         caja.querySelectorAll('.propuesto[data-k]').forEach(a => a.onclick = () => cargarItinerario(lista[Number(a.dataset.k)]));
         caja.querySelectorAll('.propuesto[data-mio]').forEach(a => a.onclick = () => cargarItinerario(mios[Number(a.dataset.mio)]));
         caja.querySelectorAll('[data-borrar]').forEach(a => a.onclick = e => {
             e.preventDefault();
             const m = mios[Number(a.dataset.borrar)];
-            if (!confirm('¿Borrar «' + m.titulo + '» de tus itinerarios?')) return;
+            if (!confirm(t('¿Borrar «{titulo}» de tus itinerarios?', { titulo: m.titulo }))) return;
             guardarMisItinerarios(mios.filter((x, k) => k !== Number(a.dataset.borrar)));
             dibujarPropuestos();
         });
         caja.querySelectorAll('[data-renombrar]').forEach(a => a.onclick = e => {
             e.preventDefault();
             const m = mios[Number(a.dataset.renombrar)];
-            const nuevo = prompt('Nuevo nombre:', m.titulo);
+            const nuevo = prompt(t('Nuevo nombre:'), m.titulo);
             if (nuevo === null || !nuevo.trim()) return;
             m.titulo = nuevo.trim();
             guardarMisItinerarios(mios);
@@ -1389,7 +1401,7 @@
         const caja = $('itinerario');
         $('cuenta-itinerario').textContent = '';
         if (!objetivos.length) {
-            caja.innerHTML = '<p class="vacio">Todavía no hay itinerario. Pulsa un concepto y, en sus detalles, «Añadir al itinerario» (o carga uno del <a href="#" id="ir-propuestos">catálogo</a>): el mapa calculará todo lo que hay que estudiar antes, en orden, y podrás verlo como curso o como grafo.</p>';
+            caja.innerHTML = '<p class="vacio">' + t('Todavía no hay itinerario. Pulsa un concepto y, en sus detalles, «Añadir al itinerario» (o carga uno del <a href="#" id="ir-propuestos">catálogo</a>): el mapa calculará todo lo que hay que estudiar antes, en orden, y podrás verlo como curso o como grafo.') + '</p>';
             $('ir-propuestos').onclick = e => { e.preventDefault(); mostrarPestana('propuestos'); };
             marcarRuta(); dibujarPropuestos(); if (viendoItinerario) volverAlMapa(); return;
         }
@@ -1397,35 +1409,35 @@
         $('cuenta-itinerario').textContent = orden.length;
         const nCompletos = orden.filter(id => clase[id] === 'completo').length;
         let h = '';
-        h += '<div class="objetivos">Objetivos: ' + objetivos.map(o => '<span>' + tex(porId[o].nombre) + '<a data-quitar="' + escapar(o) + '" title="Quitar">✕</a></span>').join('') + '</div>';
-        h += '<p class="rol">' + orden.length + ' conceptos de ' + unidades.length + ' unidades: ' + unidades.map(nombreUnidad).map(escapar).join(', ') + '. ' +
-             'En el curso, ' + nCompletos + ' con su sección completa y ' + (orden.length - nCompletos) + ' en resumen (pulsa la marca de cada uno para cambiarlo).</p>';
-        h += '<label class="opcion opcion-itinerario" title="Por defecto el itinerario sigue solo los requisitos necesarios; con los recomendables, la cadena crece mucho">' +
-             '<input type="checkbox" id="itinerario-recomendables"' + (conRecomendables ? ' checked' : '') + '> Incluir también los requisitos recomendables</label>';
+        h += '<div class="objetivos">' + t('Objetivos: {objetivos}', { objetivos: objetivos.map(o => '<span>' + tex(porId[o].nombre) + '<a data-quitar="' + escapar(o) + '" title="' + t('Quitar') + '">✕</a></span>').join('') }) + '</div>';
+        h += '<p class="rol">' + t('{n} conceptos de {u} unidades: {unidades}. En el curso, {c} con su sección completa y {r} en resumen (pulsa la marca de cada uno para cambiarlo).',
+             { n: orden.length, u: unidades.length, unidades: unidades.map(nombreUnidad).map(escapar).join(', '), c: nCompletos, r: orden.length - nCompletos }) + '</p>';
+        h += '<label class="opcion opcion-itinerario" title="' + t('Por defecto el itinerario sigue solo los requisitos necesarios; con los recomendables, la cadena crece mucho') + '">' +
+             '<input type="checkbox" id="itinerario-recomendables"' + (conRecomendables ? ' checked' : '') + '> ' + t('Incluir también los requisitos recomendables') + '</label>';
         h += '<details class="seccion-plegable" data-recordar="itinerario-lista"' +
              ((plegadoGuardado['itinerario-lista'] !== undefined ? plegadoGuardado['itinerario-lista'] : orden.length <= 20) ? ' open' : '') +
-             '><summary>Los conceptos, en orden de estudio <span class="cuenta-seccion">' + orden.length + '</span></summary>';
+             '><summary>' + t('Los conceptos, en orden de estudio') + ' <span class="cuenta-seccion">' + orden.length + '</span></summary>';
         h += '<ol>' + orden.map(id => {
             const reqs = (porId[id].requisitos || []).filter(r => orden.includes(r.id) && (r.fuerza !== 'recomendable' || conRecomendables));
             const c = clase[id];
             return '<li class="' + (objetivos.includes(id) ? 'objetivo' : '') + '">' +
                 '<button class="marca-clase ' + c + '" data-clase="' + escapar(id) + '" title="' +
-                (c === 'completo' ? 'Se estudia con su sección completa. Pulsa para dejarlo en resumen' : 'Se recuerda en resumen. Pulsa para estudiarlo completo') +
-                '">' + (c === 'completo' ? 'completo' : 'resumen') + '</button> ' + enlaceConcepto(id) +
+                (c === 'completo' ? t('Se estudia con su sección completa. Pulsa para dejarlo en resumen') : t('Se recuerda en resumen. Pulsa para estudiarlo completo')) +
+                '">' + (c === 'completo' ? t('completo') : t('resumen')) + '</button> ' + enlaceConcepto(id) +
                 ' <span class="paso-unidad">' + tex(nombreUnidad(porId[id].unidad)) + '</span>' +
-                (reqs.length ? '<span class="porque">Tras ' + reqs.map(r => tex(porId[r.id].nombre)).join(', ') + '</span>' : '') + '</li>';
+                (reqs.length ? '<span class="porque">' + t('Tras {requisitos}', { requisitos: reqs.map(r => tex(porId[r.id].nombre)).join(', ') }) + '</span>' : '') + '</li>';
         }).join('') + '</ol></details>';
         // Las acciones, en una barra fija abajo: arriba las principales (curso y grafo); debajo, las demás
         h += '<div class="barra-acciones"><div class="fila-acciones">' +
              '<a class="boton-accion principal" id="ver-curso" target="_blank" href="curso.html#' + Itinerario.enlace(objetivos, opcionesItinerario()) +
-             '" title="Abrir el curso montado con este itinerario: las secciones de los conceptos completos, en orden de estudio, y un resumen de los demás">📖 Ver como curso</a>' +
-             '<button class="boton-accion principal" id="ver-grafo" title="Ver en el lienzo solo los conceptos del itinerario, en capas, con su orden de estudio y si van completos o en resumen">🕸 Ver como grafo</button></div>' +
+             '" title="' + t('Abrir el curso montado con este itinerario: las secciones de los conceptos completos, en orden de estudio, y un resumen de los demás') + '">' + t('📖 Ver como curso') + '</a>' +
+             '<button class="boton-accion principal" id="ver-grafo" title="' + t('Ver en el lienzo solo los conceptos del itinerario, en capas, con su orden de estudio y si van completos o en resumen') + '">' + t('🕸 Ver como grafo') + '</button></div>' +
              '<div class="fila-acciones secundarias">' +
-             '<button class="boton-accion" id="guardar-itinerario" title="Guardarlo en «Mis itinerarios» (pestaña Catálogo), solo en este navegador">💾 Guardar</button>' +
-             '<button class="boton-accion" id="enlace-itinerario" title="Copiar un enlace al mapa con este itinerario cargado, para compartirlo o guardarlo">🔗 Copiar enlace</button>' +
-             '<button class="boton-accion" id="copiar-itinerario" title="Copiar la lista de conceptos en orden, como texto">Copiar como texto</button>' +
-             '<button class="boton-accion" id="vaciar-itinerario">Vaciar</button>' +
-             (MODO_AUTOR ? '<button class="boton-accion autor" id="copiar-catalogo" title="Modo autor: copia la entrada de este itinerario para pegarla en Mapa/itinerarios.json (solo falta ponerle id, título y descripción) y después ejecutar actualizar_mapa.py">＋ Añadir al catálogo</button>' : '') +
+             '<button class="boton-accion" id="guardar-itinerario" title="' + t('Guardarlo en «Mis itinerarios» (pestaña Catálogo), solo en este navegador') + '">' + t('💾 Guardar') + '</button>' +
+             '<button class="boton-accion" id="enlace-itinerario" title="' + t('Copiar un enlace al mapa con este itinerario cargado, para compartirlo o guardarlo') + '">' + t('🔗 Copiar enlace') + '</button>' +
+             '<button class="boton-accion" id="copiar-itinerario" title="' + t('Copiar la lista de conceptos en orden, como texto') + '">' + t('Copiar como texto') + '</button>' +
+             '<button class="boton-accion" id="vaciar-itinerario">' + t('Vaciar') + '</button>' +
+             (MODO_AUTOR ? '<button class="boton-accion autor" id="copiar-catalogo" title="' + t('Modo autor: copia la entrada de este itinerario para pegarla en Mapa/itinerarios.json (solo falta ponerle id, título y descripción) y después ejecutar actualizar_mapa.py') + '">' + t('＋ Añadir al catálogo') + '</button>' : '') +
              '</div></div>';
         caja.innerHTML = h;
         recordarPlegables(caja);
@@ -1451,19 +1463,19 @@
         if ($('enlace-itinerario')) $('enlace-itinerario').onclick = () => {
             const url = location.href.split('#')[0] + '#it=' + encodeURIComponent(clavePedido(objetivos, opcionesItinerario()));
             navigator.clipboard && navigator.clipboard.writeText(url);
-            $('enlace-itinerario').textContent = '🔗 Copiado';
+            $('enlace-itinerario').textContent = t('🔗 Copiado');
         };
         if ($('copiar-catalogo')) $('copiar-catalogo').onclick = () => {
-            const entrada = { id: 'pon-un-id', titulo: 'Título del itinerario', descripcion: 'Una o dos frases: a dónde lleva y por dónde pasa.',
+            const entrada = { id: 'pon-un-id', titulo: t('Título del itinerario'), descripcion: t('Una o dos frases: a dónde lleva y por dónde pasa.'),
                               enlace: clavePedido(objetivos, opcionesItinerario()) };
             navigator.clipboard && navigator.clipboard.writeText(JSON.stringify(entrada, null, 1));
-            $('copiar-catalogo').textContent = 'Copiado: pégalo en Mapa/itinerarios.json y ejecuta actualizar_mapa.py';
+            $('copiar-catalogo').textContent = t('Copiado: pégalo en Mapa/itinerarios.json y ejecuta actualizar_mapa.py');
         };
         $('copiar-itinerario').onclick = () => {
-            const texto = 'Itinerario hacia: ' + objetivos.map(o => enUnicode(porId[o].nombre)).join(', ') + '\n' +
-                orden.map((id, k) => (k + 1) + '. ' + enUnicode(porId[id].nombre) + ' (' + enUnicode(nombreUnidad(porId[id].unidad)) + ')' + (clase[id] === 'resumen' ? ' [resumen]' : '')).join('\n');
+            const texto = t('Itinerario hacia: {objetivos}', { objetivos: objetivos.map(o => enUnicode(porId[o].nombre)).join(', ') }) + '\n' +
+                orden.map((id, k) => (k + 1) + '. ' + enUnicode(porId[id].nombre) + ' (' + enUnicode(nombreUnidad(porId[id].unidad)) + ')' + (clase[id] === 'resumen' ? ' [' + t('resumen') + ']' : '')).join('\n');
             navigator.clipboard && navigator.clipboard.writeText(texto);
-            $('copiar-itinerario').textContent = 'Copiado';
+            $('copiar-itinerario').textContent = t('Copiado');
         };
         marcarRuta(new Set(orden));
         if (viendoItinerario) dibujarGrafoItinerario();          // (ha cambiado el itinerario o una marca)
@@ -1486,7 +1498,7 @@
         encontrados.forEach(c => cy.getElementById(c.id).addClass('encontrado'));
         $('resultados').innerHTML = encontrados.map(c => '<li data-id="' + escapar(c.id) + '">' + formatear(c.nombre) +
             ' <span class="unidad-mini">' + tex(nombreUnidad(c.unidad)) + '</span></li>').join('') ||
-            '<li class="rol">Sin resultados</li>';
+            '<li class="rol">' + t('Sin resultados') + '</li>';
     }
 
     // ------------------------------------------------------------------ eventos
@@ -1522,8 +1534,8 @@
         });
         $('tipos-explorar').addEventListener('change', () => { if (explorando) { dibujarExploracion(true); if (seleccionado) mostrarDetalle(seleccionado); } });
         document.addEventListener('click', e => {
-            const t = e.target.closest('.enlace-concepto, #resultados li[data-id]');
-            if (t) seleccionar(t.dataset.id, true);
+            const el = e.target.closest('.enlace-concepto, #resultados li[data-id]');
+            if (el) seleccionar(el.dataset.id, true);
         });
         $('buscar').addEventListener('input', e => buscar(e.target.value));
         document.querySelectorAll('.vistas button').forEach(b => b.onclick = () => {

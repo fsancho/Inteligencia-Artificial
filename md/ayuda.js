@@ -23,6 +23,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
     var CODIGO = AQUI + '../' + ((window.LIBRO && window.LIBRO.librerias) || 'Julia/Librerias') + '/';   // las librerías (libro.toml, vía tema.js)
@@ -151,13 +155,13 @@
                 }
                 return;
             }
-            var t = nodo.textContent, trozos = [], r;
+            var tx = nodo.textContent, trozos = [], r;
             RE_NOMBRE.lastIndex = 0;
-            while ((r = RE_NOMBRE.exec(t)) !== null) {
+            while ((r = RE_NOMBRE.exec(tx)) !== null) {
                 var nombre = r[0], defs = definiciones(nombre, A, libs);
                 if (!defs.length) { continue; }
-                var despues = t.slice(r.index + nombre.length);
-                var antes = t.slice(0, r.index);
+                var despues = tx.slice(r.index + nombre.length);
+                var antes = tx.slice(0, r.index);
                 var esTipo = defs.some(function (e) { return e.tipo === 'tipo'; });
                 var llamada = /^\.?\(/.test(despues) || (despues === '' && /^\.?\(/.test(textoDespues(nodo)));
                 var anotacion = /(::|<:)\s*$/.test(antes) || (antes === '' && /(::|<:)\s*$/.test(textoAntes(nodo)));
@@ -192,13 +196,13 @@
     }
 
     function envolver(nodo, i, j, datos) {
-        var t = nodo.textContent;
+        var tx = nodo.textContent;
         var span = document.createElement('span');
         span.className = 'ayuda-nombre';
         if (datos.nombre) { span.dataset.nombre = datos.nombre; } else { span.dataset.lib = datos.lib; }
-        span.textContent = t.slice(i, j);
-        var resto = document.createTextNode(t.slice(j));
-        nodo.textContent = t.slice(0, i);
+        span.textContent = tx.slice(i, j);
+        var resto = document.createTextNode(tx.slice(j));
+        nodo.textContent = tx.slice(0, i);
         nodo.after(span, resto);
     }
 
@@ -251,30 +255,33 @@
         return html.join('');
     }
 
+    // Las clases de nombre que escribe generar_ayuda.jl («tipo», «función», «constante»), en el idioma del códice
+    var CLASES = {'tipo': t('tipo'), 'función': t('función'), 'constante': t('constante')};
+
     function contenido(objetivo, A, libs) {
         if (objetivo.dataset.practica) {
             var P = A.practicas[objetivo.dataset.practica];
-            return '<div class="ayuda-cab"><code>' + esc(objetivo.dataset.practica) + '</code> <span class="ayuda-tipo">práctica</span>' +
-                   ' <a href="' + RAIZ + P.ruta + '" target="_blank" rel="noopener">abrir el fichero</a></div>' +
-                   '<pre class="ayuda-texto">' + esc(P.cabecera || '(sin cabecera)') + '</pre>' +
+            return '<div class="ayuda-cab"><code>' + esc(objetivo.dataset.practica) + '</code> <span class="ayuda-tipo">' + t('práctica') + '</span>' +
+                   ' <a href="' + RAIZ + P.ruta + '" target="_blank" rel="noopener">' + t('abrir el fichero') + '</a></div>' +
+                   '<pre class="ayuda-texto">' + esc(P.cabecera || t('(sin cabecera)')) + '</pre>' +
                    '<div class="ayuda-pie">' + esc(P.ruta) + '</div>';
         }
         if (objetivo.dataset.lib) {
             var L = A.librerias[objetivo.dataset.lib];
-            return '<div class="ayuda-cab"><code>' + esc(objetivo.dataset.lib) + '</code> <span class="ayuda-tipo">librería</span>' +
-                   ' <a href="' + CODIGO + objetivo.dataset.lib + '" target="_blank" rel="noopener">ver el código</a></div>' +
-                   '<pre class="ayuda-texto">' + esc(L.cabecera || '(sin cabecera)') + '</pre>' +
-                   (L.incluye.length ? '<div class="ayuda-pie">Carga también: ' +
-                       L.incluye.map(function (x) { return '<code>' + esc(x) + '</code>'; }).join(', ') + '</div>' : '');
+            return '<div class="ayuda-cab"><code>' + esc(objetivo.dataset.lib) + '</code> <span class="ayuda-tipo">' + t('librería') + '</span>' +
+                   ' <a href="' + CODIGO + objetivo.dataset.lib + '" target="_blank" rel="noopener">' + t('ver el código') + '</a></div>' +
+                   '<pre class="ayuda-texto">' + esc(L.cabecera || t('(sin cabecera)')) + '</pre>' +
+                   (L.incluye.length ? '<div class="ayuda-pie">' + t('Carga también: {librerias}', {librerias:
+                       L.incluye.map(function (x) { return '<code>' + esc(x) + '</code>'; }).join(', ')}) + '</div>' : '');
         }
         var nombre = objetivo.dataset.nombre;
         return definiciones(nombre, A, libs).map(function (e) {
             var firmas = e.firmas.length ? '<pre class="ayuda-firma">' + esc(e.firmas.join('\n')) + '</pre>' : '';
-            var doc = e.doc ? markdown(e.doc) : '<p class="ayuda-sin">(sin documentación: mira su código)</p>';
-            return '<div class="ayuda-cab"><code>' + esc(nombre) + '</code> <span class="ayuda-tipo">' + esc(e.tipo) +
+            var doc = e.doc ? markdown(e.doc) : '<p class="ayuda-sin">' + t('(sin documentación: mira su código)') + '</p>';
+            return '<div class="ayuda-cab"><code>' + esc(nombre) + '</code> <span class="ayuda-tipo">' + esc(CLASES[e.tipo] || e.tipo) +
                    '</span></div>' + firmas + '<div class="ayuda-doc">' + doc + '</div>' +
-                   '<div class="ayuda-pie"><a href="' + CODIGO + e.lib + '" target="_blank" rel="noopener">' +
-                   esc(e.lib) + '</a>, línea ' + e.linea + '</div>';
+                   '<div class="ayuda-pie">' + t('{fichero}, línea {linea}', {fichero: '<a href="' + CODIGO + e.lib +
+                   '" target="_blank" rel="noopener">' + esc(e.lib) + '</a>', linea: e.linea}) + '</div>';
         }).join('<hr>');
     }
 

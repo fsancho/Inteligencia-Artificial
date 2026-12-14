@@ -30,6 +30,10 @@
 
 (function () {
     'use strict';
+    // Los textos, en el idioma del códice (md/idioma.js; sin él, en español)
+    var I18N = window.CODICE_IDIOMA, t = I18N ? I18N.t : function (s, d) {
+        return d ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return k in d ? d[k] : m; }) : s; };
+    var tn = I18N ? I18N.tn : function (n, uno, varios, d) { return t(n === 1 ? uno : varios, Object.assign({n: n}, d)); };
 
     var hecho = false;
     trasDibujar(function () { if (!hecho) { hecho = true; preparar(); } });
@@ -107,7 +111,7 @@
         var boton = document.createElement('button');
         boton.type = 'button';
         boton.className = 'incrustado-boton';
-        boton.textContent = '▶ ' + (div.getAttribute('data-boton') || 'Abrir aquí');
+        boton.textContent = '▶ ' + (div.getAttribute('data-boton') || t('Abrir aquí'));
         if (titulo) { boton.title = titulo; }
         cartel.appendChild(boton);
         div.appendChild(cartel);
@@ -137,7 +141,7 @@
         if (nota) { pie.appendChild(document.createTextNode(nota + ' · ')); }
         var a = document.createElement('a');
         a.href = src; a.target = '_blank'; a.rel = 'noopener';
-        a.textContent = 'abrir en otra pestaña';
+        a.textContent = t('abrir en otra pestaña');
         pie.appendChild(a);
         div.appendChild(pie);
     }

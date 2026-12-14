@@ -18,10 +18,15 @@ mejor la responden (numerados). Este módulo pide a un modelo de lenguaje, con l
 module Asistente
 
 import JSON
+using ..Idioma: t          # (lo que se manda al modelo, en el idioma del códice, como lo que copia la página para un chat)
+import ..Idioma
 
 include("configuracion.jl")                # libro.toml: cómo se presenta el libro y qué modelo usa el asistente
 const CONFIGURACION = configuracion_libro(normpath(joinpath(@__DIR__, "..", "..", "..")))
-const PRESENTACION = "Eres el asistente del libro «$(dato(CONFIGURACION, "libro", "titulo"))», $(dato(CONFIGURACION, "asistente", "descripcion"))."
+const PRESENTACION = let desc = strip(string(dato(CONFIGURACION, "asistente", "descripcion")))
+    t("Eres el asistente del libro «{titulo}»{descripcion}."; titulo = dato(CONFIGURACION, "libro", "titulo"),
+      descripcion = isempty(desc) ? "" : ", " * desc)
+end
 
 const LLM_JL = normpath(joinpath(@__DIR__, "..", "llm", "LLM.jl"))   # (el cliente de modelos del sistema)
 const CARGADO = Ref(false)
@@ -31,12 +36,16 @@ const MAX_PREGUNTA = 600          # caracteres
 const MAX_FRAGMENTOS = 10
 const MAX_FRAGMENTO = 1500        # caracteres por fragmento
 
-# Las instrucciones: md/asistente_instrucciones.js (las mismas que copia la página para un chat; JSON estricto tras el «=»)
+# Las instrucciones: md/asistente_instrucciones.js (las mismas que copia la página para un chat; JSON estricto tras el «=»),
+# o, en un códice en otro idioma, las de md/idiomas/asistente_<código>.js, si las hay (las mismas claves)
 const FICHERO_INSTRUCCIONES = normpath(joinpath(@__DIR__, "..", "..", "..", "md", "asistente_instrucciones.js"))
+fichero_instrucciones(codigo) = normpath(joinpath(@__DIR__, "..", "..", "..", "md", "idiomas", "asistente_$codigo.js"))
 function leer_instrucciones()
-    t = read(FICHERO_INSTRUCCIONES, String)
-    ini = last(findfirst("window.LIBRO_INSTRUCCIONES =", t)) + 1
-    d = JSON.parse(t[ini:findlast('}', t)])
+    f = fichero_instrucciones(Idioma.idioma())
+    usar = Idioma.idioma() != "es" && isfile(f) ? f : FICHERO_INSTRUCCIONES
+    s = read(usar, String)
+    ini = findnext('{', s, last(something(findfirst("window.LIBRO_INSTRUCCIONES =", s), findfirst("] = {", s))) - 1)
+    d = JSON.parse(s[ini:findlast('}', s)])
     lectores = strip(string(dato(CONFIGURACION, "asistente", "lectores")))
     texto(v) = strip(replace(join(v, "\n"), " {lectores}" => isempty(lectores) ? "" : " " * lectores,
                                             "{presentacion}" => PRESENTACION))
@@ -82,8 +91,8 @@ function preguntar(pregunta, pagina, fragmentos)
         println(texto, "[", k, "] ", recortar(get(f, "ti", ""), 200), " — ", recortar(get(f, "ru", ""), 200))
         println(texto, recortar(get(f, "tx", ""), MAX_FRAGMENTO), "\n")
     end
-    usuario = (isempty(pagina) ? "" : "El lector está en la página: $pagina\n\n") *
-              "Fragmentos del libro:\n\n" * String(take!(texto)) * "Pregunta del lector: " * pregunta
+    usuario = (isempty(pagina) ? "" : t("El lector está en la página: {pagina}"; pagina) * "\n\n") *
+              t("Fragmentos del libro:") * "\n\n" * String(take!(texto)) * t("Pregunta del lector: {pregunta}"; pregunta)
     return pedir(INSTRUCCIONES, usuario)
 end
 
@@ -121,24 +130,10 @@ function explicar_error(codigo, error, pagina, fragmentos)
 ")
     end
     ayuda = String(take!(texto))
-    usuario = (isempty(pagina) ? "" : "Página del libro: $pagina
-
-") *
-              "Código del bloque:
-```julia
-$codigo
-```
-
-Error de Julia:
-```
-$error
-```
-
-" *
-              (isempty(ayuda) ? "(No hay ayuda de funciones de las librerías del libro para este código.)" :
-                                "Ayuda de las funciones de las librerías que aparecen en el código:
-
-" * ayuda)
+    usuario = (isempty(pagina) ? "" : t("Página del libro: {pagina}"; pagina) * "\n\n") *
+              t("Código del bloque:") * "\n```julia\n$codigo\n```\n\n" * t("Error de Julia:") * "\n```\n$error\n```\n\n" *
+              (isempty(ayuda) ? t("(No hay ayuda de funciones de las librerías del libro para este código.)") :
+                                t("Ayuda de las funciones de las librerías que aparecen en el código:") * "\n\n" * ayuda)
     return pedir(INSTRUCCIONES_ERROR, usuario)
 end
 
@@ -172,44 +167,45 @@ function explicar_seleccion(datos)
     cargar!()
     u = IOBuffer()
     pagina = texto_de(datos, "pagina", 300)
-    isempty(pagina) || println(u, "Página del libro: ", pagina)
+    isempty(pagina) || println(u, t("Página del libro: {pagina}"; pagina))
     ruta = texto_de(datos, "ruta", 400)
-    isempty(ruta) || println(u, "Dónde está el trozo: ", ruta)
+    isempty(ruta) || println(u, t("Dónde está el trozo: {ruta}"; ruta))
     b = get(datos, "bloque", nothing)
     if b isa AbstractDict && !isempty(texto_de(b, "tipo", 40))
-        println(u, "Está dentro de un recuadro del libro de tipo «", texto_de(b, "tipo", 40), "»",
-                isempty(texto_de(b, "titulo", 300)) ? "" : ": " * texto_de(b, "titulo", 300))
+        tipo, titulo = texto_de(b, "tipo", 40), texto_de(b, "titulo", 300)
+        println(u, isempty(titulo) ? t("Está dentro de un recuadro del libro de tipo «{tipo}»"; tipo) :
+                                     t("Está dentro de un recuadro del libro de tipo «{tipo}»: {titulo}"; tipo, titulo))
     end
     o = get(datos, "orden", nothing)
     if o isa AbstractDict && !isempty(texto_de(o, "capitulo", 200))
         ant, pos = lista_de(o, "anteriores"), lista_de(o, "posteriores")
-        println(u, "\nOrden de lectura: el lector está en el capítulo «", texto_de(o, "capitulo", 200), "». ",
-                isempty(ant) ? "Es el primero del libro." : "Ya ha leído (van antes): " * join(ant, "; ") * ".",
-                isempty(pos) ? "" : " Aún no ha leído (van después): " * join(pos, "; ") * ".")
+        println(u, "\n", t("Orden de lectura: el lector está en el capítulo «{capitulo}»."; capitulo = texto_de(o, "capitulo", 200)), " ",
+                isempty(ant) ? t("Es el primero del libro.") : t("Ya ha leído (van antes): {lista}."; lista = join(ant, "; ")),
+                isempty(pos) ? "" : " " * t("Aún no ha leído (van después): {lista}."; lista = join(pos, "; ")))
     end
     entorno = texto_de(datos, "entorno", MAX_ENTORNO)
-    isempty(entorno) || print(u, "\nTexto que rodea al trozo:\n\"\"\"\n", entorno, "\n\"\"\"\n")
-    print(u, "\nTrozo seleccionado:\n\"\"\"\n", seleccion, "\n\"\"\"\n")
+    isempty(entorno) || print(u, "\n", t("Texto que rodea al trozo:"), "\n\"\"\"\n", entorno, "\n\"\"\"\n")
+    print(u, "\n", t("Trozo seleccionado:"), "\n\"\"\"\n", seleccion, "\n\"\"\"\n")
     c = get(datos, "codigo", nothing)
     if c isa AbstractDict && !isempty(texto_de(c, "codigo", MAX_CODIGO))
-        print(u, "\nEl trozo está en este bloque de código:\n```julia\n", texto_de(c, "codigo", MAX_CODIGO), "\n```\n")
+        print(u, "\n", t("El trozo está en este bloque de código:"), "\n```julia\n", texto_de(c, "codigo", MAX_CODIGO), "\n```\n")
         salida = texto_de(c, "salida", MAX_SALIDA)
-        isempty(salida) || print(u, "Su salida:\n```\n", salida, "\n```\n")
+        isempty(salida) || print(u, t("Su salida:"), "\n```\n", salida, "\n```\n")
     end
     frag = [f for f in get(datos, "fragmentos", []) if f isa AbstractDict]
     if !isempty(frag)
-        println(u, "\nFragmentos del libro relacionados:\n")
+        println(u, "\n", t("Fragmentos del libro relacionados:"), "\n")
         for (k, f) in enumerate(first(frag, MAX_FRAGMENTOS))
             println(u, "[", k, "] ", texto_de(f, "ti", 200), " — ", texto_de(f, "ru", 200),
-                    isempty(texto_de(f, "posterior", 5)) ? "" : " (de un capítulo posterior)")
+                    isempty(texto_de(f, "posterior", 5)) ? "" : " " * t("(de un capítulo posterior)"))
             println(u, texto_de(f, "tx", MAX_FRAGMENTO), "\n")
         end
     end
     anterior = texto_de(datos, "anterior", MAX_ANTERIOR)
-    isempty(anterior) || print(u, "\nTu explicación anterior:\n\"\"\"\n", anterior, "\n\"\"\"\n")
+    isempty(anterior) || print(u, "\n", t("Tu explicación anterior:"), "\n\"\"\"\n", anterior, "\n\"\"\"\n")
     pregunta = texto_de(datos, "pregunta", MAX_PREGUNTA)
-    isempty(pregunta) || println(u, "\nLo que preguntó el lector sobre este trozo: ", pregunta)
-    println(u, "\n", isempty(seguimiento) ? (isempty(pregunta) ? "Explícale este trozo." : "Respóndele.") :
+    isempty(pregunta) || println(u, "\n", t("Lo que preguntó el lector sobre este trozo: {pregunta}"; pregunta))
+    println(u, "\n", isempty(seguimiento) ? (isempty(pregunta) ? t("Explícale este trozo.") : t("Respóndele.")) :
                                             SEGUIMIENTOS[seguimiento])
     return pedir(INSTRUCCIONES_SELECCION, String(take!(u)))
 end
