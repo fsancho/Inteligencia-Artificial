@@ -48,9 +48,22 @@
 
     var catalogos = window.CODICE_TRADUCCIONES = window.CODICE_TRADUCCIONES || {};
     if (codigo !== IDIOMA_ORIGEN && !catalogos[codigo] && document.currentScript) {
-        // (síncrono, como los demás scripts de tema.js: así está antes de que se dibuje nada)
-        document.write('<script src="' + document.currentScript.src.replace(/[^/]*$/, 'idiomas/' + codigo + '.js') +
-                       '"><\/script>');
+        // (síncrono, como los demás scripts de tema.js: así está antes de que se dibuje nada. Por omisión, el catálogo
+        //  del LECTOR, md/idiomas/; una página del autor —el panel, el Scriptorium— pide los suyos con
+        //  window.codiceCatalogos = ['/carpeta/idiomas/', …], antes de este script: se juntan, y gana el último)
+        var carpetas = window.codiceCatalogos || [document.currentScript.src.replace(/[^/]*$/, 'idiomas/')];
+        carpetas.forEach(function (c, i) {
+            if (i > 0) {   // (cada catálogo REEMPLAZA el objeto del idioma: se guarda el anterior para juntarlos)
+                document.write('<script>(window.CODICE_ANTERIOR ||= []).push(window.CODICE_TRADUCCIONES[' +
+                               JSON.stringify(codigo) + '] || {});<\/script>');
+            }
+            document.write('<script src="' + c + codigo + '.js"><\/script>');
+            if (i > 0) {
+                document.write('<script>window.CODICE_TRADUCCIONES[' + JSON.stringify(codigo) + '] = Object.assign(' +
+                               'window.CODICE_ANTERIOR.pop(), window.CODICE_TRADUCCIONES[' + JSON.stringify(codigo) +
+                               '] || {});<\/script>');
+            }
+        });
     }
 
     function rellenar(s, datos) {

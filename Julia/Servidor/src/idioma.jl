@@ -14,7 +14,7 @@
 # de libro.toml ([libro] idioma) y su catálogo. En español (el idioma de origen) no hay catálogo: el texto es la clave.
 module Idioma
 
-export t, tn
+export t, tn, ta, tna, ta_luego, ta_dato
 
 const ORIGEN = "es"
 const CODIGO = Ref(ORIGEN)
@@ -134,17 +134,14 @@ function _rellenar(s, datos)
     end)
 end
 
-"El texto en el idioma del códice, con sus huecos `{nombre}` rellenos con los datos."
-function t(texto::AbstractString; datos...)
-    v = get(CATALOGO, texto, nothing)
+function _t(cat, texto, datos)
+    v = get(cat, texto, nothing)
     v isa AbstractDict && (v = get(v, "other", get(v, "one", nothing)))
     return _rellenar(v isa AbstractString && !isempty(v) ? String(v) : String(texto), datos)
 end
-
-"Singular o plural según `n` (la clave del catálogo es el plural); `{n}` se rellena solo."
-function tn(n, uno::AbstractString, varios::AbstractString; datos...)
+function _tn(cat, n, uno, varios, datos)
     d = (; n = n, datos...)
-    v = get(CATALOGO, varios, nothing)
+    v = get(cat, varios, nothing)
     if v isa AbstractDict           # (inglés y la mayoría: «one» solo para 1)
         return _rellenar(String(get(v, n == 1 ? "one" : "other", get(v, "other", varios))), d)
     elseif v isa AbstractString && !isempty(v)
@@ -152,5 +149,119 @@ function tn(n, uno::AbstractString, varios::AbstractString; datos...)
     end
     return _rellenar(String(n == 1 ? uno : varios), d)
 end
+
+"El texto en el idioma del códice, con sus huecos `{nombre}` rellenos con los datos."
+t(texto::AbstractString; datos...) = _t(CATALOGO, texto, datos)
+
+"Singular o plural según `n` (la clave del catálogo es el plural); `{n}` se rellena solo."
+tn(n, uno::AbstractString, varios::AbstractString; datos...) = _tn(CATALOGO, n, uno, varios, datos)
+
+# ── El idioma del AUTOR (fase 2 de diseno/PLAN_IDIOMAS.md) ──────────────────────────────────────────────────────────
+# Dos idiomas independientes: el del CÓDICE (t, tn: lo que ve el lector, y las páginas que escribe una herramienta) y
+# el del AUTOR (ta, tna: el panel, el Scriptorium y los mensajes de las herramientas). Así, un autor hispanohablante
+# puede escribir un códice en inglés, o al revés. El del autor es una preferencia PERSONAL, de la persona y no del
+# códice: ~/.libros-vivos/preferencias.toml (`idioma = "en"`), que elige el Scriptorium; la variable de entorno
+# CODICE_IDIOMA_AUTOR la impone (para probar). Sus textos tienen su propio catálogo, herramientas/idiomas/<código>.js
+# (los del Scriptorium, biblioteca/idiomas/<código>.js), para que las páginas del lector no carguen los del autor.
+
+"El fichero de las preferencias personales del autor (fuera de cualquier repositorio)."
+preferencias_autor() = joinpath(homedir(), ".libros-vivos", "preferencias.toml")
+
+"""
+    idioma_del_autor() -> String
+
+El idioma en que trabaja el autor: CODICE_IDIOMA_AUTOR, si está; si no, `idioma` de ~/.libros-vivos/preferencias.toml;
+si no, español.
+"""
+function idioma_del_autor()
+    forzado = get(ENV, "CODICE_IDIOMA_AUTOR", "")
+    isempty(forzado) || return lowercase(first(split(forzado, r"[-_]")))
+    f = preferencias_autor()
+    isfile(f) || return ORIGEN
+    for l in eachline(f)
+        m = match(r"^\s*idioma\s*=\s*\"([A-Za-z_-]*)\"", l)
+        m !== nothing && return isempty(m[1]) ? ORIGEN : lowercase(first(split(m[1], r"[-_]")))
+    end
+    return ORIGEN
+end
+
+const CODIGO_AUTOR = Ref(ORIGEN)
+const CATALOGO_AUTOR = Dict{String, Any}()
+
+"""
+    cargar_autor!(raiz; codigo = idioma_del_autor(), catalogos = ["herramientas/idiomas"]) -> String
+
+Pone el idioma del autor y sus catálogos (las carpetas, desde `raiz`; si un texto está en varios, gana el último).
+"""
+function cargar_autor!(raiz; codigo = idioma_del_autor(), catalogos = [joinpath("herramientas", "idiomas")])
+    empty!(CATALOGO_AUTOR)
+    CODIGO_AUTOR[] = codigo
+    codigo == ORIGEN && return codigo
+    for c in catalogos
+        ruta = joinpath(raiz, c, codigo * ".js")
+        isfile(ruta) || continue
+        try
+            merge!(CATALOGO_AUTOR, leer_catalogo(ruta))
+        catch e
+            @warn "No se ha podido leer el catálogo $ruta: esos textos salen en español" exception = e
+        end
+    end
+    return codigo
+end
+
+"El código del idioma del autor («es», «en»…)."
+idioma_autor() = CODIGO_AUTOR[]
+
+"""
+    al_dia_autor!(raiz; catalogos) -> String
+
+Vuelve a cargar el idioma del autor si ha cambiado su preferencia (el Scriptorium la cambia con el panel abierto):
+lo llaman el panel y el Scriptorium en cada página que sirven. Lee un fichero pequeño: no cuesta.
+"""
+function al_dia_autor!(raiz; catalogos = [joinpath("herramientas", "idiomas")])
+    c = idioma_del_autor()
+    c == CODIGO_AUTOR[] || cargar_autor!(raiz; codigo = c, catalogos = catalogos)
+    return CODIGO_AUTOR[]
+end
+
+"""
+    con_idioma_autor(html, idioma_js, carpetas) -> String
+
+Una página del AUTOR (el panel, el Scriptorium) con md/idioma.js en el idioma del autor y sus catálogos: al principio
+de su `<head>`, `codiceIdioma` y `codiceCatalogos` (las carpetas, como URL que acaban en «/») y el script, que sirve
+`idioma_js`. Así, en sus scripts, `CODICE_IDIOMA.t('…')`, y los `data-t` de su HTML, salen en el idioma del autor.
+"""
+function con_idioma_autor(html, idioma_js, carpetas)
+    s = "<script>codiceIdioma = \"$(CODIGO_AUTOR[])\"; codiceCatalogos = [" * join(["\"$c\"" for c in carpetas], ", ") *
+        "];</script><script src=\"$idioma_js\"></script>"
+    m = match(r"<head[^>]*>"i, html)
+    m === nothing && return s * html
+    k = m.offset + ncodeunits(m.match)
+    return html[1:prevind(html, k)] * s * html[k:end]
+end
+
+"El texto en el idioma del AUTOR (panel, Scriptorium, mensajes de las herramientas); como `t`."
+ta(texto::AbstractString; datos...) = _t(CATALOGO_AUTOR, texto, datos)
+
+"""
+    ta_dato(texto) -> String
+
+Un texto que viene de DATOS (los nombres y descripciones de tareas.json y piezas.json), en el idioma del autor. No es
+un literal en el código: la comprobación de traducciones encuentra esos textos leyendo los ficheros de datos
+(herramientas/idiomas/traducciones.jl, `DEFINICIONES`). Si no tiene traducción, sale tal cual.
+"""
+ta_dato(texto::AbstractString) = _t(CATALOGO_AUTOR, texto, ())
+
+"""
+    ta_luego(texto) -> String
+
+Marca un texto para el AUTOR que se escribe en unos DATOS (una tabla constante, como el esquema de la página
+«Configuración») y se traduce más tarde, al mandarlo a la página, con `ta_dato`. Devuelve el texto tal cual: solo sirve
+para que la comprobación de traducciones lo encuentre (como `ta`, con un literal).
+"""
+ta_luego(texto::AbstractString) = String(texto)
+
+"Singular o plural en el idioma del AUTOR; como `tn`."
+tna(n, uno::AbstractString, varios::AbstractString; datos...) = _tn(CATALOGO_AUTOR, n, uno, varios, datos)
 
 end # module Idioma

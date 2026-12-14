@@ -697,6 +697,34 @@ end
    VERDAD.
 ============================================================================#
 
+# Lo que se le dice al modelo aquí (el formato que se le pide y, si su respuesta no vale, los errores) va en el
+# idioma del CÓDICE, el de las instrucciones que le acompañan: `[libro] idioma` de libro.toml (CODICE_IDIOMA lo
+# impone, para probar). Su traducción, `"llm.…" = """…"""` en herramientas/idiomas/modelos_<código>.toml, como las
+# instrucciones de las herramientas del panel (herramientas/comun/instrucciones_modelo.jl, que aquí no se carga:
+# LLM.jl lo usan también las páginas, y el paquete de prácticas no la lleva). Sin traducción, en español.
+const _TRADUCCIONES_LLM = Dict{String, Dict{String, Any}}()
+function _idioma_llm(raiz = RAIZ_CURSO)
+    codigo = get(ENV, "CODICE_IDIOMA", "")
+    if isempty(codigo)
+        codigo = try
+            string(get(get(TOML.parsefile(joinpath(raiz, "libro.toml")), "libro", Dict()), "idioma", "es"))
+        catch
+            "es"
+        end
+    end
+    return lowercase(first(split(codigo, r"[-_]")))
+end
+function _instrucciones_llm(nombre, texto)
+    codigo = _idioma_llm()
+    codigo == "es" && return String(texto)
+    tabla = get!(_TRADUCCIONES_LLM, codigo) do
+        f = joinpath(RAIZ_CURSO, "herramientas", "idiomas", "modelos_$codigo.toml")
+        try isfile(f) ? TOML.parsefile(f) : Dict{String, Any}() catch; Dict{String, Any}() end
+    end
+    v = get(tabla, nombre, "")
+    return v isa AbstractString && !isempty(strip(v)) ? String(v) : String(texto)
+end
+
 """
     Campo(nombre, tipo = :texto; descripcion = "", opciones = nothing)
 
@@ -752,24 +780,26 @@ end
 Los errores del objeto respecto a los campos esperados (vacío si es válido).
 """
 function validar_json(obj, campos::AbstractVector{Campo})
-    obj === nothing && return ["la respuesta no contiene un objeto JSON válido"]
+    obj === nothing && return [_instrucciones_llm("llm.sin_json", "la respuesta no contiene un objeto JSON válido")]
     errores = String[]
+    anotar(texto, c, huecos...) = push!(errores, replace(texto, "{campo}" => c.nombre, huecos...))
     for c in campos
         if !haskey(obj, c.nombre)
-            push!(errores, "falta el campo \"$(c.nombre)\"")
+            anotar(_instrucciones_llm("llm.falta_campo", "falta el campo \"{campo}\""), c)
             continue
         end
         v = obj[c.nombre]
         if c.opciones !== nothing
-            v in c.opciones || push!(errores, "\"$(c.nombre)\" debe ser uno de: $(join(c.opciones, ", ")) (es $(repr(v)))")
+            v in c.opciones || anotar(_instrucciones_llm("llm.no_es_opcion", "\"{campo}\" debe ser uno de: {opciones} (es {valor})"), c,
+                                      "{opciones}" => join(c.opciones, ", "), "{valor}" => repr(v))
         elseif c.tipo == :numero && !(v isa Number)
-            push!(errores, "\"$(c.nombre)\" debe ser un número")
+            anotar(_instrucciones_llm("llm.no_es_numero", "\"{campo}\" debe ser un número"), c)
         elseif c.tipo == :entero && !(v isa Integer)
-            push!(errores, "\"$(c.nombre)\" debe ser un número entero")
+            anotar(_instrucciones_llm("llm.no_es_entero", "\"{campo}\" debe ser un número entero"), c)
         elseif c.tipo == :booleano && !(v isa Bool)
-            push!(errores, "\"$(c.nombre)\" debe ser true o false")
+            anotar(_instrucciones_llm("llm.no_es_booleano", "\"{campo}\" debe ser true o false"), c)
         elseif c.tipo == :texto && !(v isa AbstractString)
-            push!(errores, "\"$(c.nombre)\" debe ser un texto")
+            anotar(_instrucciones_llm("llm.no_es_texto", "\"{campo}\" debe ser un texto"), c)
         end
     end
     return errores
@@ -782,7 +812,8 @@ Una línea que describe un campo de la salida estructurada en el prompt de `pedi
 su nombre y su tipo, o sus opciones permitidas.
 """
 describir_campo(c::Campo) = "- \"$(c.nombre)\": " *
-    (c.opciones !== nothing ? "uno de " * join(JSON.json.(c.opciones), ", ") : TIPOS_JSON[c.tipo]) *
+    (c.opciones !== nothing ? replace(_instrucciones_llm("llm.uno_de", "uno de {opciones}"), "{opciones}" => join(JSON.json.(c.opciones), ", ")) :
+                              TIPOS_JSON[c.tipo]) *
     (isempty(c.descripcion) ? "" : " (" * c.descripcion * ")")
 
 """
@@ -795,7 +826,7 @@ Devuelve el objeto (o `nothing` si no lo consigue), cuántos intentos han hecho 
 los errores de cada intento fallido.
 """
 function pedir_json(modelo::Modelo, instruccion, campos::AbstractVector{Campo}; reintentos::Int = 2, temperatura = 0.0)
-    formato = "Responde SOLO con un objeto JSON, sin ningún otro texto, con estos campos:\n" *
+    formato = _instrucciones_llm("llm.formato", "Responde SOLO con un objeto JSON, sin ningún otro texto, con estos campos:") * "\n" *
               join(describir_campo.(campos), "\n")
     mensajes = [sistema(formato), usuario(instruccion)]
     errores = Vector{String}[]
@@ -806,8 +837,9 @@ function pedir_json(modelo::Modelo, instruccion, campos::AbstractVector{Campo}; 
         isempty(problemas) && return (valor = obj, intentos = intento, errores = errores)
         push!(errores, problemas)
         push!(mensajes, asistente(r.texto))
-        push!(mensajes, usuario("Tu respuesta no es válida: " * join(problemas, "; ") *
-                                ". Repite la respuesta corregida, solo el objeto JSON."))
+        push!(mensajes, usuario(replace(_instrucciones_llm("llm.reintento",
+                                    "Tu respuesta no es válida: {problemas}. Repite la respuesta corregida, solo el objeto JSON."),
+                                    "{problemas}" => join(problemas, "; "))))
     end
     return (valor = nothing, intentos = reintentos + 1, errores = errores)
 end

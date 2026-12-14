@@ -86,7 +86,11 @@
     }
 
     var AQUI = document.currentScript.src.replace(/[^/]*$/, '');      // la carpeta md/
-    var GUIA = AQUI + '../Julia/Servidor/index.html';             // cómo arrancar el servidor
+    // cómo arrancar el servidor: en el idioma del códice si tiene su versión (Julia/Servidor/index.<código>.html)
+    var GUIAS_TRADUCIDAS = ['en'];
+    var IDIOMA_GUIA = window.CODICE_IDIOMA ? window.CODICE_IDIOMA.codigo : 'es';
+    var GUIA = AQUI + '../Julia/Servidor/index.' +
+               (GUIAS_TRADUCIDAS.indexOf(IDIOMA_GUIA) >= 0 ? IDIOMA_GUIA + '.' : '') + 'html';
     // Página servida por el propio servidor: él mismo; si no (web del libro), el del alumno en su ordenador, en el puerto
     // en que lo encuentre servidor.js (servidorActivo, abajo, lo deja aquí antes de la primera petición)
     var SERVIDOR = window.LIBRO_SERVIDOR || 'http://127.0.0.1:8100';
@@ -749,7 +753,8 @@
         var b = {indice: indice, pre: pre, original: normalizar(div.textContent), editando: false,
                  lenguaje: lenguaje, ejecutable: activo,
                  consola: div.classList.contains('repl'),       // ~~~~ Julia live repl: modo consola (cualquier lenguaje)
-                 interactivo: div.classList.contains('interactivo')};   // ~~~~ Julia live interactivo: figuras con plotly.js
+                 interactivo: div.classList.contains('interactivo') ||   // ~~~~ Julia live interactivo: figuras con plotly.js
+                              div.classList.contains('interactive')};   // (en inglés, live interactive)
         var caja = el('div', {class: 'ej'});
         pre.replaceWith(caja);
         b.salida = el('div', {class: 'ej-salida'});

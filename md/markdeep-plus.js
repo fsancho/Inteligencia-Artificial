@@ -275,7 +275,7 @@ function procesar() {
         var grupo = 0, indice = 0;
         var enPestanas = false, enPestana = false, sangria = null, base = '';
         var valla = null, inicioDeLinea = true, ultimoNodo = null;
-        var RE_INICIO = /^([ \t]*):::tabs(?:[ \t]+(sincronizadas))?[ \t]*$/;
+        var RE_INICIO = /^([ \t]*):::tabs(?:[ \t]+(sincronizadas|synced))?[ \t]*$/;   // (en inglés, synced)
 
         function conBase(html) {
             return html.split('\n').map(function (l) { return l === '' ? '' : base + l; }).join('\n');

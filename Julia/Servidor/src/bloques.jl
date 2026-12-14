@@ -3,7 +3,7 @@ bloques.jl — los BLOQUES EJECUTABLES de una página (el texto fuente de markde
 
     ~~~~ Julia live              (también con comillas: ```` Python live)
     ~~~~ Julia live repl         modo consola: expresión a expresión
-    ~~~~ Julia live interactivo  figuras con plotly.js
+    ~~~~ Julia live interactivo  figuras con plotly.js (en inglés, también live interactive)
     ~~~~ Julia linenumbers live  (como en markdeep, `live` es una clase más y puede ir con otras)
 
 La primera palabra de la valla es el LENGUAJE (`lenguaje_normalizado`: «JS» y «JavaScript» son el mismo). Las páginas
@@ -73,7 +73,7 @@ function bloques_de_pagina(texto)
         # (quitar la sangría de la valla, si la línea la tiene)
         codigo = [length(l) >= sangria && all(isspace, l[1:sangria]) ? l[sangria+1:end] : lstrip(l) for l in cuerpo]
         push!(bloques, (codigo = join(rstrip.(codigo), '\n'), lenguaje = lenguaje_normalizado(b.captures[3]),
-                        consola = "repl" in palabras, interactivo = "interactivo" in palabras, linea = inicio))
+                        consola = "repl" in palabras, interactivo = "interactivo" in palabras || "interactive" in palabras, linea = inicio))
     end
     return bloques
 end
