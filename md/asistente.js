@@ -1023,8 +1023,12 @@
                 aviso.textContent = ' ' + t('Preparando…');
                 textoLibro(todo).then(function (texto) {
                     descargar((L.clave || 'libro') + (todo ? '' : '-' + cap.split('/')[0]) + '.md', texto);
-                    aviso.textContent = ' ' + t('✔ Descargado ({n} caracteres). Súbelo a tu chat y pregúntale: citará cada sección con su enlace. Puede equivocarse: compruébalo en el libro.',
-                                               {n: texto.length.toLocaleString(I18N ? I18N.codigo : 'es')});
+                    // (por encima de ~300.000 caracteres, unos 80.000 tokens, no cabe en una conversación normal de
+                    //  muchos chats: mejor un proyecto, NotebookLM o los capítulos por separado)
+                    var cifra = texto.length.toLocaleString(I18N ? I18N.codigo : 'es');
+                    aviso.textContent = ' ' + (texto.length > 300000
+                        ? t('✔ Descargado ({n} caracteres). Es mucho texto para una conversación normal: súbelo a un proyecto (ChatGPT, Claude) o a NotebookLM, o llévate los capítulos por separado. Citará cada sección con su enlace; puede equivocarse: compruébalo en el libro.', {n: cifra})
+                        : t('✔ Descargado ({n} caracteres). Súbelo a tu chat y pregúntale: citará cada sección con su enlace. Puede equivocarse: compruébalo en el libro.', {n: cifra}));
                 }).catch(function (e) { aviso.textContent = ' ' + t('No se ha podido preparar: {error}', {error: e.message}); });
             });
         });

@@ -467,6 +467,7 @@
 "¿Prefieres estudiar con tu propio chat (ChatGPT, Claude, Gemini, NotebookLM…)? Llévate el texto, con el enlace de cada sección y unas instrucciones, y súbelo una vez a una conversación o a un proyecto:": "Would you rather study with your own chat (ChatGPT, Claude, Gemini, NotebookLM…)? Take the text with you, with the link of each section and some instructions, and upload it once to a conversation or a project:",
 "📥 Este capítulo": "📥 This chapter",
 "📥 El libro entero": "📥 The whole book",
+"✔ Descargado ({n} caracteres). Es mucho texto para una conversación normal: súbelo a un proyecto (ChatGPT, Claude) o a NotebookLM, o llévate los capítulos por separado. Citará cada sección con su enlace; puede equivocarse: compruébalo en el libro.": "✔ Downloaded ({n} characters). It is a lot of text for an ordinary conversation: upload it to a project (ChatGPT, Claude) or to NotebookLM, or take the chapters separately. It will cite each section with its link; it can be wrong: check it in the book.",
 "✔ Descargado ({n} caracteres). Súbelo a tu chat y pregúntale: citará cada sección con su enlace. Puede equivocarse: compruébalo en el libro.": "✔ Downloaded ({n} characters). Upload it to your chat and ask: it will cite each section with its link. It can be wrong: check it in the book.",
 "Buscando…": "Searching…",
 "configura tu modelo": "set up your model",
