@@ -701,7 +701,8 @@ end
 # idioma del CÓDICE, el de las instrucciones que le acompañan: `[libro] idioma` de libro.toml (CODICE_IDIOMA lo
 # impone, para probar). Su traducción, `"llm.…" = """…"""` en herramientas/idiomas/modelos_<código>.toml, como las
 # instrucciones de las herramientas del panel (herramientas/comun/instrucciones_modelo.jl, que aquí no se carga:
-# LLM.jl lo usan también las páginas, y el paquete de prácticas no la lleva). Sin traducción, en español.
+# LLM.jl lo usan también las páginas, y el paquete de prácticas no la lleva; sí lleva los modelos_<código>.toml, que
+# copia empaquetar.jl). Sin traducción, en español.
 const _TRADUCCIONES_LLM = Dict{String, Dict{String, Any}}()
 function _idioma_llm(raiz = RAIZ_CURSO)
     codigo = get(ENV, "CODICE_IDIOMA", "")

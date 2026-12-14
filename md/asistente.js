@@ -249,9 +249,14 @@
     // búsqueda (fragmentosPara), sin repetir, hasta `max`. Sin conceptos nombrados, lo mismo que fragmentosPara.
     // La misma selección la usa la evaluación (herramientas/asistente/evaluar.mjs; --sin-mapa compara con la de antes).
     var MAX_ANCLADOS = 2;
-    function fragmentosConMapa(b, res, pregunta, max) {
+    // `extra`: más conceptos que anclar si queda sitio (los que define la sección de un trozo seleccionado), detrás
+    // de los que nombra la pregunta
+    function fragmentosConMapa(b, res, pregunta, max, extra) {
         max = max || 8;
         var anclados = conceptosNombrados(res, pregunta, MAX_ANCLADOS);
+        (extra || []).forEach(function (c) {
+            if (anclados.length < MAX_ANCLADOS && !anclados.some(function (a) { return a.id === c.id; })) anclados.push(c);
+        });
         if (!anclados.length) return fragmentosPara(res, max);
         var primero = [], mapa = [];
         anclados.forEach(function (c) {
@@ -349,6 +354,16 @@
             }).join(' ') + '</p>' : '');
         zona.querySelectorAll('.asis-ejemplo').forEach(function (bt) {
             bt.addEventListener('click', function () { entrada.value = bt.textContent; preguntar(); });
+        });
+        zona.appendChild(botonesLibro());
+        // Privacidad: qué sale del navegador y adónde (PLAN_ASISTENTE.md, «Privacidad»)
+        var priv = document.createElement('p');
+        priv.className = 'asis-nota asis-privacidad';
+        zona.appendChild(priv);
+        hayModelo().catch(function () { return false; }).then(function (si) {
+            priv.textContent = !si ? t('🔒 La búsqueda se hace en tu navegador: lo que escribes no sale de él, y el asistente no guarda nada.')
+                : destinoModelo ? t('🔒 La búsqueda se hace en tu navegador. «✍ Redactar» y «Explícame esto» mandan tu pregunta y los fragmentos del libro, a través de tu servidor del códice, al modelo que has configurado ({destino}); lo que haga con ellos depende de ese servicio. El asistente no guarda las conversaciones.', {destino: destinoModelo})
+                : t('🔒 La búsqueda se hace en tu navegador. «✍ Redactar» y «Explícame esto» mandan tu pregunta y los fragmentos del libro, a través de tu servidor del códice, al modelo que has configurado; lo que haga con ellos depende de ese servicio. El asistente no guarda las conversaciones.');
         });
     }
 
@@ -480,6 +495,7 @@
     var SERVIDOR = window.LIBRO_SERVIDOR || 'http://127.0.0.1:8100';
     var servidor = null;                 // promesa: ¿hay servidor con modelo configurado? (true/false)
     var conServidor = false;             // ¿hay servidor (aunque no tenga modelo)? Entonces se puede configurar uno
+    var destinoModelo = '';                 // (adónde van las peticiones al modelo: /api/salud, para el aviso de privacidad)
     function hayModelo() {
         if (servidor) return servidor;
         if (!window.libroServidor) return (servidor = Promise.resolve(false));
@@ -488,6 +504,7 @@
             SERVIDOR = s.url;
             nucleo.servidor = s.url;
             conServidor = true;
+            destinoModelo = String(s.salud.asistente_destino || '');
             return s.salud.asistente === true;
         });
         return servidor;
@@ -742,13 +759,25 @@
 
     // Los fragmentos y los datos de la explicación de un trozo (c: contextoDe): lo que se manda al servidor y lo que se
     // copia para un chat. `pregunta`: la duda del lector (puede faltar); `seguimiento`: sencillo, ejemplo o requisitos
+    // Los conceptos que el mapa dice DEFINIDOS en una sección de esta página (por su título), aunque el trozo no los nombre
+    function conceptosDeSeccion(seccion) {
+        var s = normalizar(seccion || '');
+        if (!s) return [];
+        return ((window.LIBRO_ASISTENTE || {}).docs || []).filter(function (d) {
+            return d.t === 'c' && d.p === pagina && normalizar(String(d.ru || '').split('›').pop()) === s;
+        });
+    }
     function prepararSeleccion(c, pregunta, seguimiento) {
         var busqueda = (pregunta ? pregunta + ' ' : '') + c.texto;
+        // un trozo con muy pocas palabras (una fórmula sola, un nombre) se busca también con lo que lo rodea
+        if (normalizar(c.texto).split(' ').filter(function (w) { return w.length > 2; }).length < 3 && c.entorno)
+            busqueda += ' ' + recortar(c.entorno, 400);
         var ayuda = c.codigo && window.LibroEjecutable ? window.LibroEjecutable.ayuda(c.codigo.codigo) : Promise.resolve([]);
         return Promise.all([cargarIndice(), ordenLectura(), ayuda]).then(function (r) {
             var b = r[0], o = r[1];
             var res = b.buscar(busqueda, {pagina: pagina, seccion: normalizar(c.seccion)}).slice(0, 200);
-            var frag = (seguimiento === 'requisitos' ? fragmentosRequisitos(b, res, busqueda) : fragmentosConMapa(b, res, busqueda, 6));
+            var frag = (seguimiento === 'requisitos' ? fragmentosRequisitos(b, res, busqueda)
+                        : fragmentosConMapa(b, res, busqueda, 6, conceptosDeSeccion(c.seccion)));
             var ayuda = r[2].slice(0, 3), conAyuda = new Set(ayuda.map(function (f) { return f.ti; }));
             frag = ayuda.concat(frag.filter(function (f) { return !(f.t === 'f' && conAyuda.has(f.ti)); })).slice(0, 10);
             marcarPosteriores(frag, o);
@@ -923,6 +952,83 @@
             }).catch(function (e) { aviso.textContent = t('No se ha podido preparar: {error}', {error: e.message}); });
         });
         return caja;
+    }
+
+    // «Llévate el libro a tu chat»: el texto de este capítulo (o de todo el libro), en Markdown, con el enlace de cada
+    // sección y unas instrucciones (las «libro» de asistente_instrucciones.js), para subirlo UNA vez a un chat o a un
+    // proyecto (ChatGPT, Claude, Gemini, NotebookLM…) y estudiar con él. Sale de Mapa/secciones.js (de
+    // herramientas/mapa/secciones.jl), que se publica con la web: no necesita el servidor ni un modelo.
+    var secciones = null;
+    function cargarSecciones() {
+        if (secciones) return secciones;
+        secciones = (window.MAPA_SECCIONES ? Promise.resolve() : cargarScriptInstr(enlace('Mapa/secciones.js')))
+            .then(function () {
+                if (!window.MAPA_SECCIONES) throw new Error(t('falta el texto de las secciones (Mapa/secciones.js)'));
+                return window.MAPA_SECCIONES;
+            })
+            .catch(function (e) { secciones = null; throw e instanceof Error ? e : new Error(t('falta el texto de las secciones (Mapa/secciones.js)')); });
+        return secciones;
+    }
+    // La página del capítulo que se está leyendo, como la nombra Mapa/secciones.js («Carpeta/index.html»), o null
+    function capituloActual() { var m = pagina.match(/^Temas\/([^\/]+\/index\.html)$/); return m ? m[1] : null; }
+    function markdownDe(pag, lista) {
+        var base = enlace('Temas/' + pag);
+        return lista.map(function (s) {
+            var c = String(s.cuerpo || '')
+                .replace(/<!--[\s\S]*?-->/g, '')                                   // (las notas del autor)
+                .replace(/<div class="referencias"[^>]*><\/div>/g, '')
+                .replace(/!\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)]*\)/g, function (m, alt) {   // (las figuras, por su leyenda)
+                    if (!alt) return '';
+                    var leyenda = alt.match(/^([^\[\]:]+?)\s*\[[^\]]*\]\s*:\s*([\s\S]*)$/);       // «Figura [fig-x]: …»
+                    return '[' + (leyenda ? leyenda[1] + ': ' + leyenda[2] : t('Figura: {texto}', {texto: alt})) + ']';
+                })
+                .replace(/\]\(((?![a-z][a-z0-9+.-]*:)[^)\s]+)\)/gi, function (m, u) {   // (los enlaces, a la web del códice)
+                    return '](' + enlaceWeb(new URL(u, base).href.replace(RAIZ, '')) + ')';
+                })
+                .replace(/\n{3,}/g, '\n\n').trim();
+            var u = 'Temas/' + pag + (s.ancla ? '#' + s.ancla : '');
+            return '#'.repeat(Math.max(1, s.nivel || 1)) + ' ' + s.titulo + '\n' + enlaceWeb(u) + (c ? '\n\n' + c : '');
+        }).join('\n\n');
+    }
+    function textoLibro(todo) {
+        return Promise.all([cargarInstrucciones(), cargarSecciones()]).then(function (r) {
+            var I = r[0], S = r[1], L = window.LIBRO || {};
+            var pags = (todo ? Object.keys(S) : [capituloActual()]).filter(function (p) { return p && S[p]; });
+            if (!pags.length) throw new Error(t('falta el texto de las secciones (Mapa/secciones.js)'));
+            return rellenar(I.libro || I.pregunta) + '\n\n----------\n\n' +
+                t('Libro: «{titulo}»', {titulo: L.titulo || document.title}) + '\n' + enlaceWeb('index.html') + '\n\n' +
+                pags.map(function (p) { return markdownDe(p, S[p]); }).join('\n\n---\n\n') + '\n';
+        });
+    }
+    function descargar(nombre, texto) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([texto], {type: 'text/markdown;charset=utf-8'}));
+        a.download = nombre;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+    function botonesLibro() {
+        var p = document.createElement('p'), cap = capituloActual(), L = window.LIBRO || {};
+        p.className = 'asis-nota asis-llevar';
+        p.innerHTML = t('¿Prefieres estudiar con tu propio chat (ChatGPT, Claude, Gemini, NotebookLM…)? Llévate el texto, con el enlace de cada sección y unas instrucciones, y súbelo una vez a una conversación o a un proyecto:') + ' ' +
+            (cap ? '<button type="button" data-todo="0">' + t('📥 Este capítulo') + '</button> ' : '') +
+            '<button type="button" data-todo="1">' + t('📥 El libro entero') + '</button>';
+        p.querySelectorAll('button').forEach(function (bt) {
+            bt.addEventListener('click', function () {
+                var todo = bt.dataset.todo === '1';
+                var aviso = p.querySelector('.asis-copiado') || document.createElement('span');
+                aviso.className = 'asis-copiado asis-ruta';
+                p.appendChild(aviso);
+                aviso.textContent = ' ' + t('Preparando…');
+                textoLibro(todo).then(function (texto) {
+                    descargar((L.clave || 'libro') + (todo ? '' : '-' + cap.split('/')[0]) + '.md', texto);
+                    aviso.textContent = ' ' + t('✔ Descargado ({n} caracteres). Súbelo a tu chat y pregúntale: citará cada sección con su enlace. Puede equivocarse: compruébalo en el libro.',
+                                               {n: texto.length.toLocaleString(I18N ? I18N.codigo : 'es')});
+                }).catch(function (e) { aviso.textContent = ' ' + t('No se ha podido preparar: {error}', {error: e.message}); });
+            });
+        });
+        return p;
     }
 
     function preguntar() {

@@ -227,6 +227,7 @@ function api(req, ruta)
                                                        "libro" => identificador_libro(RAIZ),     # (para el panel)
                                                        "clave" => string(dato(CONFIGURACION, "libro", "nombre_clave")),   # (para las páginas: la de md/tema.js)
                                                        "asistente" => Asistente.disponible(RAIZ, ModeloLector.guardada),
+                                                       "asistente_destino" => Asistente.destino(RAIZ, ModeloLector.guardada),   # (el aviso de privacidad)
                                                        "lenguajes" => LENGUAJES_EJECUTA))
     if startswith(ruta, "/api/modelo/")             # el modelo de lenguaje del lector (solo desde este servidor: atender)
         ruta == "/api/modelo/estado" && return respuesta_json(ModeloLector.estado(RAIZ, string(dato(CONFIGURACION, "libro", "titulo")),

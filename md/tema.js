@@ -60,7 +60,7 @@ document.write('<script src="' +
 // (registro Bibliografia/referencias.json → referencias.js, de herramientas/bibliografia/actualizar_bibliografia.jl)
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'referencias.js') + '"><\/script>');
-// UNA PÁGINA DEL SISTEMA, no del libro (el tutorial, herramientas/tutorial/index.html: <script>paginaDelSistema = true;
+// UNA PÁGINA DEL SISTEMA, no del libro (una página que viaja con el sistema y se escribe con markdeep: <script>paginaDelSistema = true;
 // </script> antes de este fichero): sin «Pregunta al libro» ni la autoevaluación, que buscan en ESTE libro y no tienen
 // que ver con ella; y, si la sirve el panel (/libro/…), la barra de arriba lleva de vuelta a él (CABECERA, abajo).
 var PAGINA_DEL_SISTEMA = !!window.paginaDelSistema;

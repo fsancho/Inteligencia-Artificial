@@ -73,6 +73,25 @@ function disponible(raiz, guardada)
     return !isempty(strip(string(get(c, "url", ""))))
 end
 
+"""
+    destino(raiz, guardada) -> String
+
+ADÓNDE van las peticiones al modelo del lector: el nombre del servidor de su dirección (`api.openai.com`,
+`localhost`…), o "" si no hay. Para el aviso de privacidad de «Pregunta al libro» (md/asistente.js); nunca la clave.
+"""
+function destino(raiz, guardada)
+    url = ""
+    for v in ("CODICE_LLM_URL", "LLAMUS_URL")
+        isempty(get(ENV, v, "")) || (url = ENV[v]; break)
+    end
+    if isempty(url)
+        _, c = guardada(raiz)
+        url = strip(string(get(c, "url", "")))
+    end
+    m = match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^@/]*@)?([^/:?#]+)", url)
+    return m === nothing ? "" : String(m.captures[1])
+end
+
 recortar(s, n) = (s = strip(string(s)); length(s) <= n ? s : first(s, n) * "…")
 
 """
