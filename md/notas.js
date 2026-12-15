@@ -278,6 +278,8 @@
                '<button type="button" data-a="cuaderno">📓 ' + esc(t('Mi cuaderno')) + '</button>' +
                (window.libroSubrayados ? '<label class="notas-ver"><input type="checkbox" data-a="ver"' +
                     (window.libroSubrayados.visibles() ? ' checked' : '') + '> ' + esc(t('Ver los subrayados en el texto')) + '</label>' : '') +
+               (window.libroGlosario ? '<label class="notas-ver"><input type="checkbox" data-a="glosario"' +
+                    (window.libroGlosario.visible() ? ' checked' : '') + '> ' + esc(t('Glosario al pasar por un término')) + '</label>' : '') +
                '</div>');
         h.push('<p class="notas-nota">' + esc(t('Tus notas se guardan en tu cuaderno, con sus copias. En Markdown, para un resumen o para llevártelas a un chat con un modelo de lenguaje («pregúntame sobre mis notas»).')) + '</p>');
         h.push('<p class="notas-mensaje" role="status"></p>');
@@ -347,6 +349,7 @@
         }
         else if (a === 'cuaderno') { dialogo.close(); A.abrir(); }
         else if (a === 'ver' && window.libroSubrayados) { window.libroSubrayados.mostrar(b.checked); }
+        else if (a === 'glosario' && window.libroGlosario) { window.libroGlosario.mostrar(b.checked); }
     }
 
     function pintar() {

@@ -92,6 +92,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // libro.toml) y el lector las acepta (un servicio externo: no se carga nada de fuera hasta entonces). PLAN.md §10.3
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'anotaciones.js') + '"><\/script>');
+    // glosario.js: el glosario emergente (los términos del mapa de conceptos, con su definición en un globo; se quita
+    // con [web] glosario = "no"). PLAN.md §10.4
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'glosario.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea

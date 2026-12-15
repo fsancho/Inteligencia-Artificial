@@ -725,5 +725,8 @@
 "Activadas en este navegador: el panel de Hypothesis está a la derecha de la página.": "On in this browser: the Hypothesis panel is on the right of the page.",
 "Desactivarlas": "Turn them off",
 "Activarlas": "Turn them on",
-"Ahora no": "Not now"
+"Ahora no": "Not now",
+    "En el mapa": "On the map",
+    "Ocultar el glosario": "Hide the glossary",
+    "Glosario al pasar por un término": "Glossary when hovering over a term"
 };
