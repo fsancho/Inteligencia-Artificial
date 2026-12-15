@@ -63,6 +63,10 @@ document.write('<script src="' +
 // copiar_formulas.js: al copiar un trozo de la página, las fórmulas salen en su TeX ($…$, $$…$$), no en glifos
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'copiar_formulas.js') + '"><\/script>');
+// almacen.js: lo que el lector hace en el códice (lo acertado, sus notas…), por códice y con sus copias («📓 Mi
+// cuaderno»: un fichero de su ordenador, el servidor del códice). Antes que los scripts que guardan algo en él
+document.write('<script src="' +
+    document.currentScript.src.replace(/[^/]*$/, 'almacen.js') + '"><\/script>');
 // UNA PÁGINA DEL SISTEMA, no del libro (una página que viaja con el sistema y se escribe con markdeep: <script>paginaDelSistema = true;
 // </script> antes de este fichero): sin «Pregunta al libro» ni la autoevaluación, que buscan en ESTE libro y no tienen
 // que ver con ella; y, si la sirve el panel (/libro/…), la barra de arriba lleva de vuelta a él (CABECERA, abajo).

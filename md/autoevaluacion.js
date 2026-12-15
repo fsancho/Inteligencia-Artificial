@@ -9,8 +9,8 @@
      - opcion:   cuatro botones; al elegir, se marca la correcta y se explica por qué (y qué error refleja la elegida);
      - codigo:   lo mismo, con un fragmento de Julia («¿qué devuelve?»);
      - numerica: una casilla (admite coma decimal) con su tolerancia; tras un fallo, se puede ver la solución.
-   Cada explicación enlaza al principio de la sección («Repasa la sección»). Lo acertado se recuerda SOLO en este
-   navegador (localStorage), para mostrar «2 de 3» en el recuadro.
+   Cada explicación enlaza al principio de la sección («Repasa la sección»). Lo acertado se recuerda en el almacén del
+   lector (md/almacen.js, con sus copias: «📓 Mi cuaderno»), para mostrar «2 de 3» en el recuadro.
 
    MODO AUTOR (?autor en la dirección; ?autor=0 lo quita; se recuerda, igual que en el mapa): carga además el
    BORRADOR (herramientas/asistente/preguntas/<carpeta>.js, que no se publica) y muestra todas, con su estado
@@ -28,7 +28,12 @@
     var AQUI = new URL('./', document.currentScript.src).href;        // md/
 
     var hecho = false;
-    trasDibujar(function () { if (!hecho) { hecho = true; empezar(); } });
+    trasDibujar(function () {
+        if (hecho) { return; }
+        hecho = true;
+        // (lo guardado, también lo que el almacén recupere de una copia si este navegador empieza vacío)
+        if (window.libroAlmacen) { window.libroAlmacen.listo.then(empezar); } else { empezar(); }
+    });
 
     function trasDibujar(fn) {            // el mismo despachador que ejecutable.js, ayuda.js, cursos.js...
         if (!window.libroTrasDibujar) {
@@ -132,11 +137,53 @@
     }
 
     // El progreso (lo acertado) se guarda por capítulo: el mismo en la página del capítulo y en los cursos
+    // (en el almacén del lector, md/almacen.js: módulo 'autoevaluacion', {carpeta: {id: true|false}}, con sus copias;
+    // sin él, en localStorage, como antes)
+    var almacen = window.libroAlmacen;
     var progresos = {};
     function progresoDe(carpeta) {
-        var clave = 'autoevaluacion:' + carpeta;
-        if (!progresos[carpeta]) { progresos[carpeta] = {clave: clave, datos: guardado(clave, {})}; }
+        if (!progresos[carpeta]) {
+            progresos[carpeta] = {carpeta: carpeta, datos: almacen ? (almacen.leer('autoevaluacion', {})[carpeta] || {})
+                                                                  : guardado('autoevaluacion:' + carpeta, {})};
+        }
         return progresos[carpeta];
+    }
+    function guardarProgreso(p) {
+        if (!almacen) { guardar('autoevaluacion:' + p.carpeta, p.datos); return; }
+        var todo = almacen.leer('autoevaluacion', {});
+        todo[p.carpeta] = p.datos;
+        almacen.guardar('autoevaluacion', todo);
+    }
+    if (almacen) {
+        // dos copias (este navegador y una recuperada): lo acertado en cualquiera de las dos queda acertado
+        almacen.fusion('autoevaluacion', function (a, b) {
+            Object.keys(b || {}).forEach(function (c) {
+                a[c] = a[c] || {};
+                Object.keys(b[c] || {}).forEach(function (id) {
+                    if (a[c][id] !== true && (b[c][id] === true || !(id in a[c]))) { a[c][id] = b[c][id]; }
+                });
+            });
+            return a;
+        });
+        almacen.describir('autoevaluacion', function (todo) {
+            var n = 0, caps = 0;
+            Object.keys(todo || {}).forEach(function (c) {
+                var k = Object.keys(todo[c] || {}).filter(function (id) { return todo[c][id] === true; }).length;
+                n += k; if (k) { caps++; }
+            });
+            return n ? tn(n, '{n} pregunta acertada en «¿Lo has entendido?»', '{n} preguntas acertadas en «¿Lo has entendido?»') +
+                       ' (' + tn(caps, '{n} capítulo', '{n} capítulos') + ')' : '';
+        });
+        // lo recuperado de una copia (o lo de otra pestaña), en los recuadros ya puestos
+        almacen.alCambiar(function (modulo) {
+            if (modulo !== 'autoevaluacion' && modulo !== '*') { return; }
+            var todo = almacen.leer('autoevaluacion', {});
+            Object.keys(progresos).forEach(function (c) {
+                var d = progresos[c].datos;
+                Object.keys(d).forEach(function (k) { delete d[k]; });
+                Object.assign(d, todo[c] || {});
+            });
+        });
     }
 
     function empezar() {
@@ -291,7 +338,7 @@
     }
 
     // ---------------------------------------------------------------- el recuadro
-    // o = {titulo, mini, autor, desfasada, progreso: {clave, datos}, repaso: q → href, textoRepaso}
+    // o = {titulo, mini, autor, desfasada, progreso: {carpeta, datos}, repaso: q → href, textoRepaso}
     function crearCaja(preguntas, o) {
         var progreso = o.progreso.datos;
         var caja = document.createElement('details');
@@ -312,7 +359,7 @@
         preguntas.forEach(function (q, i) {
             caja.appendChild(pregunta(q, i, o.repaso(q), o.textoRepaso, o.autor, function (acierto) {
                 if (acierto) { progreso[q.id] = true; } else if (progreso[q.id] !== true) { progreso[q.id] = false; }
-                guardar(o.progreso.clave, progreso);
+                guardarProgreso(o.progreso);
                 actualizarResumen();
             }));
         });

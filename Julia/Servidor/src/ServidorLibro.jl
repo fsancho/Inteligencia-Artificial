@@ -37,6 +37,8 @@ Rutas:
   GET  /configurar-modelo      → la página para configurar el modelo de lenguaje del lector (paginas/modelo.html)
   GET  /api/modelo/estado, POST /api/modelo/modelos|probar|guardar {servicio, url, clave, modelo}
                                (solo desde las páginas de este servidor: modelo_lector.jl)
+  POST /api/cuaderno {accion: "leer"|"guardar", entrada?} → {entrada} | {ok}
+                               (la copia de «Mi cuaderno» de este códice en la carpeta personal del lector: cuaderno.jl)
 =#
 
 module ServidorLibro
@@ -56,6 +58,7 @@ using .Idioma
 Idioma.cargar!(RAIZ)
 include("asistente.jl")                    # módulo Asistente: /api/preguntar (PLAN_ASISTENTE.md, fase 2)
 include("modelo_lector.jl")                # módulo ModeloLector: /configurar-modelo y /api/modelo/... (el llm.toml del lector)
+include("cuaderno.jl")                     # módulo Cuaderno: /api/cuaderno (la copia de lo del lector, PLAN.md §10.0)
 const PAGINA_MODELO = normpath(joinpath(@__DIR__, "..", "paginas", "modelo.html"))
 const LIMITE_SEGUNDOS = Ref(60.0)          # tiempo máximo de una ejecución
 # Versión del paquete de prácticas (la fecha en que se generó: la escribe empaquetar.jl en el
@@ -228,7 +231,8 @@ function api(req, ruta)
                                                        "clave" => string(dato(CONFIGURACION, "libro", "nombre_clave")),   # (para las páginas: la de md/tema.js)
                                                        "asistente" => Asistente.disponible(RAIZ, ModeloLector.guardada),
                                                        "asistente_destino" => Asistente.destino(RAIZ, ModeloLector.guardada),   # (el aviso de privacidad)
-                                                       "lenguajes" => LENGUAJES_EJECUTA))
+                                                       "lenguajes" => LENGUAJES_EJECUTA,
+                                                       "cuaderno" => true))        # (guarda la copia de md/almacen.js)
     if startswith(ruta, "/api/modelo/")             # el modelo de lenguaje del lector (solo desde este servidor: atender)
         ruta == "/api/modelo/estado" && return respuesta_json(ModeloLector.estado(RAIZ, string(dato(CONFIGURACION, "libro", "titulo")),
                                                                                   string(dato(CONFIGURACION, "modelos", "asistente")),
@@ -243,6 +247,9 @@ function api(req, ruta)
     req.method == "POST" || return HTTP.Response(405)
     ruta == "/api/detener" && return respuesta_json(Dict("detenido" => detener()))
     datos = JSON.parse(String(req.body))
+    if ruta == "/api/cuaderno"                      # «Mi cuaderno»: la copia de lo del lector (solo de ESTE códice)
+        return respuesta_json(Cuaderno.atender(string(dato(CONFIGURACION, "libro", "nombre_clave")), datos))
+    end
     if ruta == "/api/preguntar"                     # el asistente del lector (no usa el proceso de trabajo)
         frag = [Dict(String(k) => string(v) for (k, v) in f) for f in get(datos, "fragmentos", []) if f isa AbstractDict]
         return respuesta_json(Asistente.preguntar(String(get(datos, "pregunta", "")), String(get(datos, "pagina", "")), frag))
