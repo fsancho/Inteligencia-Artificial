@@ -60,6 +60,9 @@ document.write('<script src="' +
 // (registro Bibliografia/referencias.json → referencias.js, de herramientas/bibliografia/actualizar_bibliografia.jl)
 document.write('<script src="' +
     document.currentScript.src.replace(/[^/]*$/, 'referencias.js') + '"><\/script>');
+// copiar_formulas.js: al copiar un trozo de la página, las fórmulas salen en su TeX ($…$, $$…$$), no en glifos
+document.write('<script src="' +
+    document.currentScript.src.replace(/[^/]*$/, 'copiar_formulas.js') + '"><\/script>');
 // UNA PÁGINA DEL SISTEMA, no del libro (una página que viaja con el sistema y se escribe con markdeep: <script>paginaDelSistema = true;
 // </script> antes de este fichero): sin «Pregunta al libro» ni la autoevaluación, que buscan en ESTE libro y no tienen
 // que ver con ella; y, si la sirve el panel (/libro/…), la barra de arriba lleva de vuelta a él (CABECERA, abajo).
