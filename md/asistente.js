@@ -1118,7 +1118,10 @@
     }
 
     // Al seleccionar un trozo del texto (de 4 a 600 caracteres) aparecen, junto a él, «Pregunta sobre esto» y
-    // «Explícame esto»: con modelo de lenguaje, pide la explicación sin más; sin él, la prepara para copiarla a un chat
+    // «Explícame esto»: con modelo de lenguaje, pide la explicación sin más; sin él, la prepara para copiarla a un chat.
+    // Otros scripts añaden sus botones al mismo globo (no dos globos encima del texto):
+    //     (window.libroAccionesSeleccion ||= []).push({que: 'nota', icono: '📝', texto: '…', max: 20000,
+    //                                                  alPulsar: function (elegido) { … }})   // elegido: {rango, nodo, texto}
     function preguntarSobreSeleccion(abrir) {
         var flotante = document.createElement('div');
         flotante.className = 'asis-flotantes';
@@ -1129,6 +1132,22 @@
             '<span aria-hidden="true">✍</span> ' + t('Explícame esto') + '</button>';
         document.body.appendChild(flotante);
         var elegido = null, espera = null;
+        var acciones = function () { return window.libroAccionesSeleccion || []; };
+        function ponerAcciones(largo) {
+            acciones().forEach(function (a) {
+                var b = flotante.querySelector('[data-que="' + a.que + '"]');
+                if (!b) {
+                    b = document.createElement('button');
+                    b.type = 'button'; b.className = 'asis-flotante'; b.setAttribute('data-que', a.que);
+                    b.innerHTML = '<span aria-hidden="true">' + esc(a.icono || '') + '</span> ' + esc(a.texto);
+                    flotante.appendChild(b);
+                }
+                b.hidden = largo > (a.max || 600);
+            });
+            Array.prototype.forEach.call(flotante.querySelectorAll('[data-que="preguntar"], [data-que="explicar"]'),
+                                         function (b) { b.hidden = largo > 600; });
+            return flotante.querySelector('button:not([hidden])');
+        }
 
         function colocar(r) {
             var ancho = flotante.offsetWidth;
@@ -1137,7 +1156,8 @@
         }
         function revisar() {
             var sel = window.getSelection(), txt = sel ? String(sel).replace(/\s+/g, ' ').trim() : '';
-            if (!sel || sel.isCollapsed || txt.length < 4 || txt.length > 600) { flotante.hidden = true; return; }
+            var maximo = Math.max.apply(null, [600].concat(acciones().map(function (a) { return a.max || 600; })));
+            if (!sel || sel.isCollapsed || txt.length < 4 || txt.length > maximo) { flotante.hidden = true; return; }
             var nodo = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
             // No en el propio asistente, ni en los editores y resultados de los bloques ejecutables, ni en la barra
             if (!nodo || nodo.closest('.asis-panel, .asis-flotantes, textarea, input, .ej-salida, .ej-barra, nav, header')) {
@@ -1145,7 +1165,7 @@
             }
             var rango = sel.getRangeAt(0).cloneRange(), r = rango.getBoundingClientRect();
             elegido = {rango: rango, nodo: nodo, texto: txt};
-            flotante.hidden = false;
+            flotante.hidden = !ponerAcciones(txt.length);
             colocar(r);
         }
         document.addEventListener('selectionchange', function () {
@@ -1158,6 +1178,12 @@
             var bt = e.target.closest('button');
             if (!elegido || !bt) return;
             flotante.hidden = true;
+            var que = bt.getAttribute('data-que');
+            if (que !== 'preguntar' && que !== 'explicar') {          // (un botón de otro script)
+                var a = acciones().filter(function (x) { return x.que === que; })[0];
+                if (a) { a.alPulsar({rango: elegido.rango, nodo: elegido.nodo, texto: elegido.texto}); }
+                return;
+            }
             abrir();
             fijarContexto(contextoDe(elegido.rango, elegido.nodo, elegido.texto));
             entrada.value = '';

@@ -20,20 +20,17 @@
         return m;
     }
 
-    function alCopiar(ev) {
-        var sel = window.getSelection();
-        if (!sel || sel.isCollapsed || !sel.rangeCount || !ev.clipboardData) return;
-        // (en un campo de texto o un editor de código, lo de siempre)
-        var activo = document.activeElement;
-        if (activo && (/^(INPUT|TEXTAREA)$/.test(activo.tagName) || activo.isContentEditable)) return;
-        if (!window.MathJax || !MathJax.startup || !MathJax.startup.document) return;
-        var rango = sel.getRangeAt(0);
+    /** Un trozo de la página (un Range) como {texto, html}, con cada fórmula que toca en su TeX entero; null si no
+        toca ninguna fórmula o no hay MathJax. Lo usan también las notas del lector (md/notas.js). */
+    function conFormulas(rango, siempre) {
+        var conMathJax = !!(window.MathJax && MathJax.startup && MathJax.startup.document);
+        if (!conMathJax && !siempre) return null;
         // las fórmulas que toca la selección, en el orden de la página (la misma en que salen en la copia)
-        var todas = Array.prototype.filter.call(document.querySelectorAll('mjx-container'), function (c) {
+        var todas = !conMathJax ? [] : Array.prototype.filter.call(document.querySelectorAll('mjx-container'), function (c) {
             return rango.intersectsNode(c);
         });
-        if (!todas.length) return;
-        var tex = formulas();
+        if (!todas.length && !siempre) return null;
+        var tex = conMathJax ? formulas() : new Map();
         var copia = rango.cloneContents();
         var envoltorio = document.createElement('div');
         envoltorio.appendChild(copia);
@@ -56,8 +53,24 @@
         var texto = envoltorio.innerText;
         var html = envoltorio.innerHTML;
         envoltorio.remove();
-        ev.clipboardData.setData('text/plain', texto.replace(/\n{3,}/g, '\n\n').trim());
-        ev.clipboardData.setData('text/html', html);
+        return {texto: texto.replace(/\n{3,}/g, '\n\n').trim(), html: html};
+    }
+
+    /** El texto de un trozo de la página (con sus saltos de párrafo), con las fórmulas en TeX. */
+    window.libroTextoConFormulas = function (rango) {
+        return conFormulas(rango, true).texto;
+    };
+
+    function alCopiar(ev) {
+        var sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount || !ev.clipboardData) return;
+        // (en un campo de texto o un editor de código, lo de siempre)
+        var activo = document.activeElement;
+        if (activo && (/^(INPUT|TEXTAREA)$/.test(activo.tagName) || activo.isContentEditable)) return;
+        var r = conFormulas(sel.getRangeAt(0));
+        if (!r) return;
+        ev.clipboardData.setData('text/plain', r.texto);
+        ev.clipboardData.setData('text/html', r.html);
         ev.preventDefault();
     }
 

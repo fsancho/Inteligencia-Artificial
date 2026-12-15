@@ -1,11 +1,18 @@
 /* cuaderno.css — «📓 Mi cuaderno» (md/almacen.js): el botón de la barra de arriba y su recuadro */
 
-.cuaderno-boton {
+.lector-barra {
     position: absolute;
     right: 16px;
     top: 50%;
     transform: translateY(-50%);
     z-index: 2;
+    display: flex;
+    gap: 6px;
+}
+.lector-barra.suelta {
+    position: fixed; left: 16px; right: auto; bottom: 16px; top: auto; transform: none; z-index: 1400;
+}
+.lector-boton {
     padding: 0.2em 0.75em;
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
     font-size: 14px;
@@ -18,19 +25,18 @@
     border: 1px solid rgba(0, 0, 0, 0.18);
     border-radius: 999px;
     cursor: pointer;
+    white-space: nowrap;
 }
-.cuaderno-boton:hover { border-color: var(--acento, #1d3a5f); }
-.cuaderno-boton.suelto {
-    position: fixed; left: 16px; bottom: 16px; top: auto; transform: none; z-index: 1400;
-    background: #fffdf6; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
+.lector-boton:hover { border-color: var(--acento, #1d3a5f); }
+.lector-barra.suelta .lector-boton { background: #fffdf6; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
+.lector-boton[hidden] { display: none; }
 .cuaderno-punto {
     display: inline-block; width: 0.55em; height: 0.55em; margin-left: 0.4em;
     border-radius: 50%; background: #d9822b; vertical-align: middle;
 }
 .cuaderno-punto[hidden] { display: none; }
-@media (max-width: 700px) { .cuaderno-boton .cuaderno-texto { display: none; } }
-@media print { .cuaderno-boton { display: none; } }
+@media (max-width: 700px) { .lector-boton .lector-texto { display: none; } }
+@media print { .lector-barra { display: none; } }
 
 .cuaderno-dialogo {
     width: min(560px, calc(100vw - 32px));

@@ -80,6 +80,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // herramientas/asistente/preguntas.jl; solo las revisadas; ?autor muestra también el borrador). PLAN_ASISTENTE.md, fase 5
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'autoevaluacion.js') + '"><\/script>');
+    // notas.js: el bloc de notas del lector («📝 A mis notas» al seleccionar un trozo; «📝 Mis notas»), en el almacén
+    // del lector (almacen.js). PLAN.md §10.1
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'notas.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea

@@ -368,18 +368,41 @@
         return d === null || d >= DIAS_AVISO;
     }
 
+    // Los botones del lector en la barra de arriba, a la derecha (los de este fichero y los de otros: md/notas.js);
+    // si no hay barra, en una esquina
+    var barraLector = null;
+    function barra() {
+        if (barraLector) { return barraLector; }
+        ponerEstilo();
+        barraLector = document.createElement('div');
+        barraLector.className = 'lector-barra';
+        var cab = document.getElementById('site_header');
+        if (cab) {
+            cab.appendChild(barraLector);
+            // en pantallas estrechas el título no cabe a la vez que los botones: se le deja su sitio a cada lado (y
+            // sigue centrado); se mide de nuevo cuando cambian los botones o la ventana
+            var titulo = cab.querySelector('ul');
+            var ajustar = function () {
+                if (!titulo) { return; }
+                var estrecha = window.innerWidth <= 700 && barraLector.offsetWidth > 0;
+                var hueco = estrecha ? (barraLector.offsetWidth + 16) + 'px' : '';
+                titulo.style.paddingLeft = titulo.style.paddingRight = hueco;
+            };
+            if (window.ResizeObserver) { new ResizeObserver(ajustar).observe(barraLector); }
+            window.addEventListener('resize', ajustar);
+        } else { barraLector.classList.add('suelta'); document.body.appendChild(barraLector); }
+        return barraLector;
+    }
+
     var boton = null;
     function ponerBoton() {
         if (window.PAGINA_DEL_SISTEMA || boton) { return; }
-        ponerEstilo();
         boton = document.createElement('button');
         boton.type = 'button';
-        boton.className = 'cuaderno-boton';
-        boton.innerHTML = '📓 <span class="cuaderno-texto">' + esc(t('Mi cuaderno')) + '</span><span class="cuaderno-punto" hidden></span>';
+        boton.className = 'lector-boton cuaderno-boton';
+        boton.innerHTML = '📓 <span class="lector-texto">' + esc(t('Mi cuaderno')) + '</span><span class="cuaderno-punto" hidden></span>';
         boton.addEventListener('click', abrir);
-        // en la barra de arriba, a la derecha; si no la hay, en una esquina
-        var barra = document.getElementById('site_header');
-        if (barra) { barra.appendChild(boton); } else { boton.classList.add('suelto'); document.body.appendChild(boton); }
+        barra().appendChild(boton);
         pintarBoton();
     }
     function pintarBoton() {
@@ -424,7 +447,13 @@
             try { texto = f ? f(e.datos[m]) : ''; } catch (err) { texto = ''; }
             return texto;
         }).filter(Boolean);
-        h.push(lineas.length ? '<ul class="cuaderno-lista">' + lineas.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>'
+        // (una descripción puede ser {texto, boton, alPulsar}: un botón al lado, p. ej. «Ver mis notas»)
+        var botonesLista = [];
+        h.push(lineas.length ? '<ul class="cuaderno-lista">' + lineas.map(function (s) {
+            if (typeof s === 'string') { return '<li>' + esc(s) + '</li>'; }
+            botonesLista.push(s.alPulsar);
+            return '<li>' + esc(s.texto) + ' <button type="button" data-accion="lista" data-n="' + (botonesLista.length - 1) + '">' + esc(s.boton) + '</button></li>';
+        }).join('') + '</ul>'
                              : '<p class="cuaderno-nada">' + esc(t('Todavía no hay nada guardado.')) + '</p>');
 
         // las copias
@@ -467,6 +496,7 @@
         h.push('<p class="cuaderno-nota">' + esc(t('Nada de esto sale de tu ordenador. El fichero lleva lo de todos los códices que lees en esta web; recuperarlo en otro navegador u ordenador lo junta con lo que allí haya.')) + '</p>');
         h.push('<p class="cuaderno-mensaje" role="status"></p>');
         dialogo.innerHTML = h.join('');
+        dialogo.botonesLista = botonesLista;
     }
 
     function mensaje(s, error) {
@@ -474,9 +504,10 @@
         if (p) { p.textContent = s; p.classList.toggle('cuaderno-error', !!error); }
     }
 
-    function accion(que) {
+    function accion(que, b) {
         var fallo = function (e) { if (!(e && e.name === 'AbortError')) { mensaje(String(e && e.message || e), true); } };
         if (que === 'cerrar') { dialogo.close(); return; }
+        if (que === 'lista') { var f = dialogo.botonesLista[+b.dataset.n]; dialogo.close(); if (f) { f(); } return; }
         if (que === 'persistir') { pedirPersistencia().then(pintarDialogo); return; }
         if (que === 'fichero') { elegirFichero().then(pintarBoton, fallo); return; }
         if (que === 'reconectar') { reconectar().then(pintarBoton, fallo); return; }
@@ -532,7 +563,9 @@
         exportar: function () { return cuadernoEntero(); },
         importar: importar,
         abrir: abrir,
-        copiar: hacerCopias
+        copiar: hacerCopias,
+        barra: barra,                 // (el sitio de los botones del lector en la barra de arriba)
+        esFicheroLocal: false
     };
 
     // El botón, cuando markdeep ha dibujado la página (el mismo despachador que los demás scripts de md/)
