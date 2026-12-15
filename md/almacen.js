@@ -370,7 +370,7 @@
 
     // Los botones del lector en la barra de arriba, a la derecha (los de este fichero y los de otros: md/notas.js);
     // si no hay barra, en una esquina
-    var barraLector = null;
+    var barraLector = null, ajustarBarra = function () {};
     function barra() {
         if (barraLector) { return barraLector; }
         ponerEstilo();
@@ -379,17 +379,21 @@
         var cab = document.getElementById('site_header');
         if (cab) {
             cab.appendChild(barraLector);
-            // en pantallas estrechas el título no cabe a la vez que los botones: se le deja su sitio a cada lado (y
-            // sigue centrado); se mide de nuevo cuando cambian los botones o la ventana
+            // si el título y los botones se tocan (una pantalla estrecha, o un panel a la derecha —el de Hypothesis—
+            // que aparta los botones), el título les deja su sitio a la derecha; se mide de nuevo cuando cambian los
+            // botones o la ventana
             var titulo = cab.querySelector('ul');
-            var ajustar = function () {
+            ajustarBarra = function () {
                 if (!titulo) { return; }
-                var estrecha = window.innerWidth <= 700 && barraLector.offsetWidth > 0;
-                var hueco = estrecha ? (barraLector.offsetWidth + 16) + 'px' : '';
-                titulo.style.paddingLeft = titulo.style.paddingRight = hueco;
+                titulo.style.paddingRight = '';
+                var texto = titulo.querySelector('a') || titulo, rt = texto.getBoundingClientRect(), rb = barraLector.getBoundingClientRect();
+                if (barraLector.offsetWidth > 0 && rt.right + 8 > rb.left) {
+                    var hueco = (titulo.getBoundingClientRect().right - rb.left + 8) + 'px';
+                    titulo.style.paddingRight = hueco;
+                }
             };
-            if (window.ResizeObserver) { new ResizeObserver(ajustar).observe(barraLector); }
-            window.addEventListener('resize', ajustar);
+            if (window.ResizeObserver) { new ResizeObserver(ajustarBarra).observe(barraLector); }
+            window.addEventListener('resize', ajustarBarra);
         } else { barraLector.classList.add('suelta'); document.body.appendChild(barraLector); }
         return barraLector;
     }
@@ -565,6 +569,7 @@
         abrir: abrir,
         copiar: hacerCopias,
         barra: barra,                 // (el sitio de los botones del lector en la barra de arriba)
+        ajustarBarra: function () { ajustarBarra(); },     // (tras moverla: que el título le deje sitio)
         esFicheroLocal: false
     };
 

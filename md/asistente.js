@@ -1151,7 +1151,10 @@
 
         function colocar(r) {
             var ancho = flotante.offsetWidth;
-            flotante.style.top = (window.scrollY + r.bottom + 6) + 'px';
+            // (con otro globo debajo de la selección —el de Hypothesis, md/anotaciones.js—, el nuestro va encima; si
+            //  arriba no cabe, debajo del suyo)
+            var arriba = window.libroGloboArriba, alto = flotante.offsetHeight || 32;
+            flotante.style.top = (window.scrollY + (!arriba ? r.bottom + 6 : r.top - alto - 8 > 60 ? r.top - alto - 8 : r.bottom + 56)) + 'px';
             flotante.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - ancho - 8)) + 'px';
         }
         function revisar() {

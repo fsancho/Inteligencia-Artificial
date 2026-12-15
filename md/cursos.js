@@ -323,7 +323,9 @@
         }
         // El alumno navega desde aquí: la barra superior del libro le ofrecerá volver a su curso
         try {
-            sessionStorage.setItem('libro-curso', JSON.stringify({id: C.id, corto: C.corto, ruta: 'Cursos/' + C.id + '/index.html'}));
+            // (con el grupo de Hypothesis del curso, si tiene: md/anotaciones.js abre en él las anotaciones)
+            sessionStorage.setItem('libro-curso', JSON.stringify({id: C.id, corto: C.corto, ruta: 'Cursos/' + C.id + '/index.html',
+                                                                  grupo: C.hypothesis_grupo || undefined}));
         } catch (e) { /* sin almacenamiento: no pasa nada */ }
     }
 

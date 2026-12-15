@@ -713,5 +713,17 @@
 "Ir al texto": "Go to the text",
 "Ver los subrayados en el texto": "Show the highlights in the text",
 "Quitar el subrayado": "Remove the highlight",
-"Subrayar": "Highlight"
+"Subrayar": "Highlight",
+"Anotaciones": "Annotations",
+"Anotaciones públicas y de grupo (Hypothesis): activadas": "Public and group annotations (Hypothesis): on",
+"Anotaciones públicas y de grupo, con Hypothesis": "Public and group annotations, with Hypothesis",
+"Anotaciones públicas y de grupo": "Public and group annotations",
+"Con Hypothesis, un servicio abierto y gratuito, puedes anotar el texto y leer y responder lo que anotan otros lectores: en público o en un grupo (por ejemplo, el de tu asignatura). Para escribir hace falta una cuenta suya; para leer, no.": "With Hypothesis, an open and free service, you can annotate the text and read and reply to what other readers annotate: publicly or in a group (for example, your course's). Writing needs a Hypothesis account; reading does not.",
+"Vienes del curso «{curso}»: se abrirán las anotaciones de su grupo.": "You come from the course “{curso}”: its group's annotations will open.",
+"Hypothesis es un servicio externo (hypothes.is): al activarlo, se carga su programa en las páginas de este códice y lo que anotes allí se guarda en sus servidores, con su política de privacidad. Tus notas y subrayados de «Mis notas» no se le envían: siguen solo en tu ordenador.": "Hypothesis is an external service (hypothes.is): turning it on loads its program in the pages of this codex, and what you annotate there is stored on its servers, under its privacy policy. Your notes and highlights in “My notes” are not sent to it: they stay only on your computer.",
+"No se ha podido cargar Hypothesis (¿sin conexión, o lo bloquea el navegador?).": "Hypothesis could not be loaded (offline, or blocked by the browser?).",
+"Activadas en este navegador: el panel de Hypothesis está a la derecha de la página.": "On in this browser: the Hypothesis panel is on the right of the page.",
+"Desactivarlas": "Turn them off",
+"Activarlas": "Turn them on",
+"Ahora no": "Not now"
 };

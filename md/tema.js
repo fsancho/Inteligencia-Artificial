@@ -88,6 +88,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // su posición: sigue en su sitio aunque el autor cambie la página. PLAN.md §10.2
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'subrayados.js') + '"><\/script>');
+    // anotaciones.js: anotaciones públicas y de grupo con Hypothesis, si el códice las activa ([anotaciones] de
+    // libro.toml) y el lector las acepta (un servicio externo: no se carga nada de fuera hasta entonces). PLAN.md §10.3
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'anotaciones.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea
