@@ -100,6 +100,7 @@
 
         construirLateral();
         construirGrafo();
+        prepararAvance();
         enlazarEventos();
         actualizarEstado();
         dibujarPropuestos();
@@ -440,6 +441,11 @@
                     'arrow-scale': 0.8, 'curve-style': 'bezier', 'opacity': 0.75 } },
                 { selector: 'edge[fuerza = "recomendable"]', style: { 'line-style': 'dashed' } },
                 { selector: 'edge[?adelante]', style: { 'line-color': '#cc0000', 'target-arrow-color': '#cc0000', 'width': 2 } },
+                // (tu avance, md/avance.js: lo que dominas, lo leído y lo que no; antes que los resaltados, que mandan)
+                { selector: 'node.av-0', style: { 'background-opacity': 0.3, 'color': '#999' } },
+                //  (con un contorno por fuera: el borde es de los resaltados, «lo que necesita», el foco…)
+                { selector: 'node.av-1', style: { 'outline-width': 3, 'outline-color': '#8bc34a', 'outline-offset': 2 } },
+                { selector: 'node.av-2', style: { 'outline-width': 4, 'outline-color': '#1b5e20', 'outline-offset': 2 } },
                 { selector: '.oculto', style: { 'display': 'none' } },
                 { selector: '.apagado', style: { 'opacity': 0.12 } },
                 { selector: 'node.foco', style: { 'border-width': 4, 'border-color': '#000', 'width': 32, 'height': 32, 'font-size': 14, 'font-weight': 'bold', 'z-index': 10 } },
@@ -1053,6 +1059,7 @@
         h += '<div class="etiquetas"><span class="tipo">' + escapar(tipo) + '</span>' + tex(nombreUnidad(c.unidad)) + '</div>';
         if (c.alias && c.alias.length) h += '<div class="etiquetas">' + t('También: {alias}', { alias: c.alias.map(formatear).join(', ') }) + '</div>';
         h += '<div class="descripcion">' + formatear(c.descripcion) + '</div>';
+        if (avance) h += '<div class="avance-ficha" id="avance-ficha"></div>';
 
         if (c.definido_en) {
             h += '<h3>' + t('Dónde se explica') + '</h3><ul><li><a href="' + enlaceSeccion(c.definido_en) + '" target="_blank">' +
@@ -1103,6 +1110,7 @@
             (explorando ? '' : '<button class="boton-accion" id="boton-explorar" title="' + t('Pasar al modo «Explorar paso a paso» empezando por este concepto') + '">' + t('Explorar desde aquí') + '</button>') +
             '</div>';
         $('detalle').innerHTML = h;
+        pintarAvanceFicha(id);
         recordarPlegables($('detalle'));
         if ($('autoeval-ficha')) {
             const u = unidadPorId[c.definido_en.unidad];
@@ -1132,6 +1140,77 @@
             navigator.clipboard && navigator.clipboard.writeText(url);
             $('boton-enlace').textContent = t('Copiado');
         };
+    }
+
+    // ------------------------------------------------------------------ tu avance
+    // Con md/avance.js (lo carga Mapa/index.html con el almacén del lector): cada concepto, dominado (una pregunta suya
+    // acertada o su tarjeta del repaso recordada), leído (la sección que lo explica) o sin leer. «Mi avance» lo colorea
+    // (solo, si ya hay algo leído) y la ficha de un concepto dice lo que le FALTA: sus requisitos necesarios, directos
+    // e indirectos, que aún no se dominan.
+    let avance = null;
+    function prepararAvance() {
+        const AV = window.libroAvance;
+        if (!AV) return;
+        const grupo = document.createElement('details');
+        grupo.className = 'grupo';
+        grupo.open = true;
+        grupo.innerHTML = '<summary class="grupo-tit">' + t('Mi avance') + '</summary>' +
+            '<label class="opcion"><input type="checkbox" id="ver-avance"> <span>' + t('Colorear lo que ya sé') + '</span></label>' +
+            '<div class="avance-leyenda"><span><span class="muestra-av av-2"></span>' + t('lo dominas') + '</span>' +
+            '<span><span class="muestra-av av-1"></span>' + t('leído') + '</span>' +
+            '<span><span class="muestra-av av-0"></span>' + t('sin leer') + '</span></div>' +
+            '<div id="avance-cuentas" class="avance-cuentas"></div>';
+        const lateral = document.querySelector('.lateral');
+        lateral.insertBefore(grupo, lateral.querySelector('details[data-recordar="unidades"]'));
+        $('ver-avance').onchange = () => { pintarAvance(); if (seleccionado) mostrarDetalle(seleccionado); };
+        AV.alCambiar(() => calcularAvance(false));
+        calcularAvance(true);
+    }
+    function calcularAvance(inicio) {
+        window.libroAvance.dominio(datos).then(r => {
+            const n = [0, 0, 0];
+            datos.conceptos.forEach(c => n[r[c.id] || 0]++);
+            $('avance-cuentas').textContent = t('{d} dominados · {l} leídos · {s} sin leer', { d: n[2], l: n[1], s: n[0] });
+            if (inicio && (n[1] || n[2])) $('ver-avance').checked = true;      // (con algo leído, se colorea solo)
+            avance = r;
+            pintarAvance();
+            if (seleccionado) mostrarDetalle(seleccionado);
+        }).catch(e => console.warn('avance:', e));
+    }
+    function pintarAvance() {
+        const ver = avance && $('ver-avance').checked;
+        cy.nodes().forEach(nodo => {
+            if (nodo.data('esUnidad')) return;
+            nodo.removeClass('av-0 av-1 av-2');
+            if (ver) nodo.addClass('av-' + (avance[nodo.id()] || 0));
+        });
+    }
+    function pintarAvanceFicha(id) {
+        const caja = $('avance-ficha');
+        if (!caja) return;
+        const estado = v => v === 2 ? t('✓ lo dominas') : v === 1 ? t('leído') : t('sin leer');
+        const v = avance[id] || 0;
+        // sus requisitos NECESARIOS, directos e indirectos (sin los recomendables)
+        const todos = new Set(), pila = [id];
+        while (pila.length) {
+            (porId[pila.pop()].requisitos || []).forEach(r => {
+                if (porId[r.id] && r.fuerza !== 'recomendable' && !todos.has(r.id)) { todos.add(r.id); pila.push(r.id); }
+            });
+        }
+        todos.delete(id);
+        const posicion = {};
+        datos.conceptos.forEach((c, i) => { posicion[c.id] = i; });
+        const falta = [...todos].filter(x => (avance[x] || 0) < 2)
+            .sort((a, b) => ordenUnidad(porId[a].unidad) - ordenUnidad(porId[b].unidad) || posicion[a] - posicion[b]);
+        let h = '<p class="avance-estado"><span class="muestra-av av-' + v + '"></span><strong>' + t('Tu avance:') + '</strong> ' + estado(v) + '</p>';
+        if (todos.size) {
+            h += falta.length
+                ? seccionPlegable('te-falta', t('Te falta'), falta.length, '<p class="rol">' +
+                    t('Lo que necesita (directa o indirectamente) y aún no dominas, en el orden del libro:') + '</p><ul>' +
+                    falta.map(x => '<li>' + enlaceConcepto(x) + ' <span class="rol">(' + estado(avance[x] || 0) + ')</span></li>').join('') + '</ul>', 8)
+                : '<p class="rol">' + t('Ya dominas todo lo que necesita.') + '</p>';
+        }
+        caja.innerHTML = h;
     }
 
     // ------------------------------------------------------------------ ficha al pasar el ratón

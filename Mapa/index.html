@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Playfair+Display&display=swap">
 <link rel="stylesheet" href="mapa.css">
 <style id="estilo-libro"></style>
+<script id="libro-datos">window.LIBRO = window.LIBRO || {clave: 'IAJulia', titulo: 'Inteligencia Artificial en Julia', idioma: 'es', web: 'https://fsancho.github.io/Inteligencia-Artificial/'};</script>
 <!--
   Mapa de conceptos: un índice dinámico y un grafo de dependencias de un curso.
   El motor (mapa.js) es genérico: todo lo propio del libro está en el fichero de
@@ -40,6 +41,7 @@
     <li data-t><strong>Doble clic</strong> abre el capítulo por la sección en la que se explica (al explorar, abre el concepto).</li>
     <li data-t>Con <strong>Añadir al itinerario</strong> eliges conceptos objetivo: el mapa calcula todo lo que hay que estudiar antes, en orden.</li>
     <li data-t>Las <strong>vistas</strong> organizan el grafo por unidades, por niveles de dependencia o libremente; la rueda del ratón acerca y aleja.</li>
+    <li data-t><strong>Mi avance</strong> colorea lo que ya dominas (una pregunta suya acertada, o su tarjeta del repaso recordada) y lo que has leído; la ficha de cada concepto dice lo que te falta para entenderlo.</li>
   </ul>
   <p class="licencia">© 2026 Fernando Sancho Caparrini · <span data-t>Textos:</span> <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es" rel="license">CC BY-NC-SA 4.0</a> · <span data-t>Código:</span> <a href="../LICENSE">MIT</a> · Cytoscape.js (MIT) · <a href="../LICENCIA.md" data-t>Detalles</a></p>
   <button class="boton-ligero" id="ayuda-cerrar" data-t>Entendido</button>
@@ -129,8 +131,12 @@
 <script src="itinerarios.js"></script>
 <script src="fuentes.js"></script>
 <script src="otros_codices.js"></script>
+<!-- lo del lector (md/almacen.js, con la clave del libro de la línea libro-datos): lo acertado y su avance -->
+<script src="../md/almacen.js"></script>
 <!-- (opcional) las preguntas de autoevaluación del libro en la ficha de cada concepto -->
 <script src="../md/autoevaluacion.js"></script>
+<!-- su avance: lo leído y lo que domina, para colorear el mapa (md/avance.js) -->
+<script src="../md/avance.js"></script>
 <script src="mapa.js"></script>
 </body>
 </html>

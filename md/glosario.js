@@ -202,7 +202,7 @@
                 '<div class="glosario-def">' + conFormulas(d[2]) + '</div>' +
                 '<div class="glosario-enlaces">' +
                 (donde ? '<a href="' + esc(donde) + '">' + esc(t('Dónde se explica')) + '</a>' : '') +
-                '<a href="' + esc(RAIZ + 'Mapa/index.html#x=' + encodeURIComponent(d[0])) + '">' + esc(t('En el mapa')) + '</a>' +
+                '<a href="' + esc(RAIZ + 'Mapa/index.html#c=' + encodeURIComponent(d[0])) + '">' + esc(t('En el mapa')) + '</a>' +
                 '<a href="#" data-a="ocultar" class="glosario-ocultar">' + esc(t('Ocultar el glosario')) + '</a></div>';
             globo.hidden = false;
             var r = span.getBoundingClientRect(), ancho = globo.offsetWidth;

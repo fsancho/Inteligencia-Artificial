@@ -399,7 +399,7 @@
         }
         var donde = RAIZ + 'Temas/' + encodeURIComponent(x.carpeta) + '/index.html' + (x.ancla ? '#' + x.ancla : '');
         h.push('<p class="repaso-enlaces"><a href="' + esc(donde) + '" target="_blank" rel="noopener">' + esc(t('Dónde se explica')) + '</a>' +
-               '<a href="' + esc(RAIZ + 'Mapa/index.html#x=' + encodeURIComponent(c.id)) + '" target="_blank" rel="noopener">' + esc(t('En el mapa')) + '</a></p>');
+               '<a href="' + esc(RAIZ + 'Mapa/index.html#c=' + encodeURIComponent(c.id)) + '" target="_blank" rel="noopener">' + esc(t('En el mapa')) + '</a></p>');
         h.push('<div class="notas-acciones repaso-notas">' +
                '<button type="button" data-a="nota" data-n="0">✗ ' + esc(t('No lo recordaba')) + '</button>' +
                '<button type="button" data-a="nota" data-n="1">≈ ' + esc(t('Más o menos')) + '</button>' +

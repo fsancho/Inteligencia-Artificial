@@ -100,6 +100,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // almacén del lector). PLAN.md §10.5
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'repaso.js') + '"><\/script>');
+    // avance.js: tu avance (las secciones leídas, en el índice, al final del capítulo y en la portada; lo que se domina,
+    // para el mapa). PLAN.md §10.6
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'avance.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea

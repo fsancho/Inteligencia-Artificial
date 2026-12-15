@@ -305,3 +305,14 @@ details.grupo:not([open]) > summary.grupo-tit { margin-bottom: 0; }
 /* «En otros códices» (otros_codices.js): el mismo concepto o uno relacionado en otros códices del portal */
 #detalle ul.otros-codices { margin: .2em 0 .5em; }
 #detalle h3 + p.rol, #detalle ul.otros-codices + p.rol { margin: .3em 0 .1em; }
+
+/* Tu avance (md/avance.js; mapa.js: «Mi avance» y la ficha) */
+.muestra-av { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.05em; margin-right: .3em;
+              background: #ccc; border: 1px solid #555; box-sizing: border-box; }
+.muestra-av.av-2 { border: 3px solid #1b5e20; background: #a5d6a7; }
+.muestra-av.av-1 { border: 2.5px solid #8bc34a; background: #eee; }
+.muestra-av.av-0 { opacity: .45; }
+.avance-leyenda { display: flex; flex-wrap: wrap; gap: .2em .8em; font-size: .8em; margin: .4em 0 .2em; color: var(--suave, #666); }
+.avance-cuentas { font-size: .8em; color: var(--suave, #666); }
+.avance-ficha { margin: .5em 0 .3em; }
+.avance-estado { margin: .3em 0; font-size: .92em; }
