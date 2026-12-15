@@ -533,9 +533,26 @@
         });
         return mathjax;
     }
+    // Las fórmulas de lo que se añade a la página, EN COLA: MathJax 3 no admite dos typesetPromise a la vez (con la
+    // red lenta o la página aún dibujándose, el segundo dejaba las fórmulas en TeX: \(…\)). Cada uno se encadena a
+    // MathJax.startup.promise, como recomienda MathJax, y si algo queda sin dibujar se reintenta una vez. La usan
+    // también el repaso y el glosario (window.libroDibujarFormulas).
     function dibujarFormulas(nodos) {
-        var lista = Array.prototype.slice.call(nodos);
-        if (!lista.length) { return; }
-        conMathJax().then(function () { return MathJax.typesetPromise(lista); }).catch(function () {});
+        var lista = Array.prototype.slice.call(nodos || []).filter(Boolean);
+        if (!lista.length) { return Promise.resolve(); }
+        return conMathJax().then(function () { return encolar(lista); }).catch(function () {});
     }
+    function encolar(lista) {
+        var M = window.MathJax;
+        var vivos = function () { return lista.filter(function (n) { return n.isConnected; }); };
+        var hacer = function () { var v = vivos(); return v.length ? M.typesetPromise(v) : null; };
+        var sinDibujar = function () { return vivos().some(function (n) { return /\\\(|\\\[/.test(n.textContent); }); };
+        var p = (M.startup && M.startup.promise ? M.startup.promise : Promise.resolve())
+            .then(hacer)
+            .then(function () { if (sinDibujar()) { return new Promise(function (r) { setTimeout(r, 300); }).then(hacer); } })
+            .catch(function (e) { console.warn('MathJax:', e); });
+        if (M.startup) { M.startup.promise = p; }
+        return p;
+    }
+    window.libroDibujarFormulas = dibujarFormulas;
 })();

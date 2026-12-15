@@ -586,6 +586,8 @@
         caja.innerHTML = '<div class="asis-respuesta">' + r.html + '</div>' +
             (fuentes ? '<div class="asis-fuentes"><div class="asis-grupo">' + esc(rotulo) + '</div><ol>' + fuentes + '</ol></div>' : '') +
             '<div class="asis-ruta">' + esc(pie) + '</div>';
+        // (en la cola común de md/autoevaluacion.js: dos dibujos de MathJax a la vez dejan las fórmulas en TeX)
+        if (window.libroDibujarFormulas) { window.libroDibujarFormulas([caja]); return; }
         conMathJax().then(function () { return MathJax.typesetPromise([caja]); }).catch(function () {});
     }
     nucleo.pintarRespuesta = pintarRespuesta;

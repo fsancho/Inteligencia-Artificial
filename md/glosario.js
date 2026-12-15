@@ -209,7 +209,9 @@
             var arriba = r.bottom + globo.offsetHeight + 12 > window.innerHeight && r.top > globo.offsetHeight + 12;
             globo.style.top = (window.scrollY + (arriba ? r.top - globo.offsetHeight - 6 : r.bottom + 6)) + 'px';
             globo.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - ancho - 8)) + 'px';
-            if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([globo]).catch(function () {}); }
+            // (en la cola común de md/autoevaluacion.js: dos dibujos de MathJax a la vez dejan las fórmulas en TeX)
+            if (window.libroDibujarFormulas) { window.libroDibujarFormulas([globo]); }
+            else if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([globo]).catch(function () {}); }
         });
     }
     function cerrar() { clearTimeout(reloj); actual = null; if (globo) { globo.hidden = true; } }

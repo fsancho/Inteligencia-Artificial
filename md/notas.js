@@ -130,7 +130,8 @@
         }).join('');
     }
     function dibujarFormulas(el) {
-        if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([el]).catch(function () { /* nada */ }); }
+        if (window.libroDibujarFormulas) { window.libroDibujarFormulas([el]); }      // (en la cola común: md/autoevaluacion.js)
+        else if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise([el]).catch(function () { /* nada */ }); }
     }
 
     var editor = null;

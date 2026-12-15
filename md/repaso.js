@@ -43,7 +43,10 @@
             return p.slice(0, 2) === '$$' ? '\\[' + esc(p.slice(2, -2)) + '\\]' : '\\(' + esc(p.slice(1, -1)) + '\\)';
         }).join('');
     }
+    // (en la cola común de md/autoevaluacion.js, que además carga MathJax si la página no lo tiene: dos dibujos a la
+    //  vez dejaban las fórmulas en TeX)
     function formulas(nodos) {
+        if (window.libroDibujarFormulas) { return window.libroDibujarFormulas(nodos); }
         if (window.MathJax && MathJax.typesetPromise) { MathJax.typesetPromise(nodos).catch(function () {}); }
     }
     function cargarScript(src) {
@@ -374,7 +377,6 @@
                 b.querySelector('button').focus();
             });
             caja.appendChild(el);
-            LA.formulas([caja]);
         }
         formulas([dialogo.querySelector('.repaso-tipo'), caja]);
         var primero = caja.querySelector('button');
