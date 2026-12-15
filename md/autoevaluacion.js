@@ -206,7 +206,8 @@
                 if (!p) { console.warn('autoevaluacion: no encuentro la sección', ancla); return; }
                 var caja = crearCaja(s.preguntas, {
                     titulo: t('¿Lo has entendido?'), autor: datos.borrador, desfasada: s.desfasada,
-                    progreso: progresoDe(carpeta), repaso: function () { return '#' + ancla; }
+                    progreso: progresoDe(carpeta), repaso: function () { return '#' + ancla; },
+                    ancla: function () { return ancla; }
                 });
                 p.padre.insertBefore(caja, p.antes);
             });
@@ -247,7 +248,7 @@
                 var aqui = objetivo ? '#' + objetivo.getAttribute('name') : null;
                 sitio.replaceWith(crearCaja(preguntas, {
                     titulo: t('¿Lo has entendido?'), autor: datos.borrador, desfasada: desfasada, progreso: progresoDe(c),
-                    repaso: function (q) { return aqui || capitulo(c, deAncla[q.id]); }
+                    repaso: function (q) { return aqui || capitulo(c, deAncla[q.id]); }, ancla: function (q) { return deAncla[q.id]; }
                 }));
                 dibujarFormulas(document.querySelectorAll('.autoeval'));
             });
@@ -270,7 +271,8 @@
                 ponerEstilo();
                 var caja = crearCaja(elegidas.slice(0, MAX_RECUERDO), {
                     titulo: t('¿Lo recuerdas?'), mini: true, autor: datos.borrador, progreso: progresoDe(c),
-                    repaso: function (q) { return capitulo(c, deAncla[q.id]); }, textoRepaso: t('↗ Repásalo en su capítulo')
+                    repaso: function (q) { return capitulo(c, deAncla[q.id]); }, textoRepaso: t('↗ Repásalo en su capítulo'),
+                    ancla: function (q) { return deAncla[q.id]; }
                 });
                 marca.replaceWith(caja);
                 dibujarFormulas([caja]);
@@ -300,13 +302,34 @@
                 var caja = crearCaja(elegidas.slice(0, max || 3), {
                     titulo: t('¿Lo entiendes?'), mini: true, autor: datos.borrador, progreso: progresoDe(c),
                     repaso: function (q) { return RAIZ + 'Temas/' + c + '/index.html#' + deAncla[q.id]; },
-                    textoRepaso: t('↗ Repásalo en su capítulo')
+                    textoRepaso: t('↗ Repásalo en su capítulo'), ancla: function (q) { return deAncla[q.id]; }
                 });
                 contenedor.appendChild(caja);
                 caja.addEventListener('toggle', function () { if (caja.open) { dibujarFormulas([caja]); } });
                 return elegidas.length;
             });
-        }
+        },
+        // Para el repaso espaciado (md/repaso.js): las preguntas PUBLICADAS de un capítulo ({ancla: [pregunta]}, o null)
+        // y una pregunta suelta, que apunta lo acertado como las demás y avisa con alResponder(acierto)
+        preguntas: function (carpeta) {
+            return cargarCarpeta(carpeta, false).then(function (d) {
+                if (!d) { return null; }
+                var r = {};
+                Object.keys(d.secciones).forEach(function (a) { r[a] = d.secciones[a].preguntas; });
+                return r;
+            });
+        },
+        pregunta: function (q, carpeta, ancla, alResponder) {
+            ponerEstilo();
+            var p = progresoDe(carpeta);
+            var el = pregunta(q, 0, RAIZ + 'Temas/' + carpeta + '/index.html#' + ancla, t('↗ Repásalo en su capítulo'), false, function (acierto) {
+                if (acierto) { p.datos[q.id] = true; } else if (p.datos[q.id] !== true) { p.datos[q.id] = false; }
+                guardarProgreso(p);
+                alResponder(acierto);
+            });
+            return el;
+        },
+        formulas: function (nodos) { dibujarFormulas(nodos); }
     };
 
     // ---------------------------------------------------------------- dónde va el recuadro
@@ -338,7 +361,7 @@
     }
 
     // ---------------------------------------------------------------- el recuadro
-    // o = {titulo, mini, autor, desfasada, progreso: {carpeta, datos}, repaso: q → href, textoRepaso}
+    // o = {titulo, mini, autor, desfasada, progreso: {carpeta, datos}, repaso: q → href, textoRepaso, ancla: q → su sección}
     function crearCaja(preguntas, o) {
         var progreso = o.progreso.datos;
         var caja = document.createElement('details');
@@ -361,6 +384,8 @@
                 if (acierto) { progreso[q.id] = true; } else if (progreso[q.id] !== true) { progreso[q.id] = false; }
                 guardarProgreso(o.progreso);
                 actualizarResumen();
+                // (la pregunta entra en el repaso espaciado del lector —md/repaso.js—; las del borrador, no)
+                if (!o.autor && window.libroRepaso && o.ancla) { window.libroRepaso.respondida(o.progreso.carpeta, o.ancla(q), q.id, acierto); }
             }));
         });
         return caja;

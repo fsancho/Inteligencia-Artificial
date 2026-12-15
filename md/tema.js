@@ -96,6 +96,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // con [web] glosario = "no"). PLAN.md §10.4
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'glosario.js') + '"><\/script>');
+    // repaso.js: el repaso espaciado (conceptos del mapa y preguntas de autoevaluación, con su fecha de repaso, en el
+    // almacén del lector). PLAN.md §10.5
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'repaso.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea
