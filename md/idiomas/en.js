@@ -708,5 +708,10 @@
 "¿Borrar esta nota?": "Delete this note?",
 "Copiadas: pégalas donde quieras.": "Copied: paste them wherever you like.",
 "{n} notas en este capítulo": {"one": "{n} note in this chapter", "other": "{n} notes in this chapter"},
-"Tus notas del códice": "Your notes on the codex"
+"Tus notas del códice": "Your notes on the codex",
+"Ya no se encuentra en el texto (el autor lo ha cambiado): la nota se conserva.": "No longer found in the text (the author has changed it): the note is kept.",
+"Ir al texto": "Go to the text",
+"Ver los subrayados en el texto": "Show the highlights in the text",
+"Quitar el subrayado": "Remove the highlight",
+"Subrayar": "Highlight"
 };

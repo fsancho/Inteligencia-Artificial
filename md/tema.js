@@ -84,6 +84,10 @@ if (!PAGINA_DEL_SISTEMA) {
     // del lector (almacen.js). PLAN.md §10.1
     document.write('<script src="' +
         document.currentScript.src.replace(/[^/]*$/, 'notas.js') + '"><\/script>');
+    // subrayados.js: cada nota subraya su trozo en el texto (y «🖍 Subrayar»), anclado por su texto y su contexto, no por
+    // su posición: sigue en su sitio aunque el autor cambie la página. PLAN.md §10.2
+    document.write('<script src="' +
+        document.currentScript.src.replace(/[^/]*$/, 'subrayados.js') + '"><\/script>');
 }
 
 // EL LIBRO: título, carpeta de las librerías, nombre del paquete, autor y licencias. NO se cambia aquí: lo escribe, desde libro.toml, la tarea

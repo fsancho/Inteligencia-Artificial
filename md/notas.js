@@ -101,16 +101,24 @@
     }
 
     // ── Una nota nueva ───────────────────────────────────────────────────────────
+    /** Una nota del trozo seleccionado (el = {rango, nodo, texto}); con `conEditor`, se abre el recuadro del comentario
+        (y no se guarda hasta «Guardar»); sin él, se guarda ya (un subrayado sin comentario: md/subrayados.js). */
+    function nueva(el, conEditor) {
+        var cita = window.libroTextoConFormulas ? window.libroTextoConFormulas(el.rango) : el.texto;
+        var sec = seccionDe(el.nodo), cerca = alrededor(el.rango);
+        var n = {id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                 pagina: paginaActual(), capitulo: tituloPagina(), seccion: sec.titulo, ancla: sec.ancla,
+                 cita: cita, antes: cerca.antes, despues: cerca.despues, pos: cerca.pos,
+                 comentario: '', creada: ahora()};
+        // dónde está en el texto, para subrayarlo y volver a encontrarlo aunque la página cambie (md/subrayados.js)
+        if (window.libroSubrayados) { Object.assign(n, window.libroSubrayados.selector(el.rango) || {}); }
+        if (conEditor) { editar(n, true); } else { guardarNota(n); }
+        try { window.getSelection().removeAllRanges(); } catch (e) { /* nada */ }
+        return n;
+    }
     (window.libroAccionesSeleccion = window.libroAccionesSeleccion || []).push({
         que: 'nota', icono: '📝', texto: t('A mis notas'), max: 20000,
-        alPulsar: function (el) {
-            var cita = window.libroTextoConFormulas ? window.libroTextoConFormulas(el.rango) : el.texto;
-            var sec = seccionDe(el.nodo), cerca = alrededor(el.rango);
-            editar({id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-                    pagina: paginaActual(), capitulo: tituloPagina(), seccion: sec.titulo, ancla: sec.ancla,
-                    cita: cita, antes: cerca.antes, despues: cerca.despues, pos: cerca.pos,
-                    comentario: '', creada: ahora()}, true);
-        }
+        alPulsar: function (el) { nueva(el, true); }
     });
 
     // Una cita con fórmulas: el TeX ($…$, $$…$$) dibujado con el MathJax de la página
@@ -251,10 +259,13 @@
             g.secciones.forEach(function (s) {
                 if (s.titulo) { h.push('<h4><a href="' + esc(enlace(g.pagina, s.ancla)) + '" data-a="ir">' + esc(s.titulo) + '</a></h4>'); }
                 s.notas.forEach(function (n) {
-                    h.push('<article class="nota" data-id="' + esc(n.id) + '">' +
+                    var perdida = n.pagina === aqui && window.libroSubrayados && window.libroSubrayados.huerfana(n.id);
+                    h.push('<article class="nota' + (perdida ? ' nota-huerfana' : '') + '" data-id="' + esc(n.id) + '">' +
+                           (perdida ? '<p class="nota-aviso">⚠ ' + esc(t('Ya no se encuentra en el texto (el autor lo ha cambiado): la nota se conserva.')) + '</p>' : '') +
                            '<blockquote class="nota-cita">' + citaHtml(n.cita) + '</blockquote>' +
                            (n.comentario ? '<p class="nota-comentario">' + esc(n.comentario).replace(/\n/g, '<br>') + '</p>' : '') +
                            '<div class="nota-pie"><span class="nota-fecha">' + esc(new Date(n.creada).toLocaleDateString()) + '</span>' +
+                           (perdida ? '' : '<a class="nota-ir" data-a="ir" href="' + esc(enlace(n.pagina) + '#nota-' + n.id) + '">' + esc(t('Ir al texto')) + '</a>') +
                            '<button type="button" data-a="editar">' + esc(n.comentario ? t('Cambiar el comentario') : t('Añadir un comentario')) + '</button>' +
                            '<button type="button" data-a="borrar">' + esc(t('Borrar')) + '</button></div></article>');
                 });
@@ -264,7 +275,10 @@
         h.push('<div class="notas-acciones">' +
                (grupos.length ? '<button type="button" data-a="markdown">' + esc(t('Descargar en Markdown')) + '</button>' +
                                 '<button type="button" data-a="copiar">' + esc(t('Copiar en Markdown')) + '</button>' : '') +
-               '<button type="button" data-a="cuaderno">📓 ' + esc(t('Mi cuaderno')) + '</button></div>');
+               '<button type="button" data-a="cuaderno">📓 ' + esc(t('Mi cuaderno')) + '</button>' +
+               (window.libroSubrayados ? '<label class="notas-ver"><input type="checkbox" data-a="ver"' +
+                    (window.libroSubrayados.visibles() ? ' checked' : '') + '> ' + esc(t('Ver los subrayados en el texto')) + '</label>' : '') +
+               '</div>');
         h.push('<p class="notas-nota">' + esc(t('Tus notas se guardan en tu cuaderno, con sus copias. En Markdown, para un resumen o para llevártelas a un chat con un modelo de lenguaje («pregúntame sobre mis notas»).')) + '</p>');
         h.push('<p class="notas-mensaje" role="status"></p>');
         dialogo.innerHTML = h.join('');
@@ -301,8 +315,12 @@
         if (a === 'cerrar') { dialogo.close(); }
         else if (a === 'este' || a === 'todo') { soloEste = a === 'este'; pintarDialogo(); }
         else if (a === 'ir') {
-            // en esta misma página: cerrar y bajar hasta la sección
-            if (b.href.split('#')[0] === location.href.split('#')[0]) { dialogo.close(); }
+            // en esta misma página: cerrar y bajar hasta la sección o el subrayado
+            if (b.href.split('#')[0] === location.href.split('#')[0]) {
+                dialogo.close();
+                var m = /#nota-(.+)$/.exec(b.href);
+                if (m && window.libroSubrayados) { ev.preventDefault(); window.libroSubrayados.ir(m[1]); }
+            }
         }
         else if (a === 'editar' && o[id]) { dialogo.close(); editar(o[id], false); }
         else if (a === 'borrar' && o[id]) {
@@ -328,9 +346,11 @@
                 });
         }
         else if (a === 'cuaderno') { dialogo.close(); A.abrir(); }
+        else if (a === 'ver' && window.libroSubrayados) { window.libroSubrayados.mostrar(b.checked); }
     }
 
     function pintar() {
+        if (window.libroSubrayados) { window.libroSubrayados.aplicar(); }      // (los subrayados del texto, al día)
         if (boton) {
             var aqui = paginaActual(), vs = vivas();
             var n = vs.filter(function (x) { return x.pagina === aqui; }).length;
@@ -359,5 +379,13 @@
         window.libroTrasDibujar.push(fn);
     })(function () { A.listo.then(ponerBoton); });
 
-    window.libroNotas = {abrir: abrirNotas, todas: function () { return vivas(); }};
+    window.libroNotas = {
+        abrir: abrirNotas,
+        todas: function () { return vivas(); },
+        nueva: nueva,
+        editar: function (id) { var o = todas(); if (o[id] && !o[id].borrada) { editar(o[id], false); } },
+        borrar: borrarNota,
+        pagina: paginaActual,
+        repintar: pintar
+    };
 })();
