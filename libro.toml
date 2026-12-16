@@ -27,6 +27,8 @@ edicion = "2026-27 (códice: cada curso académico se marca con una etiqueta de 
 [web]
 # dónde se publica el libro (el paquete de prácticas abre esta web al arrancar el servidor)
 url = "https://fsancho.github.io/Inteligencia-Artificial/"
+# el códice entero en PDF y en EPUB, en descargas/, que la portada ofrece (herramientas/edicion/edicion.jl)
+edicion = ["pdf", "epub"]
 # webs a las que el servidor del libro permite ejecutar código (además de él mismo); CODICE_ORIGENES añade más
 origenes = ["https://www.cs.us.es", "https://fsancho.github.io"]
 # lo que NO se publica, además de lo que nunca se publica (herramientas, notas de trabajo, entorno…): comodines desde la raíz
