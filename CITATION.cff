@@ -1,0 +1,40 @@
+# CITATION.cff — cómo citar este códice. Lo escribe «Aplicar la configuración del códice»
+# (herramientas/configuracion/aplicar.jl) desde libro.toml: no se edita a mano.
+cff-version: 1.2.0
+message: "Si usas este códice, cítalo así."
+type: software
+title: "Inteligencia Artificial en Julia"
+authors:
+  - family-names: "Sancho Caparrini"
+    given-names: "Fernando"
+    affiliation: "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla"
+version: "2026-27 (códice: cada curso académico se marca con una etiqueta de git)"
+url: "https://fsancho.github.io/Inteligencia-Artificial/"
+license:
+  - "CC-BY-NC-SA-4.0"
+  - "MIT"
+keywords:
+  - "Julia"
+  - "búsqueda"
+  - "optimización"
+  - "lógica"
+  - "razonamiento probabilístico"
+  - "aprendizaje automático"
+  - "redes neuronales"
+  - "transformers"
+  - "agentes inteligentes"
+  - "sistemas multiagente"
+  - "LLM"
+abstract: "Un códice abierto de Inteligencia Artificial que recorre desde los Fundamentos hasta Agentes Inteligentes, y con implementaciones completas e independientes en Julia."
+preferred-citation:
+  type: book
+  title: "Inteligencia Artificial en Julia"
+  authors:
+    - family-names: "Sancho Caparrini"
+      given-names: "Fernando"
+      affiliation: "Dpto. Ciencias de la Computación e Inteligencia Artificial - Universidad de Sevilla"
+  year: 2026
+  edition: "2026-27 (códice: cada curso académico se marca con una etiqueta de git)"
+  url: "https://fsancho.github.io/Inteligencia-Artificial/"
+  languages:
+    - "es"
