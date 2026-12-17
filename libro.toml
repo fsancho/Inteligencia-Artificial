@@ -45,7 +45,7 @@ proyectos = "Julia/Proyectos"
 
 [modelos]
 # El modelo de lenguaje de cada herramienta (el SERVIDOR y la clave, en llm.toml). Vacío = el del llm.toml.
-generar = "mlx-community--DeepSeek-V4.1-Flash-1017-oQ4e-mtp"   # resúmenes, usos y preguntas de autoevaluación
+generar = "mlx-community--DeepSeek-V4.1-Flash-1214-oQ4e-ngram-mtp"   # resúmenes, usos y preguntas de autoevaluación
 juez = "gpt-oss:120b"                                            # segunda opinión de las preguntas de opción múltiple y juez de comparar.jl (asistente)
 pegamento = "gpt-oss:120b"                                       # textos de enlace de los itinerarios (gemma4:31b hasta el 26-11-2026, retirado de LLAMUS)
 asistente = ""                                                   # «Pregunta al libro» y «¿Por qué falla?» (CODICE_ASISTENTE_MODELO manda)
