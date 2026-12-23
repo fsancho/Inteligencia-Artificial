@@ -299,7 +299,7 @@ En el otro extremo están los **grafos de conocimiento** [@hogan2021]: en lugar 
 Un grafo de conocimiento se **consulta** con **patrones**: tripletas en las que algunas posiciones son **variables**. La respuesta son las sustituciones de las variables que hacen que todos los patrones estén en el grafo. Es la idea del lenguaje de consulta **SPARQL**, y también la de una consulta de Prolog con varios objetivos: cada patrón se resuelve con las variables que dejan los anteriores.
 
 !!!code: Pruébalo: un pequeño grafo de geografía
-   `grafo_conocimiento` construye el grafo y `consultar_grafo` resuelve una consulta; las variables son textos que empiezan por `"?"`. `dibujar_tripletas` de `Vis.jl` dibuja el grafo (aquí, con las posiciones de los nodos dadas a mano):
+   La función `grafo_conocimiento` construye el grafo y la función `consultar_grafo` resuelve una consulta; las variables son cadenas que empiezan por `"?"`. `dibujar_tripletas` de `Vis.jl` dibuja el grafo (aquí, con las posiciones de los nodos dadas a mano):
 
    ~~~~ Julia live
    geografia = grafo_conocimiento([
@@ -325,7 +325,9 @@ Un grafo de conocimiento se **consulta** con **patrones**: tripletas en las que 
 
 ### Reglas
 
-Para que el grafo sepa lo que "sabemos nosotros" se añaden **reglas**: si se cumplen unos patrones (las premisas), se añaden otras tripletas (las conclusiones). Se aplican todas hasta que ninguna añade nada: es el **encadenamiento hacia delante** del capítulo de Lógica de Primer Orden, sobre tripletas. **RDFS**, el vocabulario básico de la web semántica, fija unas cuantas reglas para los predicados $tipo$ (instancia de una clase), $subclase\_de$, $subpropiedad\_de$, $dominio$ y $rango$: por ejemplo, que la subclase es transitiva, que una instancia de una clase lo es también de sus superclases, o que si una propiedad tiene dominio $C$, todo lo que la tiene es un $C$. Están en `REGLAS_RDFS`, y `aplicar_reglas!` las aplica.
+Para que el grafo sepa lo que "sabemos nosotros" se añaden **reglas**: si se cumplen unos patrones (las premisas), se añaden otras tripletas (las conclusiones). Se aplican todas hasta que ninguna añade nada: es el **encadenamiento hacia delante** del capítulo de Lógica de Primer Orden, sobre tripletas. 
+
+**RDFS**, el vocabulario básico de la web semántica, fija unas cuantas reglas para los predicados $tipo$ (instancia de una clase), $subclase\_de$, $subpropiedad\_de$, $dominio$ y $rango$: por ejemplo, que la subclase es transitiva, que una instancia de una clase lo es también de sus superclases, o que si una propiedad tiene dominio $C$, todo lo que la tiene es un $C$. Están en `REGLAS_RDFS`, y `aplicar_reglas!` las aplica.
 
 !!!code: Pruébalo: deducir con RDFS
    Añadimos al grafo que "capital de" es un caso particular de "en" (una subpropiedad), que relaciona ciudades con regiones (su dominio y su rango), y una pequeña jerarquía de clases. Las reglas deducen todo lo demás:
@@ -379,7 +381,7 @@ El **mapa de conceptos** del libro ([`Mapa/index.html`](../../Mapa/index.html)) 
 
 ## Para ir más allá
 
-* Las **ontologías** se escriben en **OWL** con editores como **Protégé** y razonadores como HermiT o Pellet, que implementan tableaux para lógicas descriptivas mucho más expresivas que $\mathcal{ALC}$ [@baader2007]. El libro de {@brachman2004} es una buena introducción a todo el campo de la representación del conocimiento.
+* Las **ontologías** se escriben en **OWL** con editores como **Protégé** y razonadores como [HermiT](http://www.hermit-reasoner.com/) o Pellet, que implementan tableaux para lógicas descriptivas mucho más expresivas que $\mathcal{ALC}$ [@baader2007]. El libro de {@brachman2004} es una buena introducción a todo el campo de la representación del conocimiento.
 * Los grafos de conocimiento grandes se guardan en **bases de datos de grafos** y se consultan con **SPARQL** (Wikidata tiene un punto de acceso público para hacerlo). Para los métodos de construcción, consulta y razonamiento, el panorama de {@hogan2021} es muy completo.
 * Los grafos de conocimiento también se **aprenden**: los métodos de *embeddings* de grafos representan cada entidad y cada relación con un vector, como los de las palabras del capítulo de Redes Generativas, y predicen tripletas que faltan.
 * Los **modelos de lenguaje** saben mucho, pero sin una estructura que se pueda consultar ni comprobar. Combinarlos con grafos de conocimiento o con documentos (recuperando la información y dándosela al modelo) es una de las formas de que respondan con fuentes, como veremos en el capítulo de Agentes basados en LLM.

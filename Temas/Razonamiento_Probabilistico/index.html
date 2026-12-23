@@ -3,7 +3,7 @@
 
 Hasta ahora, nuestros agentes conocían el mundo con certeza: en la [Lógica](../Logica_Proposicional/index.html) cada fórmula es verdadera o falsa, en los [Espacios de Estados](../Espacios_de_Estados/index.html) y en la [Planificación](../Planificacion/index.html) cada acción tiene un efecto conocido, y el estado se observa por completo. En el capítulo de [Adversarios e Incertidumbre](../Incertidumbre/index.html) apareció el azar de un dado o de una carta, pero con probabilidades conocidas y siempre sobre lo que va a pasar, no sobre lo que no vemos.
 
-Un agente real casi nunca está en esa situación. Un médico no ve la enfermedad, sino los síntomas; un robot no conoce su posición exacta, sino lo que miden sus sensores (que se equivocan); un filtro de correo no sabe si un mensaje es publicidad, solo ve sus palabras. El agente tiene que **razonar con información incompleta e incierta**, y la herramienta matemática para hacerlo es la **probabilidad**.
+Un agente real casi nunca está en esa situación. Un médico no ve la enfermedad, sino los síntomas; un robot no conoce su posición exacta, sino lo que miden sus sensores (que se pueden equivocar y alcanzan una precisión limitada); un filtro de correo no sabe si un mensaje es publicidad, solo ve sus palabras. El agente tiene que **razonar con información incompleta e incierta**, y la herramienta matemática para hacerlo es la **probabilidad**.
 
 ¿Por qué no basta con la lógica? Intentemos escribir una regla de diagnóstico:
 $$\text{Dolor de muelas} \Rightarrow \text{Caries}$$
@@ -13,7 +13,7 @@ Es falsa: el dolor puede deberse a una infección o a un flemón. Podemos intent
 * **Ignorancia teórica**: la ciencia no conoce todas las causas (en medicina, en meteorología...).
 * **Ignorancia práctica**: aunque se conocieran, no siempre podemos hacer todas las pruebas necesarias.
 
-La probabilidad no elimina esa incertidumbre, sino que la **resume** en un número: el **grado de creencia** del agente en que algo sea cierto, dada la información de la que dispone. Decir que $P(\text{Caries} \mid \text{Dolor}) = 0{,}6$ no dice que la muela esté "un $60\,\%$ cariada", sino que, de todos los pacientes con dolor que el agente no puede distinguir entre sí, un $60\,\%$ tienen caries. Cuando el agente obtiene información nueva (una radiografía), su creencia **cambia**: ese cambio es lo que estudiaremos como inferencia.
+La probabilidad no elimina esa incertidumbre, sino que la **resume** en un número: el **grado de creencia** del agente en que algo sea cierto, dada la información de la que dispone. Decir que $P(\text{Caries} \mid \text{Dolor}) = 0{,}6$ no dice que la muela esté "un $60\,\%$ cariada", sino que, de todos los pacientes con dolor que el agente no puede distinguir entre sí, un $60\,\%$ tienen caries. Cuando el agente obtiene información nueva (una radiografía), su creencia **cambia**: ese cambio es lo que estudiaremos como **inferencia**.
 
 En este capítulo veremos el lenguaje de la probabilidad, las **redes bayesianas** (una forma compacta de representar el conocimiento incierto), cómo **razonar** con ellas de forma exacta y aproximada, cómo **aprenderlas** a partir de datos, cómo usarlas para razonar sobre **causas** (qué pasa si intervenimos, que no es lo mismo que observar), un clasificador muy usado que se deriva de ellas (**Naive Bayes**) y, por último, cómo razonar sobre un mundo que **cambia con el tiempo** (cadenas y modelos ocultos de Markov). Todo el código del capítulo está en la librería `Prob.jl`.
 
@@ -22,16 +22,16 @@ En este capítulo veremos el lenguaje de la probabilidad, las **redes bayesianas
 ### Variables aleatorias y distribuciones
 
 !!!def:# Variable aleatoria
-   Una **variable aleatoria** representa un aspecto del mundo cuyo valor desconocemos. Tiene un **dominio**: el conjunto de valores que puede tomar. Las más sencillas son **booleanas** (dominio $\{true, false\}$, por ejemplo $Caries$), pero pueden tener cualquier dominio discreto ($Tiempo \in \{sol, nubes, lluvia\}$) o continuo (la temperatura). En este capítulo solo usaremos variables discretas.
+   Una **variable aleatoria** representa un aspecto del mundo cuyo valor desconocemos. Tiene un **dominio**: el conjunto de valores que puede tomar. Las más sencillas son **booleanas** (dominio $\{true, false\}$, por ejemplo $Caries$), pero pueden tener cualquier dominio, discreto ($Tiempo \in \{sol, nubes, lluvia\}$) o continuo (la temperatura) ^[En este capítulo solo usaremos variables discretas].
 
-Escribiremos las variables con mayúscula y sus valores con minúscula: $Tiempo = lluvia$, o simplemente $lluvia$ cuando no haya confusión; para una variable booleana, $caries$ significa $Caries = true$ y $\lnot caries$, $Caries = false$.
+Escribiremos las variables con mayúscula y sus valores con minúscula: $Tiempo = lluvia$, o simplemente $lluvia$ cuando no haya confusión; para una variable booleana, $caries$ significa $Caries = true$ y $\lnot caries$ significa $Caries = false$.
 
 !!!def:# Distribución de probabilidad
    Una **distribución de probabilidad** de una variable $X$ asigna a cada valor $x$ de su dominio un número $P(X = x)$ tal que
    $$0 \le P(X = x) \le 1, \qquad \sum_{x} P(X = x) = 1$$
-   Escribiremos $\mathbf{P}(X)$ (en negrita) para la distribución completa, el vector de las probabilidades de todos los valores: $\mathbf{P}(Tiempo) = \langle 0{,}6;\ 0{,}3;\ 0{,}1 \rangle$.
+   Escribiremos $\mathbf{P}(X)$ (en negrita) para la distribución completa, en nuestro caso, el vector de las probabilidades de todos los valores: $\mathbf{P}(Tiempo) = \langle 0{,}6;\ 0{,}3;\ 0{,}1 \rangle$.
 
-Estas dos condiciones, junto con la regla $P(a \lor b) = P(a) + P(b) - P(a \land b)$, equivalen a los **axiomas de Kolmogorov** (que, en lugar de esa regla, piden que la probabilidad de la disyunción de dos sucesos incompatibles sea la suma de las suyas) ^[{@kolmogorov1933}. Bruno de Finetti demostró en 1931 [@definetti1931] que un agente cuyas creencias no los cumplan puede ser llevado a aceptar un conjunto de apuestas con las que pierde seguro: los axiomas son la condición de unas creencias *coherentes*.], de los que se deduce todo lo demás.
+Estas dos condiciones, junto con la regla $P(a \lor b) = P(a) + P(b) - P(a \land b)$, equivalen a los **axiomas de Kolmogorov** (que, en lugar de esa regla, piden que la probabilidad de la disyunción de dos sucesos incompatibles sea la suma de las suyas) {@kolmogorov1933} ^[Bruno de Finetti demostró en 1931 [@definetti1931] que un agente cuyas creencias no cumplan estos axiomas puede ser llevado a aceptar un conjunto de apuestas con las que pierde seguro: los axiomas son la condición de unas creencias *coherentes*.], de los que se deduce todo lo demás.
 
 !!!def:# Distribución conjunta
    La **distribución conjunta** de varias variables, $\mathbf{P}(X_1, \dots, X_n)$, asigna una probabilidad a cada combinación de valores de todas ellas. Si las variables describen por completo el mundo, cada combinación es un **mundo posible** y la distribución conjunta contiene **todo** lo que el agente cree.
@@ -53,7 +53,7 @@ Despejando se obtiene la **regla del producto**, $P(a \land b) = P(a \mid b)\, P
 
 ### Inferencia con la distribución conjunta
 
-Llamaremos **inferencia probabilística** a calcular la distribución de una **variable de consulta** $X$ dadas unas **observaciones** (la **evidencia** $\mathbf{e}$), es decir, $\mathbf{P}(X \mid \mathbf{e})$. Las demás variables, las **ocultas** $\mathbf{Y}$, no las conocemos ni nos interesan. Si tenemos la distribución conjunta, la inferencia es muy sencilla:
+Llamaremos **inferencia probabilística** a calcular la distribución de una **variable de consulta** $X$ dadas unas **observaciones** (la **evidencia** $\mathbf{e}$), es decir, $\mathbf{P}(X \mid \mathbf{e})$. Las demás variables, que se denominan **ocultas** $\mathbf{Y}$, no las conocemos ni nos interesan. Si tenemos la distribución conjunta, la inferencia es muy sencilla:
 
 * La probabilidad de cualquier hecho es la suma de las probabilidades de los mundos en los que es cierto. En particular, para quitar una variable de una distribución se suman todos sus valores: es la **marginalización**, $P(x) = \sum_y P(x, y)$.
 * La probabilidad condicionada es un cociente de dos de esas sumas, y como el denominador $P(\mathbf{e})$ es el mismo para todos los valores de $X$, basta con calcular los numeradores y **normalizar** (dividir por su suma):

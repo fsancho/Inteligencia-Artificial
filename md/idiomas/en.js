@@ -827,6 +827,8 @@
 "julia(): esta página no puede llamar a Julia": "julia(): this page cannot call Julia",
 "Sesión reiniciada": "Session restarted",
 "Detenido": "Stopped",
+"Un paso atrás": "One step back",
+"Un paso adelante": "One step forward",
 "cargando Python…": "loading Python…",
 "cargando {paquetes}…": "loading {paquetes}…",
 "{paquetes} y {n} más": "{paquetes} and {n} more",
