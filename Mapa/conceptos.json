@@ -1890,6 +1890,12 @@
      "seccion": "El orden importa: bucles y negación como fallo",
      "ancla": "programaci%C3%B3n_l%C3%B3gica_un_miniprolog/el_orden_importa_bucles_y_negaci%C3%B3n_como_fallo",
      "rol": "ejemplo"
+    },
+    {
+     "unidad": "conocimiento",
+     "seccion": "Redes semánticas y marcos",
+     "ancla": "redes_sem%C3%A1nticas_y_marcos",
+     "rol": "también se presenta aquí"
     }
    ],
    "requisitos": [
@@ -2896,7 +2902,6 @@
    "descripcion": "Una propiedad de una categoría vale para sus miembros salvo que un nodo más específico diga lo contrario: se usa el valor del antepasado más cercano que la tenga (los pájaros vuelan, los pingüinos no). Es un razonamiento no monótono: añadir conocimiento puede retirar conclusiones. Con herencia múltiple puede haber conflictos sin solución (el diamante de Nixon).",
    "alias": [
     "valores por defecto",
-    "razonamiento no monótono",
     "diamante de Nixon",
     "excepción"
    ],
