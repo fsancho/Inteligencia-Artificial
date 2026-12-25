@@ -3,6 +3,15 @@
  "portal": "https://codicarium.eu/",
  "nota": "",
  "conceptos": {
+  "agentes_llm.modelo_markov_lenguaje": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Cadena de Márkov",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
+   }
+  ],
   "clustering.bic": [
    {
     "tipo": "relacionado",
@@ -55,6 +64,15 @@
     "nombre": "Autómata celular unidimensional (reglas elementales)",
     "capitulo": "Propuesta de proyectos",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   }
+  ],
+  "complejos.consenso_votante": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Martingala",
+    "capitulo": "No hay sistema que gane",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/No_Hay_Sistema_que_Gane/index.html#la_teor%C3%ADa/un_juego_justo"
    }
   ],
   "complejos.emergencia": [
@@ -170,6 +188,15 @@
     "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Maquinas_de_Turing/index.html#la_m%C3%A1quina_universal"
    }
   ],
+  "complejos.umbral_epidemico": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "La paradoja de la amistad",
+    "capitulo": "El autobús que siempre tarda",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/El_Autobus_que_Siempre_Tarda/index.html#m%C3%A1s_all%C3%A1_de_la_parada/tus_amigos_tienen_m%C3%A1s_amigos_que_t%C3%BA"
+   }
+  ],
   "complejos.umbral_percolacion": [
    {
     "tipo": "relacionado",
@@ -242,6 +269,76 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/sudoku"
    }
   ],
+  "experimentos.comparaciones_multiples": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Al menos una vez",
+    "capitulo": "La apuesta del caballero de Méré",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Apuesta_de_Mere/index.html#la_teor%C3%ADa/contar_lo_contrario"
+   }
+  ],
+  "experimentos.intervalo_confianza": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Intervalo de confianza",
+    "capitulo": "Preguntar a mil para saber de millones",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Preguntar_a_Mil/index.html#la_teor%C3%ADa/estimar_con_margen"
+   }
+  ],
+  "experimentos.intervalo_wilson": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Intervalo de confianza",
+    "capitulo": "Preguntar a mil para saber de millones",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Preguntar_a_Mil/index.html#la_teor%C3%ADa/estimar_con_margen"
+   }
+  ],
+  "experimentos.reproducibilidad": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Semilla del azar",
+    "capitulo": "Simular en Julia",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Simular_en_Julia/index.html#la_semilla"
+   }
+  ],
+  "experimentos.resultado_aleatorio": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Error de una simulación",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#m%C3%A1s_all%C3%A1_de_la_apuesta/cu%C3%A1nto_fiarse_de_una_simulaci%C3%B3n"
+   }
+  ],
+  "fundamentos_ml.media_varianza_muestral": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Esperanza",
+    "capitulo": "Completar el álbum",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Completar_el_Album/index.html#la_teor%C3%ADa/la_esperanza"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Varianza y desviación típica",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/medir_la_distancia_la_media"
+   }
+  ],
+  "fundamentos_ml.sesgo_varianza": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Varianza y desviación típica",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/medir_la_distancia_la_media"
+   }
+  ],
   "historia.maquina_turing": [
    {
     "tipo": "mismo",
@@ -265,6 +362,24 @@
     "nombre": "Agente",
     "capitulo": "Un paseo por NetLogo. Antecedentes y entorno",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Un_Paseo_por_NetLogo/index.html#qu%C3%A9_es_netlogo"
+   }
+  ],
+  "juegos.metodo_montecarlo": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Método de Montecarlo",
+    "capitulo": "Calcular tirando dados",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Calcular_Tirando_Dados/index.html#la_teor%C3%ADa/una_integral_es_una_media"
+   }
+  ],
+  "juegos.ucb1": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Desigualdad de Hoeffding",
+    "capitulo": "Preguntar a mil para saber de millones",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Preguntar_a_Mil/index.html#la_teor%C3%ADa/una_garant%C3%ADa_sin_para_n_grande"
    }
   ],
   "julia.despacho_multiple": [
@@ -693,6 +808,40 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/cuantificadores_y_variables"
    }
   ],
+  "matematicas.correlacion": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Covarianza",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/qu%C3%A9_pasa_al_sumar"
+   }
+  ],
+  "matematicas.distribuciones": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Distribución normal",
+    "capitulo": "La campana aparece sola",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Campana_Aparece_Sola/index.html#la_teor%C3%ADa/la_campana"
+   }
+  ],
+  "matematicas.esperanza_varianza": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Esperanza",
+    "capitulo": "Completar el álbum",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Completar_el_Album/index.html#la_teor%C3%ADa/la_esperanza"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Varianza y desviación típica",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/medir_la_distancia_la_media"
+   }
+  ],
   "matematicas.limite_central": [
    {
     "tipo": "relacionado",
@@ -700,6 +849,20 @@
     "nombre": "Ley fuerte de los grandes números para variables $k$-independientes",
     "capitulo": "Convergencia del juego del caos a la medida invariante",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Convergencia_del_Juego_del_Caos_a_la_Medida_Invariante/index.html#una_demostraci%C3%B3n_con_la_ley_fuerte_de_los_grandes_n%C3%BAmeros"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Ley débil de los grandes números",
+    "capitulo": "Por qué funciona simular",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Por_que_Funciona_Simular/index.html#la_teor%C3%ADa/la_ley_d%C3%A9bil"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Teorema central del límite",
+    "capitulo": "La campana aparece sola",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Campana_Aparece_Sola/index.html#la_teor%C3%ADa/el_teorema_central_del_l%C3%ADmite"
    }
   ],
   "mdp.iteracion_valor": [
@@ -711,6 +874,15 @@
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html#el_teorema_de_la_contracci%C3%B3n_de_banach"
    }
   ],
+  "mdp.mdp": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Cadena de Márkov",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
+   }
+  ],
   "modelos_basicos.distancia_similitud": [
    {
     "tipo": "relacionado",
@@ -720,7 +892,32 @@
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html"
    }
   ],
+  "optimizacion.probabilidad_aceptacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Algoritmo de Metropolis",
+    "capitulo": "Descifrar un mensaje al azar",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Descifrar_un_Mensaje_al_Azar/index.html#la_teor%C3%ADa/el_m%C3%A9todo_de_metropolis"
+   }
+  ],
+  "optimizacion.templado_simulado": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Recocido simulado",
+    "capitulo": "Descifrar un mensaje al azar",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Descifrar_un_Mensaje_al_Azar/index.html#m%C3%A1s_all%C3%A1_del_mensaje/de_los_%C3%A1tomos_los_horarios"
+   }
+  ],
   "probabilidad.cadena_markov": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Cadena de Márkov",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
+   },
    {
     "tipo": "relacionado",
     "libro": "Fractales y Procesos Iterados",
@@ -761,7 +958,23 @@
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#dseparaci%C3%B3n"
    }
   ],
+  "probabilidad.distribucion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Probabilidad (axiomas de Kolmogórov)",
+    "capitulo": "La apuesta del caballero de Méré",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Apuesta_de_Mere/index.html#la_teor%C3%ADa/decir_qu%C3%A9_puede_pasar"
+   }
+  ],
   "probabilidad.distribucion_estacionaria": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Distribución estacionaria",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/el_reparto_que_no_cambia"
+   },
    {
     "tipo": "relacionado",
     "libro": "Fractales y Procesos Iterados",
@@ -775,6 +988,20 @@
     "nombre": "Medida invariante de un IFS probabilístico",
     "capitulo": "Medida invariante asociada a un IFS probabilístico",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Cadena regular",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/olvidar"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "PageRank",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#verificar/romper_una_hip%C3%B3tesis_trampas_y_relojes"
    }
   ],
   "probabilidad.ensayo_aleatorizado": [
@@ -802,6 +1029,22 @@
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#contrafactuales"
    }
   ],
+  "probabilidad.falacia_tasa_base": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "La trampa del fiscal",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#m%C3%A1s_all%C3%A1_de_la_consulta/la_trampa_del_fiscal"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Teorema de Bayes",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/partir_y_volver_juntar"
+   }
+  ],
   "probabilidad.gibbs": [
    {
     "tipo": "relacionado",
@@ -809,6 +1052,22 @@
     "nombre": "Convergencia del juego del caos a la medida invariante",
     "capitulo": "Convergencia del juego del caos a la medida invariante",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Convergencia_del_Juego_del_Caos_a_la_Medida_Invariante/index.html"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Algoritmo de Metropolis",
+    "capitulo": "Descifrar un mensaje al azar",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Descifrar_un_Mensaje_al_Azar/index.html#la_teor%C3%ADa/el_m%C3%A9todo_de_metropolis"
+   }
+  ],
+  "probabilidad.independencia": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Sucesos independientes",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/independencia"
    }
   ],
   "probabilidad.intervencion": [
@@ -829,6 +1088,15 @@
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
    }
   ],
+  "probabilidad.marginalizacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Probabilidad total",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/partir_y_volver_juntar"
+   }
+  ],
   "probabilidad.mediador_colisionador": [
    {
     "tipo": "relacionado",
@@ -845,6 +1113,15 @@
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
    }
   ],
+  "probabilidad.muestreo_rechazo": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Aceptación y rechazo",
+    "capitulo": "Fabricar azar",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Fabricar_Azar/index.html#la_teor%C3%ADa/lanzar_y_descartar"
+   }
+  ],
   "probabilidad.paradoja_simpson": [
    {
     "tipo": "mismo",
@@ -854,6 +1131,24 @@
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Motivacion/index.html#la_paradoja_de_simpson"
    }
   ],
+  "probabilidad.ponderacion_verosimilitud": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Muestreo por importancia",
+    "capitulo": "Calcular tirando dados",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Calcular_Tirando_Dados/index.html#la_teor%C3%ADa/elegir_mejor_los_puntos"
+   }
+  ],
+  "probabilidad.probabilidad_condicionada": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Probabilidad condicionada",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/cambiar_de_grupo"
+   }
+  ],
   "probabilidad.propiedad_markov": [
    {
     "tipo": "mismo",
@@ -861,6 +1156,13 @@
     "nombre": "Propiedad de Markov",
     "capitulo": "Modelos causales basados en grafos",
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Cadena de Márkov",
+    "capitulo": "Olvidar el principio",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
    }
   ],
   "probabilidad.puerta_trasera": [
@@ -902,6 +1204,49 @@
     "nombre": "Modelos predictivos frente a modelos causales",
     "capitulo": "Motivación",
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Motivacion/index.html#correlaci%C3%B3n_no_implica_causalidad/modelos_predictivos_frente_modelos_causales"
+   }
+  ],
+  "probabilidad.regla_bayes": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Teorema de Bayes",
+    "capitulo": "Un positivo que casi nunca lo es",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/partir_y_volver_juntar"
+   }
+  ],
+  "probabilidad.variable_aleatoria": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Variable aleatoria discreta",
+    "capitulo": "Completar el álbum",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Completar_el_Album/index.html#la_teor%C3%ADa/variables_aleatorias"
+   }
+  ],
+  "reduccion.maldicion_dimensionalidad": [
+   {
+    "tipo": "mismo",
+    "libro": "Probabilidad con simulación",
+    "nombre": "La maldición de la dimensión",
+    "capitulo": "Calcular tirando dados",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Calcular_Tirando_Dados/index.html#la_teor%C3%ADa/lo_que_le_pasa_una_cuadr%C3%ADcula"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "El volumen de la bola",
+    "capitulo": "Calcular tirando dados",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Calcular_Tirando_Dados/index.html#la_teor%C3%ADa/el_volumen_exacto"
+   }
+  ],
+  "reduccion.matriz_covarianza": [
+   {
+    "tipo": "relacionado",
+    "libro": "Probabilidad con simulación",
+    "nombre": "Covarianza",
+    "capitulo": "La misma media, distinto riesgo",
+    "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/qu%C3%A9_pasa_al_sumar"
    }
   ],
   "sistemas_llm.analisis_estatico": [
