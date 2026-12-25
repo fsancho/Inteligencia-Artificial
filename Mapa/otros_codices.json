@@ -12,6 +12,87 @@
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
    }
   ],
+  "arboles.entropia": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Código de Huffman",
+    "capitulo": "Coger lo mejor ahora",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Coger_lo_Mejor_Ahora/index.html#m%C3%A1s_all%C3%A1_de_la_sala/escribir_con_menos_letras"
+   }
+  ],
+  "arboles.optimalidad_np": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Problema NP-completo",
+    "capitulo": "El mismo problema, disfrazado",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Mismo_Problema_Disfrazado/index.html#la_teor%C3%ADa/el_primero_de_todos"
+   }
+  ],
+  "busqueda.a_estrella": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Mirar hacia el destino (A*)",
+    "capitulo": "El camino más corto",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Camino_mas_Corto/index.html#m%C3%A1s_all%C3%A1_del_mapa/mirar_hacia_el_destino"
+   }
+  ],
+  "busqueda.admisibilidad": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Mirar hacia el destino (A*)",
+    "capitulo": "El camino más corto",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Camino_mas_Corto/index.html#m%C3%A1s_all%C3%A1_del_mapa/mirar_hacia_el_destino"
+   }
+  ],
+  "busqueda.bfs": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Recorrido en anchura",
+    "capitulo": "El camino más corto",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Camino_mas_Corto/index.html#la_teor%C3%ADa/si_todos_los_tramos_cuestan_lo_mismo"
+   }
+  ],
+  "busqueda.bidireccional": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Partir en dos mitades",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#la_teor%C3%ADa/partir_en_dos_mitades"
+   }
+  ],
+  "busqueda.busqueda_voraz": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Algoritmo voraz",
+    "capitulo": "Coger lo mejor ahora",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Coger_lo_Mejor_Ahora/index.html#la_teor%C3%ADa"
+   }
+  ],
+  "busqueda.complejidad": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Notación O, Ω y Θ",
+    "capitulo": "El doble de datos",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Doble_de_Datos/index.html#la_teor%C3%ADa/olvidar_lo_que_no_importa"
+   }
+  ],
+  "busqueda.coste_uniforme": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Algoritmo de Dijkstra",
+    "capitulo": "El camino más corto",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Camino_mas_Corto/index.html#la_teor%C3%ADa/dijkstra"
+   }
+  ],
   "clustering.bic": [
    {
     "tipo": "relacionado",
@@ -19,6 +100,15 @@
     "nombre": "Función de puntuación",
     "capitulo": "Aprendizaje de modelos causales",
     "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Aprendizaje_de_Modelos_Causales/index.html#m%C3%A9todos_de_descubrimiento_causal/m%C3%A9todos_basados_en_puntuaci%C3%B3n_y_b%C3%BAsqueda/funciones_de_puntuaci%C3%B3n"
+   }
+  ],
+  "clustering.clustering_jerarquico": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Encontrar grupos con el árbol",
+    "capitulo": "Unir todos los pueblos",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Unir_Todos_los_Pueblos/index.html#m%C3%A1s_all%C3%A1_de_los_pueblos/encontrar_grupos"
    }
   ],
   "complejos.agrupamiento": [
@@ -177,6 +267,13 @@
     "nombre": "Transición de fase",
     "capitulo": "Propuesta de proyectos",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#problemas_de_tr%C3%A1fico"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Dónde está lo difícil",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#verificar/romper_otra_ni_pocas_ni_muchas_condiciones"
    }
   ],
   "complejos.turing_completitud": [
@@ -215,6 +312,15 @@
     "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Conjuntos_RE/index.html#el_problema_de_la_parada"
    }
   ],
+  "comunicacion.asignacion_voraz": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Algoritmo voraz",
+    "capitulo": "Coger lo mejor ahora",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Coger_lo_Mejor_Ahora/index.html#la_teor%C3%ADa"
+   }
+  ],
   "comunicacion.consenso": [
    {
     "tipo": "relacionado",
@@ -242,6 +348,24 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/AplicacionesLPO/index.html#taxonom%C3%ADas_y_sistemas_expertos"
    }
   ],
+  "csp.backtracking": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Vuelta atrás",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#m%C3%A1s_all%C3%A1_de_la_mochila/ocho_reinas"
+   }
+  ],
+  "csp.busqueda_local": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Búsqueda local",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#m%C3%A1s_all%C3%A1_de_la_vuelta/sin_garant%C3%ADa_y_mucha_honra"
+   }
+  ],
   "csp.coloreado_mapas": [
    {
     "tipo": "mismo",
@@ -260,6 +384,15 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/problema_de_las_n_reinas"
    }
   ],
+  "csp.poda": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Ramificar y acotar",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#la_teor%C3%ADa/podar"
+   }
+  ],
   "csp.sudoku": [
    {
     "tipo": "relacionado",
@@ -267,6 +400,15 @@
     "nombre": "Sudoku",
     "capitulo": "Aplicaciones de la LP",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/sudoku"
+   }
+  ],
+  "epilogo.generar_verificar": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Certificado y comprobador",
+    "capitulo": "Fácil de comprobar",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Facil_de_Comprobar/index.html#la_teor%C3%ADa/las_que_se_comprueban"
    }
   ],
   "experimentos.comparaciones_multiples": [
@@ -297,6 +439,13 @@
    }
   ],
   "experimentos.reproducibilidad": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "La prueba del doble",
+    "capitulo": "El doble de datos",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Doble_de_Datos/index.html#la_teor%C3%ADa/la_prueba_del_doble"
+   },
    {
     "tipo": "relacionado",
     "libro": "Probabilidad con simulación",
@@ -373,6 +522,24 @@
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Calcular_Tirando_Dados/index.html#la_teor%C3%ADa/una_integral_es_una_media"
    }
   ],
+  "juegos.minimax": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "La clase PSPACE",
+    "capitulo": "Más allá de P y NP",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Mas_Alla_de_NP/index.html#la_memoria"
+   }
+  ],
+  "juegos.poda_alfa_beta": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Ramificar y acotar",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#la_teor%C3%ADa/podar"
+   }
+  ],
   "juegos.ucb1": [
    {
     "tipo": "relacionado",
@@ -437,6 +604,13 @@
    }
   ],
   "logica.dpll": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Suponer y deducir (DPLL)",
+    "capitulo": "Buscar sin mirarlo todo",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Buscar_sin_Mirarlo_Todo/index.html#la_teor%C3%ADa/deducir_lo_obligado"
+   },
    {
     "tipo": "mismo",
     "libro": "Lógica Informática",
@@ -547,6 +721,27 @@
   ],
   "logica.p_vs_np": [
    {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "La pregunta P = NP",
+    "capitulo": "Fácil de comprobar",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Facil_de_Comprobar/index.html#la_teor%C3%ADa/la_pregunta"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "La clase NP",
+    "capitulo": "Fácil de comprobar",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Facil_de_Comprobar/index.html#la_teor%C3%ADa/las_que_se_comprueban"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "La clase P",
+    "capitulo": "Fácil de comprobar",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Facil_de_Comprobar/index.html#la_teor%C3%ADa/preguntas_de_s%C3%AD_o_no"
+   },
+   {
     "tipo": "relacionado",
     "libro": "Teoría de la Computabilidad",
     "nombre": "Reducción",
@@ -566,10 +761,24 @@
   "logica.problema_sat": [
    {
     "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Cumplir una fórmula (SAT)",
+    "capitulo": "El mismo problema, disfrazado",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Mismo_Problema_Disfrazado/index.html#la_teor%C3%ADa/el_primero_de_todos"
+   },
+   {
+    "tipo": "mismo",
     "libro": "Lógica Informática",
     "nombre": "Problema SAT",
     "capitulo": "Sintaxis y Semántica",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/modelos_satisfactibilidad_y_validez"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Problema NP-completo",
+    "capitulo": "El mismo problema, disfrazado",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Mismo_Problema_Disfrazado/index.html#la_teor%C3%ADa/el_primero_de_todos"
    },
    {
     "tipo": "relacionado",
@@ -868,6 +1077,13 @@
   "mdp.iteracion_valor": [
    {
     "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Programación dinámica",
+    "capitulo": "No calcular dos veces",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/No_Calcular_Dos_Veces/index.html#la_teor%C3%ADa/lo_mejor_est%C3%A1_hecho_de_lo_mejor"
+   },
+   {
+    "tipo": "relacionado",
     "libro": "Fractales y Procesos Iterados",
     "nombre": "Teorema de la contracción de Banach",
     "capitulo": "Previo sobre Espacios Métricos",
@@ -892,6 +1108,24 @@
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html"
    }
   ],
+  "optimizacion.busqueda_por_optimizacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Búsqueda local",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#m%C3%A1s_all%C3%A1_de_la_vuelta/sin_garant%C3%ADa_y_mucha_honra"
+   }
+  ],
+  "optimizacion.optimos_locales": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Búsqueda local",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#m%C3%A1s_all%C3%A1_de_la_vuelta/sin_garant%C3%ADa_y_mucha_honra"
+   }
+  ],
   "optimizacion.probabilidad_aceptacion": [
    {
     "tipo": "relacionado",
@@ -901,6 +1135,24 @@
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Descifrar_un_Mensaje_al_Azar/index.html#la_teor%C3%ADa/el_m%C3%A9todo_de_metropolis"
    }
   ],
+  "optimizacion.problema_mochila": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Problema de la mochila",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#la_teor%C3%ADa/tan_cerca_como_se_quiera"
+   }
+  ],
+  "optimizacion.problema_viajante": [
+   {
+    "tipo": "mismo",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Problema del viajante",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#el_problema"
+   }
+  ],
   "optimizacion.templado_simulado": [
    {
     "tipo": "mismo",
@@ -908,6 +1160,13 @@
     "nombre": "Recocido simulado",
     "capitulo": "Descifrar un mensaje al azar",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Descifrar_un_Mensaje_al_Azar/index.html#m%C3%A1s_all%C3%A1_del_mensaje/de_los_%C3%A1tomos_los_horarios"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Búsqueda local",
+    "capitulo": "Casi lo mejor",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#m%C3%A1s_all%C3%A1_de_la_vuelta/sin_garant%C3%ADa_y_mucha_honra"
    }
   ],
   "probabilidad.cadena_markov": [
@@ -1222,6 +1481,15 @@
     "nombre": "Variable aleatoria discreta",
     "capitulo": "Completar el álbum",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Completar_el_Album/index.html#la_teor%C3%ADa/variables_aleatorias"
+   }
+  ],
+  "probabilidad.viterbi": [
+   {
+    "tipo": "relacionado",
+    "libro": "Algoritmos y complejidad",
+    "nombre": "Programación dinámica",
+    "capitulo": "No calcular dos veces",
+    "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/No_Calcular_Dos_Veces/index.html#la_teor%C3%ADa/lo_mejor_est%C3%A1_hecho_de_lo_mejor"
    }
   ],
   "reduccion.maldicion_dimensionalidad": [
