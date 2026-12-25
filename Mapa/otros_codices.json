@@ -30,6 +30,15 @@
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/El_Mismo_Problema_Disfrazado/index.html#la_teor%C3%ADa/el_primero_de_todos"
    }
   ],
+  "arquitecturas.histeresis": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Histéresis: no basta con volver atrás",
+    "capitulo": "Pescar un poco más",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Pescar_un_Poco_Mas/index.html#de_vuelta_al_caladero"
+   }
+  ],
   "busqueda.a_estrella": [
    {
     "tipo": "mismo",
@@ -154,6 +163,20 @@
     "nombre": "Autómata celular unidimensional (reglas elementales)",
     "capitulo": "Propuesta de proyectos",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Caos",
+    "capitulo": "Escribirlo con dos letras",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Escribirlo_con_Dos_Letras/index.html#la_teor%C3%ADa/qu%C3%A9_es_el_caos"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Dependencia sensible de las condiciones iniciales",
+    "capitulo": "Un decimal de menos",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Un_Decimal_de_Menos/index.html#la_teor%C3%ADa/una_regla_que_solo_separa"
    }
   ],
   "complejos.consenso_votante": [
@@ -165,6 +188,15 @@
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/No_Hay_Sistema_que_Gane/index.html#la_teor%C3%ADa/un_juego_justo"
    }
   ],
+  "complejos.criticidad_autoorganizada": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "El acuerdo empieza de repente",
+    "capitulo": "Relojes que se ponen de acuerdo",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Relojes_que_se_Ponen_de_Acuerdo/index.html#la_teor%C3%ADa/muchos_la_media_de_todos"
+   }
+  ],
   "complejos.emergencia": [
    {
     "tipo": "relacionado",
@@ -172,6 +204,22 @@
     "nombre": "Modelado multiagente",
     "capitulo": "Un paseo por NetLogo. Antecedentes y entorno",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Un_Paseo_por_NetLogo/index.html#qu%C3%A9_es_netlogo"
+   }
+  ],
+  "complejos.energia_hopfield": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Cantidad conservada",
+    "capitulo": "Zorros y conejos",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Zorros_y_Conejos/index.html#la_teor%C3%ADa/algo_que_no_cambia"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Punto fijo",
+    "capitulo": "La tecla del coseno",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/La_Tecla_del_Coseno/index.html#la_teor%C3%ADa"
    }
   ],
   "complejos.juego_vida": [
@@ -231,6 +279,15 @@
     "nombre": "Autómata celular unidimensional (reglas elementales)",
     "capitulo": "Propuesta de proyectos",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#aut%C3%B3matas_celulares"
+   }
+  ],
+  "complejos.parametro_orden": [
+   {
+    "tipo": "mismo",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Parámetro de orden",
+    "capitulo": "Relojes que se ponen de acuerdo",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Relojes_que_se_Ponen_de_Acuerdo/index.html#la_teor%C3%ADa/muchos_la_media_de_todos"
    }
   ],
   "complejos.red_aleatoria": [
@@ -328,6 +385,13 @@
     "nombre": "Laplaciano discreto Δ_m y propiedad de la media discreta",
     "capitulo": "Funciones armónicas en el triángulo de Sierpinski",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/P5_Funciones_Armonicas_en_el_Triangulo_de_Sierpinski/index.html#funciones_arm%C3%B3nicas"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Sincronización de dos relojes",
+    "capitulo": "Relojes que se ponen de acuerdo",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Relojes_que_se_Ponen_de_Acuerdo/index.html#la_teor%C3%ADa/dos_relojes_engancharse_o_no"
    }
   ],
   "conocimiento.mundo_abierto": [
@@ -436,6 +500,24 @@
     "nombre": "Intervalo de confianza",
     "capitulo": "Preguntar a mil para saber de millones",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Preguntar_a_Mil/index.html#la_teor%C3%ADa/estimar_con_margen"
+   }
+  ],
+  "experimentos.p_valor": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Comparar con la serie barajada",
+    "capitulo": "¿Azar o regla?",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Azar_o_Regla/index.html#verificar/cu%C3%A1nto_hay_que_fiarse"
+   }
+  ],
+  "experimentos.prueba_permutacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Comparar con la serie barajada",
+    "capitulo": "¿Azar o regla?",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Azar_o_Regla/index.html#verificar/cu%C3%A1nto_hay_que_fiarse"
    }
   ],
   "experimentos.reproducibilidad": [
@@ -1017,6 +1099,15 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/cuantificadores_y_variables"
    }
   ],
+  "matematicas.autovectores": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Clasificar un equilibrio del plano",
+    "capitulo": "Zorros y conejos",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Zorros_y_Conejos/index.html#la_teor%C3%ADa/cualquier_equilibrio_en_el_plano"
+   }
+  ],
   "matematicas.correlacion": [
    {
     "tipo": "mismo",
@@ -1074,6 +1165,15 @@
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Campana_Aparece_Sola/index.html#la_teor%C3%ADa/el_teorema_central_del_l%C3%ADmite"
    }
   ],
+  "matematicas.regla_cadena": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "La pendiente decide si atrae",
+    "capitulo": "La tecla del coseno",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/La_Tecla_del_Coseno/index.html#la_teor%C3%ADa/lo_que_decide_la_pendiente"
+   }
+  ],
   "mdp.iteracion_valor": [
    {
     "tipo": "relacionado",
@@ -1088,6 +1188,13 @@
     "nombre": "Teorema de la contracción de Banach",
     "capitulo": "Previo sobre Espacios Métricos",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html#el_teorema_de_la_contracci%C3%B3n_de_banach"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Contracción y un solo punto fijo",
+    "capitulo": "La tecla del coseno",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/La_Tecla_del_Coseno/index.html#la_teor%C3%ADa/desde_cualquier_sitio"
    }
   ],
   "mdp.mdp": [
@@ -1108,6 +1215,15 @@
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html"
    }
   ],
+  "modelos_basicos.knn": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Predecir con el pasado más parecido",
+    "capitulo": "¿Azar o regla?",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Azar_o_Regla/index.html#experimentar"
+   }
+  ],
   "optimizacion.busqueda_por_optimizacion": [
    {
     "tipo": "relacionado",
@@ -1115,6 +1231,22 @@
     "nombre": "Búsqueda local",
     "capitulo": "Casi lo mejor",
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Casi_lo_Mejor/index.html#m%C3%A1s_all%C3%A1_de_la_vuelta/sin_garant%C3%ADa_y_mucha_honra"
+   }
+  ],
+  "optimizacion.descenso_gradiente": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "El paso máximo de Euler",
+    "capitulo": "Un paso demasiado largo",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Un_Paso_Demasiado_Largo/index.html#la_teor%C3%ADa/euler_es_iterar"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Método de Euler",
+    "capitulo": "Un paso demasiado largo",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Un_Paso_Demasiado_Largo/index.html#la_teor%C3%ADa/euler_es_iterar"
    }
   ],
   "optimizacion.optimos_locales": [
@@ -1490,6 +1622,15 @@
     "nombre": "Programación dinámica",
     "capitulo": "No calcular dos veces",
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/No_Calcular_Dos_Veces/index.html#la_teor%C3%ADa/lo_mejor_est%C3%A1_hecho_de_lo_mejor"
+   }
+  ],
+  "redes.saturacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Sistemas dinámicos y caos",
+    "nombre": "Exponente de Lyapunov",
+    "capitulo": "Un decimal de menos",
+    "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Un_Decimal_de_Menos/index.html#la_teor%C3%ADa/un_n%C3%BAmero_para_cada_regla"
    }
   ],
   "reduccion.maldicion_dimensionalidad": [
