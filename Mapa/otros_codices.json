@@ -3,6 +3,15 @@
  "portal": "https://codicarium.eu/",
  "nota": "",
  "conceptos": {
+  "clustering.bic": [
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Función de puntuación",
+    "capitulo": "Aprendizaje de modelos causales",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Aprendizaje_de_Modelos_Causales/index.html#m%C3%A9todos_de_descubrimiento_causal/m%C3%A9todos_basados_en_puntuaci%C3%B3n_y_b%C3%BAsqueda/funciones_de_puntuaci%C3%B3n"
+   }
+  ],
   "complejos.agrupamiento": [
    {
     "tipo": "mismo",
@@ -28,6 +37,15 @@
     "nombre": "Juego de la vida",
     "capitulo": "Descubriendo la potencia de NetLogo: Los Conjuntos de Agentes",
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Conjuntos_de_Agentes/index.html#ejemplos_completos/el_juego_de_la_vida"
+   }
+  ],
+  "complejos.automata_elemental": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Triángulo de Sierpinski",
+    "capitulo": "Ejemplos de IFS. Conjuntos autosimilares y autoafines",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Ejemplos_de_ifs_Conjuntos_Autosimilares_y_Autoafines/index.html#conjuntos_autosimilares"
    }
   ],
   "complejos.clases_wolfram": [
@@ -89,6 +107,15 @@
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Grafos_y_Redes/index.html#para_qu%C3%A9_puede_servir_un_grafo"
    }
   ],
+  "complejos.memoria_asociativa": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Cuenca de atracción de un punto fijo o de un ciclo atractor",
+    "capitulo": "Propiedades del conjunto de Julia",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/P4_Propiedades_del_Conjunto_de_Julia/index.html#cuencas_de_atracci%C3%B3n"
+   }
+  ],
   "complejos.numeracion_wolfram": [
    {
     "tipo": "relacionado",
@@ -134,6 +161,15 @@
     "url": "https://fsancho.github.io/NetLogo-Una-herramienta-de-modelado/Temas/Proyectos/index.html#problemas_de_tr%C3%A1fico"
    }
   ],
+  "complejos.turing_completitud": [
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Máquina universal de Turing",
+    "capitulo": "Máquinas de Turing",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Maquinas_de_Turing/index.html#la_m%C3%A1quina_universal"
+   }
+  ],
   "complejos.umbral_percolacion": [
    {
     "tipo": "relacionado",
@@ -141,6 +177,24 @@
     "nombre": "Fractal",
     "capitulo": "Introducción",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Introduccion/index.html#un_poco_de_historia"
+   }
+  ],
+  "complejos.vida_turing": [
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Problema de la parada",
+    "capitulo": "Conjuntos Recursivamente Enumerables. Indecidibilidad",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Conjuntos_RE/index.html#el_problema_de_la_parada"
+   }
+  ],
+  "comunicacion.consenso": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Laplaciano discreto Δ_m y propiedad de la media discreta",
+    "capitulo": "Funciones armónicas en el triángulo de Sierpinski",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/P5_Funciones_Armonicas_en_el_Triangulo_de_Sierpinski/index.html#funciones_arm%C3%B3nicas"
    }
   ],
   "conocimiento.mundo_abierto": [
@@ -186,6 +240,22 @@
     "nombre": "Sudoku",
     "capitulo": "Aplicaciones de la LP",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/Aplicaciones/index.html#ejercicios_parametrizables/sudoku"
+   }
+  ],
+  "historia.maquina_turing": [
+   {
+    "tipo": "mismo",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Máquina de Turing",
+    "capitulo": "Máquinas de Turing",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Maquinas_de_Turing/index.html#la_m%C3%A1quina"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Tesis de Church",
+    "capitulo": "Funciones Recursivas",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Funciones_Recursivas/index.html#funciones_recursivas_totales_y_primitivas_recursivas"
    }
   ],
   "intro.agente": [
@@ -317,6 +387,13 @@
     "nombre": "Leyes del álgebra proposicional",
     "capitulo": "Equivalencias y Formas Normales",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/FormasNormalesLP/index.html#equivalencias"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Operaciones con conjuntos",
+    "capitulo": "Preliminares",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Preliminares/index.html#conjuntos"
    }
   ],
   "logica.literal": [
@@ -351,6 +428,15 @@
     "nombre": "Fórmula proposicional",
     "capitulo": "Sintaxis y Semántica",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sintaxis_de_lp/el_alfabeto_proposicional"
+   }
+  ],
+  "logica.p_vs_np": [
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Reducción",
+    "capitulo": "Reducciones y Problemas Indecidibles",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Reducciones/index.html#reducciones"
    }
   ],
   "logica.paso_forma_normal": [
@@ -401,6 +487,13 @@
     "nombre": "Teorema de la consecuencia",
     "capitulo": "Sintaxis y Semántica",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLP/index.html#sem%C3%A1ntica_de_lp/consecuencia_l%C3%B3gica"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Reducción al absurdo",
+    "capitulo": "Preliminares",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Preliminares/index.html#pruebas_matem%C3%A1ticas/reducci%C3%B3n_al_absurdo"
    }
   ],
   "logica.regla_resolucion": [
@@ -530,6 +623,13 @@
     "nombre": "Completitud y semidecidibilidad de la LPO",
     "capitulo": "Resolución",
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/ResolucionLPO/index.html#los_l%C3%ADmites_de_la_lpo_completitud_e_indecidibilidad"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Conjunto recursivamente enumerable",
+    "capitulo": "Conjuntos Recursivamente Enumerables. Indecidibilidad",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Conjuntos_RE/index.html#conjuntos_recursivamente_enumerables"
    }
   ],
   "lpo.skolemizacion": [
@@ -593,6 +693,24 @@
     "url": "https://fsancho.github.io/Logica-Informatica/Temas/SintaxisSemanticaLPO/index.html#sintaxis_de_lpo/cuantificadores_y_variables"
    }
   ],
+  "matematicas.limite_central": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Ley fuerte de los grandes números para variables $k$-independientes",
+    "capitulo": "Convergencia del juego del caos a la medida invariante",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Convergencia_del_Juego_del_Caos_a_la_Medida_Invariante/index.html#una_demostraci%C3%B3n_con_la_ley_fuerte_de_los_grandes_n%C3%BAmeros"
+   }
+  ],
+  "mdp.iteracion_valor": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Teorema de la contracción de Banach",
+    "capitulo": "Previo sobre Espacios Métricos",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Previo_Sobre_Espacios_Metricos/index.html#el_teorema_de_la_contracci%C3%B3n_de_banach"
+   }
+  ],
   "modelos_basicos.distancia_similitud": [
    {
     "tipo": "relacionado",
@@ -609,6 +727,38 @@
     "nombre": "El operador de Markov hace evolucionar la ley del juego del caos",
     "capitulo": "Medida invariante asociada a un IFS probabilístico",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html#el_operador_de_markov"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Operador de Markov",
+    "capitulo": "Medida invariante asociada a un IFS probabilístico",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html#el_operador_de_markov"
+   }
+  ],
+  "probabilidad.confusor": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Confusión",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#intervenciones"
+   }
+  ],
+  "probabilidad.d_separacion": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "d-separación",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#dseparaci%C3%B3n"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Cadenas, bifurcaciones y colisionadores",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#dseparaci%C3%B3n"
    }
   ],
   "probabilidad.distribucion_estacionaria": [
@@ -625,6 +775,142 @@
     "nombre": "Medida invariante de un IFS probabilístico",
     "capitulo": "Medida invariante asociada a un IFS probabilístico",
     "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Medida_Invariante_Asociada_a_un_ifs_Probabilistico/index.html"
+   }
+  ],
+  "probabilidad.ensayo_aleatorizado": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Ensayo controlado aleatorizado",
+    "capitulo": "Introducción",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Introduccion/index.html#contexto_hist%C3%B3rico"
+   }
+  ],
+  "probabilidad.escalera_causalidad": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Escalera de la causalidad",
+    "capitulo": "Motivación",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Motivacion/index.html#la_escalera_de_la_causalidad_de_judea_pearl"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Contrafactual",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#contrafactuales"
+   }
+  ],
+  "probabilidad.gibbs": [
+   {
+    "tipo": "relacionado",
+    "libro": "Fractales y Procesos Iterados",
+    "nombre": "Convergencia del juego del caos a la medida invariante",
+    "capitulo": "Convergencia del juego del caos a la medida invariante",
+    "url": "https://fsancho.github.io/Fractales-y-Procesos-Iterados/Temas/Convergencia_del_Juego_del_Caos_a_la_Medida_Invariante/index.html"
+   }
+  ],
+  "probabilidad.intervencion": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Intervención",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#intervenciones"
+   }
+  ],
+  "probabilidad.manto_markov": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Frontera de Markov",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
+   }
+  ],
+  "probabilidad.mediador_colisionador": [
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Cadenas, bifurcaciones y colisionadores",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#dseparaci%C3%B3n"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Sesgo de selección",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
+   }
+  ],
+  "probabilidad.paradoja_simpson": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Paradoja de Simpson",
+    "capitulo": "Motivación",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Motivacion/index.html#la_paradoja_de_simpson"
+   }
+  ],
+  "probabilidad.propiedad_markov": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Propiedad de Markov",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#propiedades_de_los_modelos_basados_en_grafos/propiedad_de_markov"
+   }
+  ],
+  "probabilidad.puerta_trasera": [
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Conjunto de ajuste válido",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#c%C3%A1lculo_de_intervenciones_partir_de_la_distribuci%C3%B3n_observacional/de_la_distribuci%C3%B3n_intervencional_la_observacional"
+   }
+  ],
+  "probabilidad.red_bayesiana": [
+   {
+    "tipo": "mismo",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Red bayesiana",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#redes_bayesianas"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Grafo acíclico dirigido (DAG)",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#modelos_basados_en_grafos"
+   }
+  ],
+  "probabilidad.red_causal": [
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Grafo acíclico dirigido (DAG)",
+    "capitulo": "Modelos causales basados en grafos",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Modelos_Causales_Basados_en_Grafos/index.html#modelos_basados_en_grafos"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Introducción a la Inferencia Causal",
+    "nombre": "Modelos predictivos frente a modelos causales",
+    "capitulo": "Motivación",
+    "url": "https://fsancho.github.io/Introduccion-a-la-Inferencia-Causal/Temas/Motivacion/index.html#correlaci%C3%B3n_no_implica_causalidad/modelos_predictivos_frente_modelos_causales"
+   }
+  ],
+  "sistemas_llm.analisis_estatico": [
+   {
+    "tipo": "relacionado",
+    "libro": "Teoría de la Computabilidad",
+    "nombre": "Teorema de Rice",
+    "capitulo": "Conjuntos Recursivamente Enumerables. Indecidibilidad",
+    "url": "https://fsancho.github.io/Teoria-de-la-Computabilidad/Temas/Conjuntos_RE/index.html#el_teorema_de_rice"
    }
   ],
   "sma.dilema_prisionero": [
