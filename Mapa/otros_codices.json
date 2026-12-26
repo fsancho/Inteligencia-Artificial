@@ -6,19 +6,65 @@
   "agentes_llm.modelo_markov_lenguaje": [
    {
     "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Entropía por letra de un idioma",
+    "capitulo": "La letra que sigue",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/La_Letra_que_Sigue/index.html#la_teor%C3%ADa/un_n%C3%BAmero_para_todo_el_idioma"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Medir con lo ya visto engaña",
+    "capitulo": "La letra que sigue",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/La_Letra_que_Sigue/index.html#verificar/romper_una_hip%C3%B3tesis_contar_con_lo_que_ya_se_ha_visto"
+   },
+   {
+    "tipo": "relacionado",
     "libro": "Probabilidad con simulación",
     "nombre": "Cadena de Márkov",
     "capitulo": "Olvidar el principio",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Olvidar_el_Principio/index.html#la_teor%C3%ADa/cadenas_de_m%C3%A1rkov"
    }
   ],
+  "agentes_llm.token": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Compresión de Lempel y Ziv",
+    "capitulo": "Lo que no se puede encoger",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Lo_que_no_se_Puede_Encoger/index.html#la_teor%C3%ADa/aprender_por_el_camino"
+   }
+  ],
   "arboles.entropia": [
+   {
+    "tipo": "mismo",
+    "libro": "Información y criptografía",
+    "nombre": "Entropía",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#la_teor%C3%ADa/cu%C3%A1nto_vale_una_respuesta"
+   },
    {
     "tipo": "relacionado",
     "libro": "Algoritmos y complejidad",
     "nombre": "Código de Huffman",
     "capitulo": "Coger lo mejor ahora",
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Coger_lo_Mejor_Ahora/index.html#m%C3%A1s_all%C3%A1_de_la_sala/escribir_con_menos_letras"
+   }
+  ],
+  "arboles.ganancia_informacion": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Información mutua",
+    "capitulo": "La letra que sigue",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/La_Letra_que_Sigue/index.html#la_teor%C3%ADa/lo_que_falta_cuando_ya_se_sabe_algo"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Preguntar reparte la entropía",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#la_teor%C3%ADa/por_qu%C3%A9_hay_que_partir_por_el_peso"
    }
   ],
   "arboles.optimalidad_np": [
@@ -120,6 +166,15 @@
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Unir_Todos_los_Pueblos/index.html#m%C3%A1s_all%C3%A1_de_los_pueblos/encontrar_grupos"
    }
   ],
+  "clustering.upgma": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Distancia de Hamming",
+    "capitulo": "Encontrar el bit estropeado",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Encontrar_el_Bit_Estropeado/index.html#la_teor%C3%ADa/estar_lejos"
+   }
+  ],
   "complejos.agrupamiento": [
    {
     "tipo": "mismo",
@@ -157,6 +212,13 @@
    }
   ],
   "complejos.clases_wolfram": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Generador pseudoaleatorio",
+    "capitulo": "Una máquina de fabricar claves",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Una_Maquina_de_Fabricar_Claves/index.html#la_teor%C3%ADa/qu%C3%A9_deber%C3%ADa_querer_decir_parecer_sorteado"
+   },
    {
     "tipo": "relacionado",
     "libro": "NetLogo",
@@ -378,6 +440,15 @@
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Coger_lo_Mejor_Ahora/index.html#la_teor%C3%ADa"
    }
   ],
+  "comunicacion.canal_imperfecto": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Canal y capacidad",
+    "capitulo": "Cuánto cabe en un cable",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Cuanto_Cabe_en_un_Cable/index.html#la_teor%C3%ADa/lo_que_deja_pasar_un_canal"
+   }
+  ],
   "comunicacion.consenso": [
    {
     "tipo": "relacionado",
@@ -392,6 +463,15 @@
     "nombre": "Sincronización de dos relojes",
     "capitulo": "Relojes que se ponen de acuerdo",
     "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Relojes_que_se_Ponen_de_Acuerdo/index.html#la_teor%C3%ADa/dos_relojes_engancharse_o_no"
+   }
+  ],
+  "comunicacion.imposibilidad_acuerdo": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Teorema de codificación del canal",
+    "capitulo": "Cuánto cabe en un cable",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Cuanto_Cabe_en_un_Cable/index.html#la_teor%C3%ADa/el_teorema"
    }
   ],
   "conocimiento.mundo_abierto": [
@@ -568,6 +648,15 @@
     "nombre": "Varianza y desviación típica",
     "capitulo": "La misma media, distinto riesgo",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/La_Misma_Media_Distinto_Riesgo/index.html#la_teor%C3%ADa/medir_la_distancia_la_media"
+   }
+  ],
+  "generativas.kl_gaussianas": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Divergencia",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#verificar/romper_una_hip%C3%B3tesis_creer_otras_probabilidades"
    }
   ],
   "historia.maquina_turing": [
@@ -822,6 +911,13 @@
     "nombre": "La clase P",
     "capitulo": "Fácil de comprobar",
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/Facil_de_Comprobar/index.html#la_teor%C3%ADa/preguntas_de_s%C3%AD_o_no"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Separar un producto de primos",
+    "capitulo": "Un candado abierto",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Un_Candado_Abierto/index.html#la_teor%C3%ADa/lo_que_guarda_la_llave"
    },
    {
     "tipo": "relacionado",
@@ -1152,6 +1248,13 @@
    },
    {
     "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Lo que pasa casi siempre",
+    "capitulo": "Lo que no se puede encoger",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Lo_que_no_se_Puede_Encoger/index.html#la_teor%C3%ADa/lo_t%C3%ADpico"
+   },
+   {
+    "tipo": "relacionado",
     "libro": "Probabilidad con simulación",
     "nombre": "Ley débil de los grandes números",
     "capitulo": "Por qué funciona simular",
@@ -1459,6 +1562,13 @@
     "nombre": "Sucesos independientes",
     "capitulo": "Un positivo que casi nunca lo es",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/independencia"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Secreto perfecto",
+    "capitulo": "Un secreto perfecto",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Un_Secreto_Perfecto/index.html#la_teor%C3%ADa/qu%C3%A9_es_no_decir_nada"
    }
   ],
   "probabilidad.intervencion": [
@@ -1604,6 +1714,13 @@
     "nombre": "Teorema de Bayes",
     "capitulo": "Un positivo que casi nunca lo es",
     "url": "https://fsancho.github.io/Probabilidad-con-simulacion/Temas/Un_Positivo_que_Casi_Nunca_lo_Es/index.html#la_teor%C3%ADa/partir_y_volver_juntar"
+   },
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "El cuaderno es perfecto",
+    "capitulo": "Un secreto perfecto",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Un_Secreto_Perfecto/index.html#la_teor%C3%ADa/qu%C3%A9_es_no_decir_nada"
    }
   ],
   "probabilidad.variable_aleatoria": [
@@ -1624,6 +1741,24 @@
     "url": "https://fsancho.github.io/Algoritmos-y-complejidad/Temas/No_Calcular_Dos_Veces/index.html#la_teor%C3%ADa/lo_mejor_est%C3%A1_hecho_de_lo_mejor"
    }
   ],
+  "redes.entropia_cruzada": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Lema de Gibbs",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#la_teor%C3%ADa/el_lema_que_lo_sostiene_todo"
+   }
+  ],
+  "redes.entropia_cruzada_categorica": [
+   {
+    "tipo": "relacionado",
+    "libro": "Información y criptografía",
+    "nombre": "Lema de Gibbs",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#la_teor%C3%ADa/el_lema_que_lo_sostiene_todo"
+   }
+  ],
   "redes.saturacion": [
    {
     "tipo": "relacionado",
@@ -1631,6 +1766,15 @@
     "nombre": "Exponente de Lyapunov",
     "capitulo": "Un decimal de menos",
     "url": "https://fsancho.github.io/Sistemas-dinamicos-y-caos/Temas/Un_Decimal_de_Menos/index.html#la_teor%C3%ADa/un_n%C3%BAmero_para_cada_regla"
+   }
+  ],
+  "reduccion.divergencia_kl": [
+   {
+    "tipo": "mismo",
+    "libro": "Información y criptografía",
+    "nombre": "Divergencia",
+    "capitulo": "Veinte preguntas",
+    "url": "https://fsancho.github.io/Informacion-y-criptografia/Temas/Veinte_Preguntas/index.html#verificar/romper_una_hip%C3%B3tesis_creer_otras_probabilidades"
    }
   ],
   "reduccion.maldicion_dimensionalidad": [
